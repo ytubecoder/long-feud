@@ -30,6 +30,8 @@ Cross a 1,024 m valley, recover the amber enemy standard and return it to the cy
 
 **Future-map research:** [five Tribes 1 map dossiers](docs/inspiration-maps/README.md) include measured coordinates, diagrams and future reconstruction briefs for Broadside, Snowblind, Stonehenge, Dangerous Crossing and Raindance. This material prepares later work; it does not add those maps to the current demo.
 
+The [map-items reference](docs/map-items/README.md) documents stations, class changes, generators, solar panels, defenses, deployables and their damage, power and repair interactions. It supplies the historical equipment behavior needed to interpret those map placements.
+
 This is a **solo movement and flag-return exercise**. Multiplayer CTF, enemy combatants, base power, repairs, deployables and vehicles are later milestones. Skiing is a tunable approximation; original Tribes engine fidelity has not been established.
 
 | Input | Action |
@@ -69,6 +71,7 @@ The fieldbook now contains eight paintings. The three new Relay Valley studiesâ€
 | [Weapons and combat](docs/WEAPONS_AND_COMBAT_SPEC.md) | HP, 3/5/4 slots, weapons/tools, one pack, Medkit and deterministic explosive jumps |
 | [Tribes equipment research](docs/TRIBES_REFERENCE_RESEARCH.md) | Original manual and pinned code evidence, release differences and custom choices |
 | [Map inspiration archive](docs/inspiration-maps/README.md) | Five original-game map dossiers, measured layouts, coordinate data, provenance and future reconstruction instructions |
+| [Map items and base systems](docs/map-items/README.md) | Stations, generators, solar panels, defenses, deployables, power and damage/repair interactions |
 | [Sound specification](docs/AUDIO_SPEC.md) | Eleven original assets, runtime mapping, generation, QA and future cues |
 | [Original setting](docs/SETTING.md) | Opening lore, four proposed factions, inherited obligations and the wider game premise |
 | [Art direction](docs/ART_DIRECTION.md) | Monumental engineering, skiable landscapes, contemporary equipment and household armies |

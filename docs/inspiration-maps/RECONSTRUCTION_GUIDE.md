@@ -35,7 +35,7 @@ The extractor preserves raw source Euler values without assuming an import order
 
 For flags, `home_position` comes from `originalPosition`; `position` retains the saved snapshot location. Historical flags sometimes have a small saved offset or state such as `atHome=false`. Do not import a saved carrier, damaged state, capture counter or training completion as the initial state of a fresh match. `serialized_match_state_ignored` identifies several ignored flag-state fields; it is not a complete serialization of every discarded property.
 
-The `team_group` value records hierarchy only. It does not build the original engine's power network or infer team ownership for neutral-group objects. In particular, physically neighboring equipment is not necessarily connected to the same power group. Refer to [the equipment reference](../TRIBES_REFERENCE_RESEARCH.md) before assigning behavior.
+The `team_group` value records hierarchy only. It does not build the original engine's power network or infer team ownership for neutral-group objects. In particular, physically neighboring equipment is not necessarily connected to the same power group. Refer to [map items](../map-items/README.md) before assigning behavior.
 
 ## Coordinates and scale
 

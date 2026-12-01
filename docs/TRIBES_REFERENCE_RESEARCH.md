@@ -6,6 +6,8 @@ This is an evidence ledger for Long Feud's equipment, weapons, recovery and stat
 
 **Map research:** [map inspiration dossiers](inspiration-maps/README.md) preserve five map layouts, measured placements and future reconstruction briefs. They retain source-version caveats and do not expand the current implementation assignment.
 
+**Base-equipment research:** [map items](map-items/README.md) traces full and remote stations, power grouping, generators/solar panels, sensors/turrets, deployment, condition states and repair. It records meaningful differences between the B/E snapshots below rather than treating them as one interchangeable executable.
+
 ## 1. Source provenance and confidence
 
 | Source | What was inspected | What it can establish | Limit |
