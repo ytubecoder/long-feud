@@ -381,6 +381,18 @@ function marker(player, role) {
   };
 }
 
+/** One restart action. The elapsed string matches the run clock. */
+function exerciseResult(key, title, elapsed, cause) {
+  return {
+    key,
+    title,
+    elapsed,
+    time: formatRunClock(elapsed),
+    cause,
+    actions: [{ id: 'restart', label: 'Restart' }],
+  };
+}
+
 function objectiveView(snapshot) {
   const player = snapshot.player;
   const mode = snapshot.mode;
@@ -405,23 +417,13 @@ function objectiveView(snapshot) {
   const dead = player.alive === false || phase === 'failed';
   if (dead) {
     const death = [...snapshot.events].reverse().find((event) => event.type === 'player_died');
-    view.result = {
-      key: 'exercise.failed',
-      title: OBJECTIVE_TEXT.failed,
-      elapsed: snapshot.elapsed,
-      cause: death ? death.cause : null,
-    };
+    view.result = exerciseResult('exercise.failed', OBJECTIVE_TEXT.failed, snapshot.elapsed, death ? death.cause : null);
     return view;
   }
   if (phase === 'complete') {
     view.instructionKey = 'exercise.complete';
     view.instruction = OBJECTIVE_TEXT.complete;
-    view.result = {
-      key: 'exercise.complete',
-      title: OBJECTIVE_TEXT.complete,
-      elapsed: snapshot.elapsed,
-      cause: null,
-    };
+    view.result = exerciseResult('exercise.complete', OBJECTIVE_TEXT.complete, snapshot.elapsed, null);
     return view;
   }
   if (phase === 'carrying') {

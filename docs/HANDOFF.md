@@ -14,7 +14,7 @@ The current build remains solo. Suit choice changes HP, capsule size, blast mass
 
 The [HUD/UI recommendation](HUD_AND_UI_SPEC.md) is supported by [Tribes 1, Vengeance, Rivals and Midair research](hud-ui/README.md), a pinned current-code audit, an event catalog and an interactive documentation preview. Dispatch [UI-0–UI-3, then UI-10](plans/PLAN_HUD_AND_UI.md) for the current solo game; later interfaces are gated on actual stations, arsenal or online services. No runtime HUD changes are included in that research package.
 
-UI-0 adds `public/ui/state.js` and `public/ui/events.js`. They adapt the live exercise and accepted events and do not draw. `public/main.js` ingests each completed tick and builds a view-model beside the existing `hud()` call. The DOM layout is unchanged. Repair and Medical report selection, energy funding and the last rejection reason. Station facts are copied read-only and station presentation is off. The field map and the names UI-1 should call are in [IMPLEMENTATION_NOTES.md](hud-ui/IMPLEMENTATION_NOTES.md). The standalone page was not regenerated: `esbuild` is not installed in this worktree.
+UI-0 adds `public/ui/state.js` and `public/ui/events.js`. They adapt the live exercise and accepted events and do not draw. Repair and Medical report selection, energy funding and the last rejection reason. Station facts are copied read-only and station presentation is off. UI-1 adds `public/ui/hud.js` and replaces the live exercise markup. `main.js` renders that view each frame. The result screen is one Restart control. Station presentation stays off. Names, DOM ids and the not-checked-in-a-browser list are in [IMPLEMENTATION_NOTES.md](hud-ui/IMPLEMENTATION_NOTES.md). UI-1 was not opened in a browser. The standalone page was not regenerated: `esbuild` is not installed in this worktree.
 
 ## Publication and identity
 
@@ -37,11 +37,12 @@ Use **Long Feud Agent <long-feud-agent@users.noreply.github.com>** for both auth
 | `public/combat.js` | Disc, chaingun, grenade and mortar flight, swept collision, one-evaluation blasts, shield absorption, medkit, repair and medical tools, and death |
 | `public/input.js` | Keyboard, pointer lock, drag fallback, touch controls and input edges. Refit fields are passed through and default off |
 | `public/game.js` | Run state, `stepSimulation` tick order, swept flag proximity, staging union and attempt reset |
-| `public/main.js` | Renderer, camera, interpolation, projectile meshes, untextured bay boxes, HUD and visual events. Each completed tick is also ingested by the presentation log |
-| `public/ui/state.js` | Pure snapshot-to-view-model adapter. No DOM and no gameplay writes. Station rows are data only |
+| `public/main.js` | Renderer, camera, interpolation, projectile meshes, untextured bay boxes and visual events. Each completed tick is ingested by the presentation log, then `public/ui/hud.js` draws the view |
+| `public/ui/state.js` | Pure snapshot-to-view-model adapter. No DOM and no gameplay writes. Station rows are data only. A finished attempt carries the elapsed clock string and one restart action |
 | `public/ui/events.js` | Pure accepted-event translation, stable ids and bounded queues. No DOM |
+| `public/ui/hud.js` | Live exercise HUD. Cached DOM writes from the UI-0 view only. No gameplay writes |
 | `public/world-art.js` | Presentation-only palette, sky/lighting, distant industrial scenery and procedural launcher; no simulation or collision authority |
-| `public/index.html`, `public/styles.css` | Game briefing, controls, HUD and accessible links to the wider site |
+| `public/index.html`, `public/styles.css` | Game briefing, controls, the `#hud` mount and accessible links to the wider site. The old objective, telemetry and run-stat blocks are gone |
 | `public/lore/index.html`, `public/art/index.html` | Illustrated setting and visual references, usable independently of WebGL |
 | `public/art/manifest.json` | Versioned concept-image paths, dimensions, sizes and checksums |
 | `public/audio.js` | Gesture-unlocked playback, motion-driven loops, event cues, bounded voices and lifecycle cleanup |

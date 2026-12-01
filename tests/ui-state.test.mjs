@@ -1,10 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { WEAPONS } from '../public/weapons.js';
-import { formatTime } from '../public/game.js';
+import { flagPosition, formatTime } from '../public/game.js';
 import { createPlayer } from '../public/physics.js';
 import { adaptSnapshot, adaptState, buildSnapshot, capabilityFlags } from '../public/ui/state.js';
-import { createEventLog, endFrame, ingestSimulationTick, startSession } from '../public/ui/events.js';
+import { projectHud } from '../public/ui/hud.js';
+import {
+  beginFrame, createEventLog, endFrame, eventQueue, ingestSimulationTick, startSession,
+} from '../public/ui/events.js';
 import {
   ENEMY, HOME, FIXED_DT, fresh, hold, leavePad, placeOnFlag, standInBay, step, still,
 } from './fixtures/ui-fixtures.mjs';
@@ -372,4 +375,305 @@ test('online, roster, chat and station presentation stay disabled', () => {
   assert.equal(home.operational, live.operational);
   assert.equal(home.claimantId, live.claimantId);
   assert.notEqual(home, live);
+});
+
+function carryHome(game, player) {
+  leavePad(player);
+  step(game, player, still());
+  placeOnFlag(player, ENEMY);
+  step(game, player, still());
+  assert.equal(game.phase, 'carrying');
+}
+
+function plantSelfBlast(game, player) {
+  game.projectiles.push({
+    id: 1,
+    age: 1,
+    weaponId: 'disc',
+    position: { x: player.position.x + 0.15, y: player.position.y + 0.9, z: player.position.z },
+    aim: { x: -1, y: 0, z: 0 },
+    shooterVelocity: { x: 0, y: 0, z: 0 },
+  });
+}
+
+function poseOnHomeFlag(player) {
+  const flag = flagPosition(HOME);
+  player.position = { x: flag.x, y: flag.y - 2, z: flag.z };
+  player.velocity = { x: 0, y: 0, z: 0 };
+  player.grounded = true;
+  player.hp = 20;
+  player.alive = true;
+}
+
+test('carrying snapshot without a pickup event still points home', () => {
+  const { game, player } = fresh();
+  const log = createEventLog();
+  startSession(log, 'carrier-without-pickup');
+  beginFrame(log);
+  leavePad(player);
+  step(game, player, still());
+  ingestSimulationTick(log, game, player);
+  endFrame(log);
+  assert.equal(game.phase, 'outbound');
+  assert.equal(eventQueue(log).some((cue) => cue.simType === 'pickup' || cue.type === 'flag.local_pickup'), false);
+
+  placeOnFlag(player, ENEMY);
+  step(game, player, still());
+  assert.equal(game.phase, 'carrying');
+  assert.equal(game.events.some((event) => event.type === 'pickup'), true);
+  game.events = [];
+  beginFrame(log);
+  const accepted = ingestSimulationTick(log, game, player);
+  endFrame(log);
+  assert.equal(accepted.some((cue) => cue.simType === 'pickup' || cue.type === 'flag.local_pickup'), false);
+  assert.equal(eventQueue(log).some((cue) => cue.simType === 'pickup' || cue.type === 'flag.local_pickup'), false);
+
+  const view = adaptState(game, player, still());
+  assert.equal(view.objective.phase, 'carrying');
+  assert.equal(view.objective.carrier, true);
+  assert.equal(view.objective.carrierInstruction, 'YOU HAVE THE ENEMY FLAG · Return home');
+  assert.equal(view.objective.instruction, view.objective.carrierInstruction);
+  assert.equal(view.objective.marker.role, 'home');
+  assert.equal(view.objective.marker.label, 'HOME');
+  const shown = projectHud(view, { exclusive: false, viewport: { width: 1280, height: 720 } });
+  assert.equal(shown.carrierHidden, false);
+  assert.equal(shown.carrierText, 'YOU HAVE THE ENEMY FLAG · Return home');
+  assert.equal(shown.markerHome, true);
+  assert.match(shown.markerText, /^HOME/);
+});
+
+test('completion and failure remove the carrier instruction and freeze the final time', () => {
+  const completed = fresh();
+  carryHome(completed.game, completed.player);
+  placeOnFlag(completed.player, HOME);
+  step(completed.game, completed.player, still());
+  assert.equal(completed.game.phase, 'complete');
+  const won = adaptState(completed.game, completed.player, still());
+  const wonTime = won.objective.result.time;
+  const wonElapsed = completed.game.elapsed;
+  assert.equal(won.objective.carrier, false);
+  assert.equal(won.objective.carrierInstruction, null);
+  assert.equal(won.objective.clock, wonTime);
+  assert.equal(wonTime, formatTime(wonElapsed));
+  step(completed.game, completed.player, still());
+  step(completed.game, completed.player, still({ forward: 1, jet: true }));
+  const wonHeld = adaptState(completed.game, completed.player, still());
+  assert.equal(completed.game.elapsed, wonElapsed);
+  assert.equal(wonHeld.objective.clock, wonTime);
+  assert.equal(wonHeld.objective.result.time, wonTime);
+  assert.equal(wonHeld.objective.carrier, false);
+  assert.equal(wonHeld.objective.carrierInstruction, null);
+  assert.equal(wonHeld.objective.result.key, 'exercise.complete');
+
+  const lost = fresh();
+  carryHome(lost.game, lost.player);
+  lost.player.hp = 20;
+  plantSelfBlast(lost.game, lost.player);
+  step(lost.game, lost.player, still());
+  assert.equal(lost.game.phase, 'failed');
+  const failed = adaptState(lost.game, lost.player, still());
+  const lostTime = failed.objective.result.time;
+  const lostElapsed = lost.game.elapsed;
+  assert.equal(failed.objective.carrier, false);
+  assert.equal(failed.objective.carrierInstruction, null);
+  assert.equal(failed.objective.instruction, null);
+  assert.equal(failed.objective.clock, lostTime);
+  assert.equal(lostTime, formatTime(lostElapsed));
+  step(lost.game, lost.player, still());
+  step(lost.game, lost.player, still({ forward: 1 }));
+  const lostHeld = adaptState(lost.game, lost.player, still());
+  assert.equal(lost.game.elapsed, lostElapsed);
+  assert.equal(lostHeld.objective.clock, lostTime);
+  assert.equal(lostHeld.objective.result.time, lostTime);
+  assert.equal(lostHeld.objective.carrierInstruction, null);
+  assert.equal(lostHeld.objective.result.key, 'exercise.failed');
+});
+
+test('lethal self-blast on the capture tick displays failure', () => {
+  const control = fresh();
+  carryHome(control.game, control.player);
+  poseOnHomeFlag(control.player);
+  control.game.elapsed = 12.4;
+  step(control.game, control.player, still());
+  assert.equal(control.game.phase, 'complete');
+  assert.equal(control.player.alive, true);
+
+  const { game, player } = fresh();
+  carryHome(game, player);
+  poseOnHomeFlag(player);
+  game.elapsed = 12.4;
+  plantSelfBlast(game, player);
+  step(game, player, still());
+  assert.equal(game.phase, 'failed');
+  assert.notEqual(game.phase, 'complete');
+  assert.equal(player.alive, false);
+  assert.equal(player.hp, 0);
+  assert.equal(game.elapsed, 12.4);
+  assert.equal(game.events.some((event) => event.type === 'complete'), false);
+  assert.equal(game.events.some((event) => event.type === 'player_died' && event.cause === 'blast'), true);
+  const view = adaptState(game, player, still());
+  assert.equal(view.objective.result.key, 'exercise.failed');
+  assert.notEqual(view.objective.result.key, 'exercise.complete');
+  assert.equal(view.objective.result.cause, 'blast');
+  assert.equal(view.objective.result.time, '00:12.4');
+  assert.equal(view.objective.clock, '00:12.4');
+  assert.equal(view.objective.carrier, false);
+  assert.equal(view.objective.carrierInstruction, null);
+  const shown = projectHud(view);
+  assert.equal(shown.resultOpen, true);
+  assert.equal(shown.resultTitle, 'SUIT LOST · ATTEMPT FAILED');
+  assert.equal(shown.resultTime, '00:12.4');
+  assert.equal(shown.resultCause, 'Self-inflicted blast');
+  assert.equal(shown.restartLabel, 'Restart');
+  assert.equal(shown.carrierHidden, true);
+  step(game, player, still());
+  const held = adaptState(game, player, still());
+  assert.equal(game.elapsed, 12.4);
+  assert.equal(held.objective.result.time, '00:12.4');
+  assert.equal(held.objective.result.key, 'exercise.failed');
+});
+
+test('zero ammo, zero energy and fractional hp stay distinct', () => {
+  const dryAmmo = fresh();
+  leavePad(dryAmmo.player);
+  hold(dryAmmo.player, 'disc');
+  dryAmmo.player.ammo.disc = 0;
+  step(dryAmmo.game, dryAmmo.player, still());
+  const ammoView = adaptState(dryAmmo.game, dryAmmo.player, still());
+  const ammoShown = projectHud(ammoView);
+  assert.equal(dryAmmo.player.ammo.disc, 0);
+  assert.equal(ammoView.equipment.selected.resource.kind, 'ammo');
+  assert.equal(ammoView.equipment.selected.resource.count, 0);
+  assert.equal(ammoShown.resourceValue, '0');
+  assert.equal(ammoShown.readiness, 'EMPTY');
+  assert.notEqual(ammoShown.energyValue, '0%');
+  assert.notEqual(ammoShown.hpValue, '0.4 / 100');
+
+  const dryEnergy = fresh();
+  leavePad(dryEnergy.player);
+  dryEnergy.player.energy = 0;
+  const heldJet = still({ jet: true, ski: true });
+  step(dryEnergy.game, dryEnergy.player, heldJet);
+  const energyView = adaptState(dryEnergy.game, dryEnergy.player, heldJet);
+  const energyShown = projectHud(energyView);
+  assert.equal(dryEnergy.player.energy, 0);
+  assert.equal(dryEnergy.player.jetting, false);
+  assert.equal(energyView.energy.percent, 0);
+  assert.equal(energyView.energy.low, true);
+  assert.equal(energyShown.energyValue, '0%');
+  assert.equal(energyShown.lowEnergy, true);
+  assert.equal(energyShown.motionText.includes('JETS'), false);
+  assert.notEqual(energyShown.resourceValue, '0');
+  assert.notEqual(energyShown.hpValue, '0.4 / 100');
+
+  const wounded = fresh();
+  leavePad(wounded.player);
+  wounded.player.hp = 0.4;
+  wounded.player.alive = true;
+  step(wounded.game, wounded.player, still());
+  const hpView = adaptState(wounded.game, wounded.player, still());
+  const hpShown = projectHud(hpView);
+  assert.equal(wounded.player.hp, 0.4);
+  assert.equal(hpView.health.dead, false);
+  assert.equal(hpView.health.label, '0.4 / 100');
+  assert.equal(hpShown.hpValue, '0.4 / 100');
+  assert.notEqual(hpShown.hpValue, '0');
+  assert.notEqual(hpShown.energyValue, '0%');
+  assert.notEqual(hpShown.resourceValue, '0');
+
+  const ammoKey = `${ammoShown.hpValue}|${ammoShown.energyValue}|${ammoShown.resourceValue}|${ammoShown.readiness}`;
+  const energyKey = `${energyShown.hpValue}|${energyShown.energyValue}|${energyShown.lowEnergy}|${energyShown.motionText}`;
+  const hpKey = `${hpShown.hpValue}|${hpShown.energyValue}|${hpView.health.dead}`;
+  assert.notEqual(ammoKey, energyKey);
+  assert.notEqual(ammoKey, hpKey);
+  assert.notEqual(energyKey, hpKey);
+});
+
+test('repeated views do not alter run time, flags, position or inventory', () => {
+  const { game, player } = fresh();
+  leavePad(player);
+  step(game, player, still({ forward: 1 }));
+  player.ammo.disc = 7;
+  player.medkits = 1;
+  player.hp = 80;
+  const before = {
+    elapsed: game.elapsed,
+    phase: game.phase,
+    hits: game.hits,
+    position: { ...player.position },
+    ammo: { ...player.ammo },
+    slots: [...player.slots],
+    medkits: player.medkits,
+    hp: player.hp,
+    energy: player.energy,
+    selected: player.selected,
+  };
+  const snap = buildSnapshot(game, player, still());
+  const first = adaptSnapshot(snap);
+  const second = adaptSnapshot(snap);
+  first.health.hp = -50;
+  first.objective.elapsed = 999;
+  first.objective.phase = 'complete';
+  if (first.equipment.slots[0]) first.equipment.slots[0].resource.count = 0;
+  second.health.label = '0';
+  second.energy.percent = 0;
+  snap.player.hp = 1;
+  snap.player.ammo.disc = 0;
+  snap.elapsed = 400;
+  snap.phase = 'failed';
+  for (let i = 0; i < 4; i += 1) {
+    const again = adaptState(game, player, still());
+    again.health.hp = 0;
+    again.objective.clock = '99:99.9';
+    const other = adaptSnapshot(buildSnapshot(game, player, still()));
+    other.equipment.medkit.count = 9;
+  }
+  assert.equal(game.elapsed, before.elapsed);
+  assert.equal(game.phase, before.phase);
+  assert.equal(game.hits, before.hits);
+  assert.deepEqual(player.position, before.position);
+  assert.deepEqual(player.ammo, before.ammo);
+  assert.deepEqual(player.slots, before.slots);
+  assert.equal(player.medkits, before.medkits);
+  assert.equal(player.hp, before.hp);
+  assert.equal(player.energy, before.energy);
+  assert.equal(player.selected, before.selected);
+  assert.notEqual(first.health.hp, second.health.hp);
+});
+
+test('result view carries the elapsed time and one restart action', () => {
+  const won = fresh();
+  carryHome(won.game, won.player);
+  placeOnFlag(won.player, HOME);
+  step(won.game, won.player, still());
+  const complete = adaptState(won.game, won.player, still());
+  assert.equal(complete.objective.result.time, formatTime(won.game.elapsed));
+  assert.equal(complete.objective.result.elapsed, won.game.elapsed);
+  assert.deepEqual(complete.objective.result.actions, [{ id: 'restart', label: 'Restart' }]);
+  assert.equal(complete.objective.result.actions.length, 1);
+
+  const lost = fresh();
+  carryHome(lost.game, lost.player);
+  lost.player.hp = 20;
+  plantSelfBlast(lost.game, lost.player);
+  step(lost.game, lost.player, still());
+  const failed = adaptState(lost.game, lost.player, still());
+  assert.equal(failed.objective.result.time, formatTime(lost.game.elapsed));
+  assert.equal(failed.objective.result.cause, 'blast');
+  assert.deepEqual(failed.objective.result.actions, [{ id: 'restart', label: 'Restart' }]);
+  assert.equal(failed.objective.result.actions.length, 1);
+  assert.notEqual(failed.objective.result.key, complete.objective.result.key);
+});
+
+test('repair tool displays energy and the real rejection', () => {
+  const { game, player } = fresh('medium');
+  hold(player, 'repair');
+  step(game, player, still({ fire: true, pitch: Math.PI / 2 }));
+  const view = adaptState(game, player, still({ fire: true, pitch: Math.PI / 2 }));
+  const shown = projectHud(view);
+  assert.equal(view.equipment.selected.resource.kind, 'energy');
+  assert.equal(view.equipment.selected.resource.rejectionReason, 'no_target');
+  assert.equal(shown.resourceValue, 'ENERGY');
+  assert.equal(shown.readiness, 'No target');
+  assert.equal(shown.selectedName.length > 0, true);
 });

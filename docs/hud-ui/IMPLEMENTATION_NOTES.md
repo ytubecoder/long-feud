@@ -1,6 +1,6 @@
 # HUD UI implementation notes
 
-UI-0 only. Recorded before UI-1. No DOM module exists yet. `public/base/seams.js` is not in this tree. `public/hud-format.js` is not in this tree.
+UI-0 is the adapter and the event log. UI-1 is the live exercise HUD in `public/ui/hud.js`. `public/base/seams.js` is not in this tree. `public/hud-format.js` is not in this tree.
 
 The plan text still says Repair and Medical are unsupported and that stations are not simulated. This checkout is later than that sentence. Repair and Medical pay energy and reject with real reasons (`no_target`, `wrong_target`, `full`, `blocked`, `self`, `dead`, `equipping`). Stations, refit and `game.mode === 'repair-drill'` exist in `public/stations.js`. UI-0 reports the tools from those fields. Station rows are copied as read-only facts. Station presentation stays off. No station UI was built.
 
@@ -160,9 +160,54 @@ Bounds, newest retained:
 
 The 64-envelope / 250 ms reorder buffer is not implemented. Solo ticks arrive in order. A later transport (UI-8) owns that buffer. `eventWatermark` stores the last accepted sequence. Lower sequences are not yet rejected, because nothing delivers them out of order.
 
-## Not in this increment
+## Not in UI-0
 
-- No `public/ui/hud.js`, no layout, no DOM writes, no opacity or marker changes.
+UI-1, below, adds the HUD. These limits still apply to the adapter:
+
+- UI-0 did not draw. It did not change opacity or marker placement.
 - No station, roster, chat, online, voice or loadout-editor UI.
 - No gameplay edits under `public/` except `main.js` orchestration.
 - `public/standalone.html` was not regenerated. `esbuild` is not installed. Do not hand-edit that file.
+
+## UI-1 live exercise HUD
+
+`public/ui/hud.js` owns the live HUD DOM. `createHud(document, { onRestart })` builds it once inside `#hud`. `render(view, frame)` reads a UI-0 view and writes text, hidden, class, style and ARIA only when the displayed value changes. It does not import the simulation and it does not write gameplay. `projectHud`, `layoutBands`, `placeMarker` and `changedHudFields` are pure and have no DOM.
+
+`main.js` dropped the old `hud()` writer. Each frame calls `hudView.render(presentationView, { markerScreen, exclusive, viewport, coarse })`. `projectMarker` in `main.js` still projects the flag through the camera. A point behind the camera is pinned to the side (`x` 48 or width−48, `y` 45% of the height) instead of fading the marker. `placeMarker` then moves that point so the label box misses the resource group, the equipment group, the clock, the objective and the key-hint band. The menu and a result hide the marker (`exclusive`).
+
+The suit-lost and completion screens are `#hud-result`, not a relabelled menu. `openResult` pauses input, removes `playing`, adds `body.result-open`, and hides `#restart-button`. `body.result-open #menu` is `display: none`, so that screen has one control, `#hud-restart`. Its label comes from `result.actions` (`Restart`). R while inactive still calls `reset()`, and then `restoreBriefing()` when a result is open. Suit buttons still call `reset(suit)`. The note under the suit picker says choosing a suit starts a fresh exercise.
+
+### View-model fields UI-1 added
+
+`objective.result` still has `key`, `title`, `elapsed` and `cause`. It now also has `time` (`formatRunClock(elapsed)`, the same string as `objective.clock`) and `actions: [{ id: 'restart', label: 'Restart' }]`. Failure still leaves `cause` as the simulation word (`blast`). The HUD maps `blast` to "Self-inflicted blast". Completion keeps `cause` null. Carrier state still comes from `phase === 'carrying'` on the snapshot, not from a pickup cue.
+
+### DOM ids and classes UI-2 and UI-3 hook
+
+Live groups: `#hud`, `#hud-identity`, `#hud-clock`, `#hud-mode`, `#hud-run-time`, `#hud-hits`, `#hud-objective`, `#hud-carrier`, `#hud-instruction`, `#hud-resources`, `#hud-suit`, `#hud-speed`, `#hud-motion`, `#hud-hp-value`, `#hud-hp-track`, `#hud-hp-fill`, `#hud-critical`, `#hud-energy-value`, `#hud-energy-track`, `#hud-energy-fill`, `#hud-low-energy`, `#hud-pack`, `#hud-equipment`, `#hud-selected-name`, `#hud-readiness`, `#hud-resource-value`, `#hud-resource-kind`, `#hud-slots`, `#hud-medkit`, `#hud-marker`, `#hud-marker-text`, `#hud-result`, `#hud-result-title`, `#hud-result-time`, `#hud-result-cause`, `#hud-restart`.
+
+Classes: `.hud-group`, `.hud-backing`, `.hud-badge-backing`, `.hud-foreground`, `.hud-marker-shape`, `.hud-marker-label`, `.hud-slot`, `.hud-slot-backing`, `.hud-slot-foreground`, `.hud-slot-underline`, `.is-selected`, `.is-empty`, `.is-home`, `.is-enemy`, `.is-critical`, `.is-low`. Body classes: `hud-stacked` (equipment above the resource group), `hud-contrast` (not applied by UI-1), `result-open`.
+
+`#notice` is unchanged and is still the legacy toast. UI-2 owns channels. `#restart-button` remains the pause-menu control. There is no station node and no backing slider.
+
+### CSS variables UI-3 can drive
+
+On `:root`: `--hud-backing` (0.18), `--hud-backing-applied`, `--hud-contrast-backing` (0.95), `--hud-select-tint` (0.12), `--hud-backing-ink` (`8 18 27`), `--hud-safe`, `--hud-core-max`, `--hud-resource-width`, `--hud-equipment-width`, `--hud-compact-resource`, `--hud-compact-equipment`, `--hud-stack-gap`, `--hud-bottom-reserve`. Independent and unused by UI-1: `--hud-chat-backing` (0.60), `--hud-station-backing` (0.50), `--hud-scoreboard-backing` (0.65), `--hud-dialog-backing` (0.90), `--hud-dialog-scrim` (0.12).
+
+The feather is a radial gradient on `.hud-backing`. Its peak is `--hud-backing-applied` and it fades to transparent. `.hud-badge-backing` uses `min(0.8, backing + 0.10)`, so the default peak is 0.28. Foreground text is full strength on `.hud-foreground`. No parent opacity, no `backdrop-filter`, no full-screen scrim. The selected slot is a 12% tint on `.hud-slot-backing` plus a full-strength underline. Empty ammo is the suffix " 0", not a faded slot. `body.hud-contrast` points `--hud-backing-applied` at 0.95. UI-1 does not add that class and does not build the slider. `render` sets `--hud-bottom-reserve` from the same band math when the pixel value changes (40, 64 under 800px, 112 under 440px, 176 for a coarse pointer).
+
+### Layout numbers
+
+`HUD_METRICS` matches those variables. Side by side only when the viewport is at least 668px wide (`safe * 2 + 304 + 300 + 16`). Narrower viewports stack. The CSS media query stacks at `max-width: 667px`, which is the same boundary, and `body.hud-stacked` repeats it before paint. The marker label box is 168px wide in both the metric and `#hud-marker`, with `overflow: hidden`, so the painted label cannot leave the rectangle `placeMarker` tests. The clock avoidance box is 96px tall and the objective box is 72px tall. Those are clearance rectangles, larger than the glyphs.
+
+### Not verified in a browser
+
+No browser was opened. These are unobserved:
+
+- The painted page at 1280×720 and at 390px wide. The overlap checks are rectangle math in `layoutBands` / `placeMarker`, not a screenshot.
+- Feather strength, the 12% selected tint, the underline, and text over the valley.
+- That `#hud-restart` is the only visible Restart control on the suit-lost screen. The menu is `display: none` under `body.result-open` and `#restart-button` is hidden. That was not looked at.
+- Touch controls, including `#touch-cycle` and `#touch-shield`, pointer lock, the suit picker, the sound toggle, and `window.longFeudDiagnostics`.
+- `projectMarker` through the Three.js camera. Only the obstacle step was tested.
+- Whether the flag-capture one-shot survives the completion frame. `openResult` calls `input.pause()` before `sound.update()`. `audio.js` silences one-shots when input is inactive. UI-1 does not call `sound.reset()` on completion and does not edit `audio.js`. Failure still calls `sound.reset()`, as before.
+- The WebGL scene, the crosshair, `#notice`, and the hit flash.
+- `public/standalone.html`. `npm run export -- public/standalone.html` failed with `ERR_MODULE_NOT_FOUND` (`Cannot find package 'esbuild'`). The file was not regenerated and was not hand-edited.
