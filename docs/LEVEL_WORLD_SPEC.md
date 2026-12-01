@@ -6,7 +6,7 @@ This design replaces parts of [RELAY_VALLEY_READABILITY_SPEC.md](RELAY_VALLEY_RE
 
 ## 1. Intent
 
-The valley should look like its paintings and be large enough to ski in. Today the map is 1,024 m square with the outposts 680 m apart and the boundary 172 m behind each one. At the measured ~134 km/h a player crosses base to base in about 18 seconds and meets a wall soon after. The ground is flat vertex colour, the outposts are a disc and a hologram, and the horizon is a ring of cones.
+The valley should look like its paintings and be large enough to ski in. Today the map is 1,024 m square with the outposts 680 m apart and the boundary 172 m behind each one. The recorded straight downhill run peaks at ~134 km/h but averages about 21 m/s, so a crossing takes roughly half a minute, and a player who keeps going meets an invisible wall soon after. The ground is flat vertex colour, the outposts are a disc and a hologram, and the horizon is a ring of cones.
 
 The owner wants three things, in their words:
 
@@ -96,12 +96,12 @@ Every level is described in these three bands. Generic code implements the bands
 
 The middle band ends at the **mission boundary**, modelled on the Tribes out-of-bounds grid. It is a line players can cross, not a wall:
 
-- **Grid:** a translucent curtain of hexagonal cells stands on the boundary. It is invisible from a distance and fades in as a player comes within about 150 m, brightest where they are heading. It is not solid: players and shots pass through.
-- **Countdown:** crossing it starts a visible countdown, 8 seconds to begin with, and a "return to the mission area" notice. Coming back inside stops it. The timer refills at the rate it drained, so hopping in and out does not reset it.
-- **Death:** at zero the player dies. Until health exists this is the existing reset to the spawn point; when the combat work lands it becomes a kill.
-- **Flag:** a carried flag goes back to its stand the moment its carrier crosses the boundary (Tribes 2 dropped it at the edge; with one player a dropped flag has no one to return it).
+- **Grid:** a translucent curtain of hexagonal cells stands on the boundary. It is invisible from a distance and fades in as a player comes within about 150 m, brightest where they are heading. It is drawn only near the player and tall enough that it cannot be seen over. It is not solid: players and shots pass through.
+- **Countdown:** being outside the mission area starts a countdown, 6 seconds to begin with. "Outside" is a test of horizontal position at any height, not contact with the curtain, so flying over changes nothing. The countdown and a "return to the mission area" notice stay on the HUD the whole time the player is outside or the timer is below full. Coming back inside stops it, and it refills at one second per second, so hopping in and out does not reset it. The run clock keeps running throughout.
+- **Death:** at zero the attempt fails: the run stops and waits for a restart. This is the outcome the combat spec already defines for death (its section 8), so both branches agree, and it applies in every phase of a run. It is not a silent teleport back to spawn.
+- **Flag:** a carried flag goes back to its stand the moment its carrier leaves the mission area, and the run returns to the outbound phase with the enemy standard shown again (Tribes 2 dropped the flag at the edge; with one player a dropped flag has no one to return it).
 - **Skirting:** short excursions are meant to work. A route may clip outside for a few seconds and come back.
-- **Ground beyond:** real, collidable terrain continues about 380 m past the grid and rises into the first backdrop ridge, so nothing visibly ends at the line. The old position clamp stays at the far edge of that ground purely as a numeric safety net; the countdown ends a run long before a player reaches it.
+- **Ground beyond:** real, collidable terrain continues about 510 m past the grid and rises toward the terrain edge, so nothing visibly ends at the line. The margin is sized to the countdown: 6 seconds at 70 m/s is 420 m. There is no invisible stop anywhere. A player who still reaches the last 20 m of terrain fails the attempt at once; the old position clamp remains only as a numeric guard behind that. The rising ground inside the terrain square is collidable terrain; the backdrop's ridge meshes begin outside the square and continue its shape.
 
 The boundary shape, countdown length and flag rule are level-definition values. The timer runs in the fixed-step game code, with no renderer involvement.
 
@@ -122,8 +122,10 @@ The boundary shape, countdown length and flag rule are level-definition values. 
 
 One plain-data module per map, for example `public/levels/relay-valley.js`, with no renderer or DOM imports. It supplies:
 
-- playable size, collision grid, base and flag positions, spawn points and facing
-- the height function and the band extents
+- terrain size, collision grid and mission-area shape
+- for each base, as separate values: flag position, apron centre and radius, spawn position and facing, and the start region whose exit starts the run clock (the base building plus its apron)
+- practice-target positions and any route markers, which today are hard-coded in `game.js` and `main.js`; markers in the new level are flush with the ground
+- the height function and the band extents. The height function must give a level pad under each apron and building, and must be unchanged by a half-turn about the map centre so the two bases are equal (today's rollers are not)
 - ground material parameters (palette, strata, deposit scales)
 - sun, fill and haze settings
 - the backdrop recipe (ridge layers, megastructure placements)
@@ -138,10 +140,10 @@ These numbers are my proposal. They live in the level definition and are expecte
 | Quantity | Today | Proposed |
 |---|---|---|
 | Terrain square | 1,024 m | 4,096 m (4× width, 16× area) |
-| Mission area (inside the grid) | 1,014 m | about 3,330 m square, centred |
+| Mission area (inside the grid) | 1,014 m | 3,072 m square, centred |
 | Collision grid | 4 m | 4 m, unchanged |
 | Base to base | 680 m | 1,800 m (bases at x = ±900, z = 0) |
-| Open ground behind each base | 172 m | about 765 m to the grid, then about 380 m more |
+| Open ground behind each base | 172 m | about 635 m to the grid, then about 510 m more |
 | Core band | whole map | roughly \|x\| ≤ 1,100, \|z\| ≤ 600 |
 | Edge | invisible clamp | hexagonal grid, countdown, then death; see section 4 |
 
@@ -155,19 +157,21 @@ The landform keeps the valley's existing idea and the plates' rounded shapes, en
 
 **Where things happen:** capture at the open flag stand in front of each base; fights expected at the saddle and on the two base approaches; the middle band is for building and carrying speed.
 
-**Timing target:** a light-suit reference run on the inner flank takes 40–70 seconds one way. If the measured run falls outside that, move the bases in the level file, not the physics.
+**Timing target:** a light-suit reference run on the inner flank takes 60–90 seconds one way. Today's recorded jets-off run averages about 21 m/s; longer descents and jets should lift that to 20–30 m/s over 1,800 m. If the measured run falls outside the target, move the bases in the level file, not the physics.
 
-The reference run (my definition) is a scripted, repeatable input sequence stored with the terrain analysis tool: light suit, ski held, steering along the north inner flank, with jets used the way a competent but not optimising player would (short burns to clear crests and to make the final climb). The clock runs from leaving the home apron to touching the enemy flag. The existing jets-off straight descent is kept as a second measurement of raw downhill speed.
+The reference run is a numeric input tape (per-tick keys and heading) checked in with the terrain analysis tool before anyone tunes base positions: light suit, ski held, steering along the north inner flank, with short jet burns to clear crests and make the final climb. It does not pass through the waystation. The clock runs from leaving the home start region to touching the enemy flag. The existing jets-off straight descent is kept as a second measurement of raw downhill speed.
 
 ## 6. Terrain drawing
 
 - Heights are stored once at 4 m over the whole map (1,025² samples, about 4 MB). `heightAt` and `normalAt` keep their exact-triangle behaviour.
-- `terrain.js` keeps exporting `WORLD_SIZE`, `GRID_SPACING`, `HOME` and `ENEMY`, now read from the level definition. A whole-map triangle list (`getTerrainMeshData`) is no longer practical at about two million triangles; it is replaced by an accessor that returns the collision triangles near a point or along a path.
-- The view is drawn in square chunks at a level of detail chosen by distance. Within at least 150 m of the camera the drawn triangles are the collision triangles. Beyond that, coarser chunks may simplify.
+- `terrain.js` keeps exporting `WORLD_SIZE`, `GRID_SPACING`, `HOME` and `ENEMY`, now read from the level definition. The whole-map triangle list (`getTerrainMeshData`) is removed: at this size it would cost about 50 MB. It is replaced by an accessor that generates the collision triangles for a range of cells from the height array, with today's winding (`a-c-b`, `b-c-d`), so a sweep hits the same surface the player skis. Tests that assert the old mesh layout are rewritten against the accessor.
+- The view is drawn in square chunks at a level of detail chosen by distance. The full-detail ring, where drawn triangles are the collision triangles, reaches at least four seconds of travel at 60 m/s, so 240 m, because that is the distance at which the next crest is read. Beyond it, coarser chunks may simplify, but they take their shading normals from the full-resolution heights so light does not pop as a chunk refines.
 - **This narrows an existing rule.** `AGENTS.md` says visible mesh and contact use the same triangles. That now holds within the near ring only. The rule file is updated when this lands.
 - Seams between detail levels must not show cracks or pop visibly at ski speed.
+- Chunks at the same detail level are merged into a few meshes; one draw per chunk would break the draw-call budget.
 - The exterior ground and first backdrop ridge continue the outer terrain's shape and material, so there is no visible edge to the ground.
-- Camera range, haze and depth precision are re-set for a world about four times deeper. The builder chooses the method.
+- Camera range, haze and depth precision are re-set for a world about four times deeper. The builder chooses the method, with one constraint: the 0.08 m near distance that keeps the first-person launcher from clipping must survive.
+- Stage 1 also makes the minimum backdrop changes needed to not look broken at the new size: the sky follows the camera, haze is retuned so the far base is visible, and the edge skirt and cone ring are removed in favour of a plain placeholder ridge.
 
 **Budget, to be revised with measurements:** at most 350,000 terrain triangles in view; at most 150 draw calls for the whole scene.
 
@@ -181,7 +185,7 @@ One material for all reachable ground, driven by world position, height and slop
 |---|---|---|
 | Broad, 100 m+ | Lit warm shoulders, cool violet basins | Height and slope tint; low sun does most of the work |
 | Medium, 5–60 m | Pale cream caps and rust-rose bands that follow the contours, like exposed strata | Bands keyed to warped height, deposits keyed to slope and noise |
-| Fine, 0.2–2 m | Cracked mineral crust | One small tiling grain texture (colour and shallow normal), generated by a script in `tools/`, mip-filtered, fading out with distance |
+| Fine, 0.2–2 m | Cracked mineral crust | One small tiling grain texture (colour and shallow normal), generated by a script in `tools/`, mip-filtered with bounded anisotropic filtering for oblique views, fading out with distance, and recorded in the art manifest |
 
 Fine detail stays shallow and low contrast: it must never read as ankle-high rock. Flag colours and the crosshair stay the highest-contrast things on screen.
 
@@ -216,24 +220,28 @@ Movement rules indoors, all inside the existing fixed-step physics:
 - A floor, roof or ramp is ground exactly like terrain: walking, skiing and jump edges behave the same.
 - A wall removes only the motion into it; motion along it is kept, so a skier grazes a wall rather than stopping dead.
 - A ceiling stops upward motion and nothing else.
-- Steps up to 0.3 m are walked over.
-- No piece is thinner than 0.5 m, and the existing travel-distance substeps must be shown to prevent passing through one at the 220 m/s guard speed.
+- Steps up to 0.3 m are walked over. A parapet is a wall 1.1 m high, never a step.
+- The body tested against solids is the capsule the combat spec gives each suit (radius/height 0.35/1.80, 0.38/2.00, 0.42/2.20 m). Terrain contact stays a point at the feet, as today.
+- A support only catches a body whose feet reach it from above. It never pulls a jumping or jetting player down onto the nearest surface.
+- When one substep meets two surfaces, the earliest contact is resolved first and the remaining motion continues from there, so a corner is slid around, not stuck on.
+- Under every building footprint the level's heightfield is cut below the building's floor, so terrain never pokes through a room and the floor piece is the support.
+- No piece is thinner than 0.5 m. Wall and ceiling contact is a swept test along the motion, not a check of the end position: at the 220 m/s guard speed one substep travels about 0.6 m, which a position check would tunnel through.
 
-The combat branch (`peon/lf-disc-hp`) sweeps small spheres against terrain triangles and needs distance-to-solid for blasts; its uncommitted `combat.js` reads the whole-map triangle list. This branch provides the terrain accessor and the solid queries above and connects the existing placeholder projectile. Whichever branch reaches `main` second adapts to the other; if combat lands first, this branch does the adapting.
+The combat branch (`peon/lf-disc-hp`) has uncommitted code that indexes the whole-map triangle list, sweeps small spheres against it, and tests cover with a ray. Stage 1 of this branch removes that list, so it breaks that code as written; the cell-range accessor above is its replacement. This branch also connects the existing placeholder projectile to the solid sweep. Whichever branch reaches `main` second adapts to the other; if combat lands first, this branch does the adapting.
 
 ### 8.2 The base (plate 08)
 
 Both bases are the same building mirrored; only colour markings differ.
 
 - **Flag stand:** stays in the open on the existing 19 m apron. The protected lane runs along the base-to-base axis, straight through the flag: nothing solid within 10 m either side of that line for 60 m before and after the flag, so a full-speed grab from the direct and flank routes carries on past the base.
-- **Base building:** behind the apron and to one side of that lane, as plate 08 shows it, set into the rising ground. It never crosses the lane. About 40 m × 22 m, with its opening facing the apron at an angle. The two bases are placed by half-turn symmetry about the map centre, so neither side has the building on its easier flank.
+- **Base building:** behind the apron and to one side of that lane, as plate 08 shows it, set into the rising ground. It never crosses the lane, and no part of it, roof included, comes within 12 m of the flag, so nothing on the building is inside the 9 m capture reach. About 40 m × 22 m, with its opening facing the apron at an angle. The two bases are placed by half-turn symmetry about the map centre, so neither side has the building on its easier flank.
   - **Bay hall:** about 18 m wide, 14 m deep, 6 m high, with a 9 m × 4.5 m opening onto the apron.
-  - **Spawn room:** about 8 m × 8 m off the hall. The player starts and respawns here, facing the door.
+  - **Spawn room:** about 8 m × 8 m off the hall. The player starts here facing the door; each base has its own facing, since the two buildings point opposite ways.
   - **Side corridor:** 4 m wide to a second exit on the flank, so the hall is not a dead end.
-  - **Roof terrace:** reachable by a ramp and by jet; solid to land on; low parapet; overlooks the flag.
-  - **Station anchors:** two named, empty positions in the hall. Each is wall-backed, reserves 2 m × 1 m × 2.5 m for a terminal body and a clear floor 4 m wide × 3 m deep in front of it, and has a sightline to the hall opening. Those sizes come from the terminal and service area in the current station spec. Nothing is built on them here, and the station spec's own text is left to its owner.
+  - **Roof terrace:** reachable by a ramp and by jet; solid to land on; 1.1 m parapet; looks out over the apron.
+  - **Station anchors:** two named, empty positions in the hall. Each is wall-backed, reserves 2 m × 1 m × 2.5 m and a clear floor 4 m wide × 3 m deep in front, and has a sightline to the hall opening. That is deliberately a little larger than the terminal body (about 1.4 × 0.8 × 2.4 m) and service area (4 × 2 m) in the existing specs. The station spec's first version uses one station per base; the second anchor is a spare. Nothing is built on them here, and the station spec's own text is left to its owner.
 - **Clearances:** every doorway at least 3 m wide and 3.5 m high; every corridor at least 4 m wide. All three suits pass everywhere.
-- **Look:** pale ceramic panels with graphite joints, chamfered corners, a warm lit interior visible from outside, a short mast on the roof. Interior light comes from glowing strips and ambient fill, with at most four real lights per base.
+- **Look:** pale ceramic panels with graphite joints, chamfered corners, a warm lit interior visible from outside, a short mast on the roof. Interior light comes from glowing strips and ambient fill only; real point lights would also light the terrain outside.
 
 ### 8.3 Midfield waystation (my addition; strike it if unwanted)
 
@@ -245,12 +253,12 @@ Each stage ends playable and could merge on its own.
 
 | Stage | Delivers | Main files |
 |---|---|---|
-| 1. Big valley | Level definition, 4,096 m heights, chunked drawing, mission boundary with grid and countdown, moved bases, updated tests and terrain analysis | `levels/relay-valley.js`, `terrain.js`, new terrain-view module, `main.js`, `physics.js` (bounds only), `game.js` (constants and boundary timer), HUD, `tools/analyze-relay-valley.mjs` |
+| 1. Big valley | Level definition, 4,096 m heights, chunked drawing, mission boundary with grid and countdown, moved bases, updated tests and terrain analysis | `levels/relay-valley.js`, `terrain.js`, new terrain-view module, `main.js`, `world-art.js` (minimum fixes), `physics.js` (bounds only), `game.js` (constants and boundary timer), HUD, `tools/analyze-relay-valley.mjs` |
 | 2. Ground and light | Ground material, grain texture and its generator, sun/fill/haze | new ground-material module, `world-art.js`, `tools/` |
 | 3. Backdrop | Sky, ridge layers, the two works | `world-art.js` or a new backdrop module |
 | 4. Buildings | Solid pieces, indoor movement, both bases, spawn inside, waystation, projectile blocking | `solids.js`, `physics.js`, `game.js`, new building-view module |
 
-**Coordination with the combat branch.** Combat has uncommitted edits to `physics.js` and `game.js`. Stages 1–3 touch those files only for map constants and, in `game.js`, the boundary timer. Stage 4 changes the movement step itself, so it starts from a `main` that already contains the combat merge, or is rebased onto it before review.
+**Coordination with the combat branch.** Combat has uncommitted edits to `physics.js` and `game.js`. Stage 1 changes the terrain interface and the terrain setup in `main.js`, both of which that branch reads, so stage 1 is not a conflict-free merge; stages 2–3 are. Stage 4 changes the movement step itself, so it starts from a `main` that already contains the combat merge, or is rebased onto it before review.
 
 ## 10. Evidence required
 
@@ -259,7 +267,9 @@ Each stage ends playable and could merge on its own.
 - Real WebGL captures from saved poses: each base looking out, each bowl, the saddle, one outer loop, inside the bay hall looking out, and the roof. Each is paired with the plate it answers.
 - A skiing capture along one inner-flank run showing no cracks, popping or shimmer.
 - All three suits walk every doorway and corridor, land on the roof, and ski through the waystation without snagging.
-- Measured draw calls, triangles and frame times at 1920×1080 on a named device, against the budgets above. A missed budget is reported, not hidden.
+- Measured draw calls, triangles and frame times at 1920×1080, and at 3440×1440 where a device allows, on a named device, against the budgets above. A missed budget is reported, not hidden. The old spec's "within 10% of baseline" check is dropped: a map with sixteen times the ground has no comparable baseline.
+- The five-player perception trials kept from the old spec judge the finished look, but they do not block a merge; until they are run they are listed as outstanding. The indoor blast-jump check belongs to the combat work after both branches are merged.
+- The terrain review samples the larger map at 32 m, to keep the committed file small.
 - `public/standalone.html` regenerates and runs.
 
 ## 11. What this replaces

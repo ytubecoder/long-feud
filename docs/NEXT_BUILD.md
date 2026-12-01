@@ -4,6 +4,8 @@
 
 ## Start here
 
+> **Map change pending.** [LEVEL_WORLD_SPEC.md](LEVEL_WORLD_SPEC.md) (branch `level-look`, awaiting approval) enlarges Relay Valley to a 4,096 m terrain with bases at x = ±900, replaces the open service bay with enterable base buildings, and removes the whole-map triangle list from `terrain.js`. Do not hard-code the current x = ±340 positions or bay coordinates in new work.
+
 | Contract | Scope and authority |
 |---|---|
 | [RELAY_VALLEY_READABILITY_SPEC.md](RELAY_VALLEY_READABILITY_SPEC.md) | Transform the first map toward plates 01 and 06–08: mineral ground, readable slopes, outposts/service bays and relay skyline; owns initial world placement and art gates |
