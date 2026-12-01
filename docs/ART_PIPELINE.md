@@ -10,9 +10,9 @@ The immediate goal is a coherent passage from the illustrated briefing to the pr
 |---|---|
 | What exists in the proposed universe? | [SETTING.md](SETTING.md) defines the factions, obligations and political premise. The public lore page presents that material to readers. |
 | How should it look and feel? | [ART_DIRECTION.md](ART_DIRECTION.md) defines scale, density, materials, technology and atmosphere. |
-| Which painting is the reference? | [ART_CATALOG.md](ART_CATALOG.md) identifies the five plates, their uses and unresolved design questions. |
+| Which painting is the reference? | [ART_CATALOG.md](ART_CATALOG.md) identifies the eight plates, their uses and unresolved design questions. |
 | How must the game behave? | [DEMO_SPEC.md](DEMO_SPEC.md), [HANDOFF.md](HANDOFF.md) and the simulation modules define movement, objectives and collision. |
-| Which actual image file is in use? | [The asset manifest](../public/art/manifest.json) records its versioned path and integrity metadata; [the prompt record](art-prompts-v1.json) preserves how it was generated. |
+| Which actual image file is in use? | [The asset manifest](../public/art/manifest.json) records its versioned path and integrity metadata; [set-one prompts](art-prompts-v1.json) and [set-two prompts](art-prompts-v2.json) preserve how they were generated. |
 | What is implemented now? | Inspect the current source and verification record. A painting, roadmap entry or generation prompt is not evidence of a runtime feature. |
 
 Read the relevant section rather than copying the entire guide into every task. If a painting's apparent geometry conflicts with a clear travel route, change the visual blockout or explicitly plan the necessary collision work. Preserve the setting's distinctions: factions share equipment, and Sere commanders can be elected.
@@ -26,6 +26,9 @@ Read the relevant section rather than copying the entire guide into every task. 
 | `03-household-transport` | Lore/fieldbook illustration; reference for logistics and scale | Transport layout, load paths, landing/flight configurations and cargo access |
 | `04-household-muster` | Lore/fieldbook illustration; reference for finite formations, standards and identifiable command | Household markings and campaign imagery; no crowd system is required by the current demo |
 | `05-three-suits` | Collapsible armour study in the game briefing and suit-family fieldbook reference | Consistent design sheets, then character models and movement poses |
+| `06-reading-the-valley` | Relay Valley composition and slope-lighting target | Terrain regions, consecutive landforms and revised relay skyline |
+| `07-reading-the-descent` | Relay Valley player-height surface and speed target | Metre-scaled mineral material, nearby motion cues and filtering checks |
+| `08-the-last-climb` | Relay Valley outpost approach and service-bay target | Dimensioned ceramic apron, refit bay, station condition and matching collision |
 
 The initial 3D integration is procedural. `world-art.js` supplies the palette, sky/lighting, remote industrial forms and a compact ceramic launcher; `main.js` composes them with the existing shared terrain and game objects. This adopts the paintings' material hierarchy and silhouette language without reconstructing their geometry exactly. The existing three suit presets remain simulation settings. A suit illustration does not supply a rigged player model, and the convoy plate does not add a drivable vehicle.
 
@@ -53,7 +56,7 @@ The current heightfield represents one ground surface at each horizontal positio
 
 ## 5. Asset files and versioning
 
-The five full-resolution concept images live in `public/art/images/` with `-v1.png` names. Reuse those files from HTML/CSS with relative URLs; do not add CDN dependencies or duplicate the same bitmap under each page. Keep dimensions on image elements to prevent layout jumps, provide descriptive alternative text, and load nonessential lower-page images lazily.
+The eight full-resolution concept images live in `public/art/images/` with `-v1.png` names. Reuse those files from HTML/CSS with relative URLs; do not add CDN dependencies or duplicate the same bitmap under each page. Keep dimensions on image elements to prevent layout jumps, provide descriptive alternative text, and load nonessential lower-page images lazily.
 
 For a new concept revision, add a new versioned filename and retain the previous reference. Record the image ID, title, relative file path, version, width, height, byte size and SHA-256 in `public/art/manifest.json`. Save the exact generation/edit prompt and reference provenance in `docs/`, then update the catalogue and consuming pages together. Do not replace the manifest's existing entries with unrelated runtime metadata.
 
@@ -76,6 +79,8 @@ Keep development notes and prompt records outside `public/`. All files inside `p
 Run `npm test` when simulation changes, and use the existing workflow checks for integration. Numerical checks do not establish visual quality or movement feel. For scene changes, inspect the browser and disclose a disabled graphics driver rather than marking the 3D pass as complete.
 
 ## 7. Next bounded tasks
+
+**Relay Valley transformation:** [RELAY_VALLEY_READABILITY_SPEC.md](RELAY_VALLEY_READABILITY_SPEC.md) is the concrete level brief for plates 01 and 06–08. It requires material, lighting, outpost/service-kit and skyline work, with exact initial placement, collision, performance and perception checks. The station and weapon specs in [NEXT_BUILD.md](NEXT_BUILD.md) own gameplay; keep their transforms and state visible in the same authored world layout.
 
 **Outpost kit:** establish one repeatable support, access module and surface family. Show the kit from both outposts and on a complete traversal. Keep skyline-only geometry outside the reachable area until a collision task brings it into play.
 

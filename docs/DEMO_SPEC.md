@@ -1,6 +1,8 @@
 # The Long Feud — Three.js movement demo
 
-Status: implementation brief, revision 3 (art integration) — 1 December 2026.
+Status: implemented prototype contract, revision 4 (walking, audio and next-build handoff) — 1 December 2026.
+
+**Next-build precedence:** [NEXT_BUILD.md](NEXT_BUILD.md) is the current coding-agent assignment. The station/loadout and weapon/combat specifications linked there supersede the prototype's anywhere suit switching and placeholder projectile rules. They add HP, equipment and explosive jumps; those systems are specified, not implemented by this revision. The map transformation is likewise specified separately. This document records the current playable baseline and its continuing movement invariants.
 
 ## Coding-agent assignment
 
@@ -43,7 +45,7 @@ Start near a crest at the home outpost with the far beacon visible. An obvious d
 
 The opening briefing should explain the immediate loop in one sentence: "Cross Relay Valley, recover the enemy standard, and bring it home." Provide the controls beside the Start button. Clearly label the experience as a solo movement prototype. Use the local Relay Valley concept painting in the briefing, identified as concept art, and provide routes to the illustrated lore, art fieldbook and battlefield schematic. Those pages remain usable without WebGL. Hide the briefing artwork during active play so the actual 3D scene stays unobstructed.
 
-Use original procedural geometry and the committed concept images under `public/art/images/`; optional generated Web Audio cues remain within scope. All assets and dependencies needed to play must be served with the project, so a failed CDN does not produce a blank screen. The paintings guide the scene's colours, forms and materials. Detailed suit models, vehicles, cavern interiors and massed armies remain subsequent asset work, not features implied by the illustrations.
+Use original procedural geometry and the committed concept images under `public/art/images/`; the original eleven-cue Web Audio baseline is now integrated. All assets and dependencies needed to play must be served with the project, so a failed CDN does not produce a blank screen. The paintings guide the scene's colours, forms and materials. Detailed suit models, vehicles, cavern interiors and massed armies remain subsequent asset work, not features implied by the illustrations.
 
 ## 4. Controls
 
@@ -54,7 +56,7 @@ Use original procedural geometry and the committed concept images under `public/
 | Space, held | Ski; a new press while grounded also gives a small jump impulse |
 | Right mouse, held; E as alternate | Jump jets |
 | Left mouse | Fire |
-| 1 / 2 / 3 | Switch suit and reset the exercise to a clean spawn |
+| 1 / 2 / 3 | Current prototype: switch suit and reset; remove this behavior when implementing station refits |
 | R | Reset player and exercise |
 | Escape | Release pointer lock and pause |
 
@@ -72,6 +74,8 @@ public/
   styles.css
   main.js          # renderer, camera, frame accumulator, presentation
   world-art.js     # palette, sky/lighting, distant industrial scenery and launcher
+  audio.js         # gesture-unlocked audio, event cues and motion-driven loops
+  audio/           # original WAV assets, manifest and audition page
   input.js         # keyboard, pointer lock / touch and pause
   physics.js       # pure player state and fixed-step controller
   terrain.js       # mesh data, ground sampling, map coordinates
@@ -99,7 +103,7 @@ Armour keys are `light`, `medium`, `heavy`. Export a readable name and eye heigh
 
 Render and collide against the same terrain data. Use a heightfield grid around 4 m spacing and a consistent diagonal split; ground sampling and surface normals should use the corresponding triangle. A smooth mathematical approximation is acceptable only when the visible/contact discrepancy is small and verified.
 
-Sweep or conservatively subdivide player motion at high speed. A player must not pass through a hill because the endpoint lies beyond it. Bound movement substeps by travelled distance as well as time. Remove inward normal velocity on contact while preserving useful tangential movement. Do not zero the entire velocity on landing.
+Sweep or conservatively subdivide player motion at high speed. A player must not pass through a hill because the endpoint lies beyond it. Bound movement substeps by travelled distance as well as time. Remove inward normal velocity on contact. Ski-held landings preserve useful tangential movement. Ski-off landings enter authoritative walking on the same contact substep: held movement sets the requested tangent velocity; no movement input stops it. Preserve outward jumps, jets and future blast launches by transitioning to airborne state before the walking assignment.
 
 The first collision world may be a heightfield with simple solid barriers/boxes. Keep decorations off the ski routes. If an outpost contains visibly solid obstacles in the player's path, implement appropriate collision or alter the geometry to make its path open. Use broad pads rather than stairs; avoid movement snagging on tiny terrain seams.
 
@@ -109,17 +113,19 @@ Keep the player within the playable bounds. A reset must restore a valid spawn, 
 
 ### Walking and jumping
 
-Walking uses acceleration and traction toward a modest desired horizontal velocity. Normalise diagonal movement so W+D gives no extra speed. Use yaw, not pitch, for ground input. A jump is an edge-triggered impulse when grounded, not an impulse applied every render frame.
+Grounded movement with ski released follows direct directional intent. Project camera-yaw-relative WASD onto the ground tangent, normalise diagonal input, and set velocity to the suit's walking speed (11/9/7 m/s). No movement input stops grounded drift immediately, including on slopes. Turning or reversing grounded walking is immediate; residual ski momentum is intentionally removed when boots engage. Apply the same rule on the contact substep when landing without ski.
+
+Airborne movement continues to preserve momentum. Releasing ski in flight is not an air brake. A jump is an edge-triggered impulse when grounded, not an impulse applied every render frame; outward jump/jet motion must survive contact handling.
 
 Retain a new jump press across a rendering frame that executes no simulation ticks. Consume it exactly once on the next simulation tick; subsequent catch-up ticks must not repeat it.
 
 ### Skiing
 
-Holding ski reduces ground traction sharply. Gravity's component along the surface accelerates downhill movement. Preserve momentum across smooth contacts; launch into the air naturally over convex crests. Uphill travel consumes kinetic energy. Releasing ski restores traction for stopping or manoeuvring.
+Holding ski reduces ground traction sharply. Gravity's component along the surface accelerates downhill movement. Preserve momentum across smooth contacts; launch into the air naturally over convex crests. Uphill travel consumes kinetic energy. Releasing ski while grounded enters direct walking/stopping; releasing it in the air leaves momentum intact.
 
 Do not add a magical acceleration boost merely because ski is held. With jets off, flat-ground skiing should maintain or slowly lose existing speed; from rest it should not accelerate indefinitely. Terrain, input, jets and collisions account for changes in motion.
 
-High-speed travel cannot reverse instantly by pressing the opposite key. Camera aim and travel direction are independent. The player should be able to look/shoot sideways while continuing along the prior trajectory.
+Skiing or airborne high-speed travel cannot reverse instantly by pressing the opposite key. Camera aim and travel direction are independent. The player should be able to look/shoot sideways while continuing along the prior trajectory.
 
 ### Jets and energy
 
@@ -135,7 +141,7 @@ Use no ordinary low top-speed clamp. A generous emergency numerical cap is accep
 
 ## 8. Projectile and objective rules
 
-Show the projectile travelling through the world. Use a swept segment against targets/terrain between updates to avoid missing an object passed at speed. Give it a finite lifetime, cooldown and maximum active count. Define velocity inheritance explicitly: initial projectile velocity is aim direction times muzzle speed plus the shooter's current velocity. A simple impact flash and optional explosion impulse are sufficient; self-damage is not required for this movement demo.
+Show the projectile travelling through the world. Use a swept segment against targets/terrain between updates to avoid missing an object passed at speed. Give it a finite lifetime, cooldown and maximum active count. Define velocity inheritance explicitly: initial projectile velocity is aim direction times muzzle speed plus the shooter's current velocity. The current implementation supplies impact feedback only, without radial damage or impulse. This is a placeholder projectile, not a completed disc weapon. The next-build combat spec replaces these flight rules and requires disc, grenade and mortar jumps with self-damage, predictable impulse and an HP bar. Do not treat the old optional-impulse scope as permission to omit that requirement.
 
 Provide a few plainly visible practice targets with a hit counter and reset/respawn. Hits should come from actual projectile intersection, not a click ray while a decorative projectile flies elsewhere.
 
@@ -152,7 +158,7 @@ Avoid automatic camera shake and forced FOV changes. Expose sensitivity if usefu
 ## 10. Acceptance checks
 
 1. A new user can start, move, look, ski, jet and pause/resume from the visible instructions.
-2. A descending slope increases speed with jets off; flat skiing does not invent energy; releasing ski slows the player predictably.
+2. A descending slope increases speed with jets off; flat skiing does not invent energy; grounded ski release immediately obeys walking input or stops, while airborne release preserves momentum.
 3. An airborne player retains horizontal velocity without input and cannot reverse instantly.
 4. Jet energy drains/recharges at the same rate under 30, 60 and 144 Hz rendering; it never becomes negative or exceeds maximum.
 5. Every suit can take off; differences in acceleration and handling are apparent.
@@ -168,7 +174,7 @@ Target 60 fps on a recent desktop at a moderate resolution. This is a goal to me
 
 ## 11. Next build after this demo
 
-Once traversal feels good, introduce two clients and an authoritative server using the same fixed-step simulation inputs. Add client prediction, reconciliation and remote interpolation; test real latency before expanding player count. Then add actual opposing flag carriers, armour/combat balance, base generators and support play. Do not treat the solo flag exercise as completed multiplayer CTF.
+First complete the bounded local map, station/loadout and combat work in [NEXT_BUILD.md](NEXT_BUILD.md), including health-cost disc jumps. Then introduce two clients and an authoritative server using the same fixed-step simulation inputs. Add client prediction, reconciliation and remote interpolation; test real latency before expanding player count. Then add actual opposing flag carriers, armour/combat balance, base generators and support play. Do not treat the solo flag exercise as completed multiplayer CTF.
 
 ## Sources and design provenance
 

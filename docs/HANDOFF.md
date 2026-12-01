@@ -2,11 +2,19 @@
 
 ## First assignment
 
-Run the hosted demo (or serve `public/` locally), verify the rendered terrain and controls on a real WebGL 2 device, and tune movement before expanding scope. Read the [demo specification](DEMO_SPEC.md) for acceptance criteria and the [roadmap](ROADMAP.md) for later work.
+Implement [NEXT_BUILD.md](NEXT_BUILD.md). It links the map transformation, stations/loadouts, weapons/combat and the source-backed Tribes research. These briefs are concrete implementation assignments; they are not claims that the next systems are already playable.
 
-For visual work, use the [art-direction guide](ART_DIRECTION.md), [concept catalogue](ART_CATALOG.md) and [asset workflow](ART_PIPELINE.md). The first integration brings the concept palette, industrial forms and ceramic launcher into procedural presentation, and uses the paintings in the game briefing, collapsible armour study and public lore. It does not add modelled soldiers, vehicles, occupied interiors or opposing armies.
+This package implements direct grounded walking, the original eleven-cue audio baseline and its audition page, and adds three Relay Valley paintings to the eight-image fieldbook. The first-map environment transformation and the HP/equipment/combat systems remain specified work. The current launcher is a placeholder with no radial self-damage or impulse; implementing health-cost **disc jumps** is an early next-build gate.
 
-The current build is solo. Suit choice changes handling; it does not yet implement health, ammunition capacity or equipment balance. Targets do not fight back. The three team roles in the battlefield concept are flexible play styles, not additional armour classes.
+For visual work, read [ART_DIRECTION.md](ART_DIRECTION.md), [ART_CATALOG.md](ART_CATALOG.md), [ART_PIPELINE.md](ART_PIPELINE.md) and [RELAY_VALLEY_READABILITY_SPEC.md](RELAY_VALLEY_READABILITY_SPEC.md). The level brief includes measured relief, material scales, lighting comparisons, required outpost/service kit, exact bay coordinates, collision and the relay skyline. It must produce a transformed playable environment, not only a revised menu.
+
+The current build remains solo. Suit choice changes handling; it does not yet implement HP, ammunition or loadout balance. Targets do not fight back. The station spec removes prototype numeric class/reset shortcuts; until that implementation lands they remain current behavior. The battlefield plan's roles remain flexible play styles, not extra classes.
+
+## Publication and identity
+
+The package is prepared against the remote's rewritten history, preserving its deployment-document corrections. Publication is pending an authenticated Git transport. The available GitHub commit connector cannot set author/committer, and the local Git client has no write authentication; neither limitation permits using the user's email.
+
+Use **Long Feud Agent <long-feud-agent@users.noreply.github.com>** for both author and committer. Inspect both fields before pushing the exact local commit. Do not rewrite existing history. After publication, inspect the workflow for that SHA and verify the hosted art/audio routes before reporting deployment success.
 
 ## Module boundaries
 
@@ -21,6 +29,10 @@ The current build is solo. Suit choice changes handling; it does not yet impleme
 | `public/index.html`, `public/styles.css` | Game briefing, controls, HUD and accessible links to the wider site |
 | `public/lore/index.html`, `public/art/index.html` | Illustrated setting and visual references, usable independently of WebGL |
 | `public/art/manifest.json` | Versioned concept-image paths, dimensions, sizes and checksums |
+| `public/audio.js` | Gesture-unlocked playback, motion-driven loops, event cues, bounded voices and lifecycle cleanup |
+| `public/audio/v1/`, `public/audio/index.html` | Eleven original WAV assets, manifest and independent audition page |
+| `tools/generate-audio.py` | Reproducible original synthesis and signal checks; no runtime dependency |
+| `tools/analyze-relay-valley.mjs`, `tools/render-terrain-review.py` | Source-derived terrain/replay measurements and review figure |
 
 Use metres, seconds and Y-up. Player position is the feet. Eye height is added only for presentation. Yaw 0 looks along -Z, and yaw -PI/2 looks along +X. Both movement and aim use that convention.
 
@@ -36,6 +48,8 @@ Physics uses 1/120-second ticks with distance subdivisions for fast ground conta
 
 Gravity is 20 m/s² for every suit. A 220 m/s emergency numerical bound is outside the intended route-speed target. These are project tuning choices, not original Tribes measurements.
 
+Grounded ski-off movement sets ground-tangent velocity directly from normalised WASD at the selected suit's walking speed. No input stops ground drift, including on a slope. The same rule applies immediately on ski-off landing. Airborne release preserves momentum; outward jump/jet launches must not be overwritten.
+
 Skiing reduces traction. Gravity accelerates descent; directional input provides a bounded foot push below walking speed, while the ski button alone adds no propulsion. Jets add acceleration without replacing velocity. Energy recharges only while the jet input is released, including when energy is empty.
 
 Outposts use open pads and holographic markers. These markers are deliberately non-solid. There are no building interiors or solid prop volumes in travel paths. Distant mountains and the new industrial skyline are scenery outside the playable square. Visual revisions must preserve this distinction; do not move a skyline support into a route without adding and validating collision.
@@ -45,7 +59,7 @@ Projectile launch velocity is 125 m/s along aim plus the player's full current v
 ## Invariants worth protecting
 
 - A new jump edge survives render frames with zero simulation ticks and is consumed once on the next tick.
-- Ground contact removes inward motion without erasing all tangential momentum.
+- Ski-held ground contact preserves useful tangential momentum. Ski-off contact enters direct walking/stopping. Outward launches transition airborne before walking can overwrite velocity.
 - The same terrain triangles are used for the visible mesh and contact.
 - Pausing clears held input and stops the run clock. Resuming resets the frame timestamp.
 - Flag pickup and capture check vertical proximity and swept motion.
@@ -54,22 +68,22 @@ Projectile launch velocity is 125 m/s along aim plus the player's full current v
 
 ## Verification already performed
 
-All 18 numerical tests passed after the `public/` migration. They cover shared terrain samples, dissipative flat skiing, downhill acceleration, braking, takeoff for every suit, jet drain/recharge, jumping, air momentum, camera axes, diagonal input, render-cadence invariance, fast contact, invalid-state recovery, objective transitions, high-overflight rejection, swept pickup/return, frozen completion time, reset, projectile hit and expiry.
+**29 checks pass**: 17 physics/terrain, seven game/objective and five audio tests. New movement cases cover immediate direction/reversal, no-input stops on slopes, ski-off landings and airborne momentum. Existing terrain, fixed-step cadence, jet, contact, recovery, swept flag and projectile checks continue to pass.
 
-Independent review additionally exercised long coasting trajectories, target respawn and the recovery-reset integration. The optional single-file export was parsed successfully and checked for embedded runtime/style resources and its dependency licence.
+The audio generator reproduced all eleven WAV hashes. Signal checks cover 48 kHz mono PCM16, no clipping, negligible DC, one-shot endpoints and loop wraps; see [AUDIO_QA.json](AUDIO_QA.json). Independent runtime review checked asynchronous pause/load behavior, event discard while paused, mute cleanup and enabling sound without menu autoplay. All eleven WAVs embedded in the standalone match their source bytes, with no relative WAV dependencies.
 
-The preview environment's graphics driver reported `GL_VENDOR = Disabled` and `GL_RENDERER = Disabled`. Its explicit WebGL-unavailable message was verified. **3D appearance, pointer-lock gameplay, touch controls, frame rate and movement feel have not received a real-device playtest.**
+A Chrome preview loaded and decoded all eleven buffers through the actual audio controller after a gesture. A development-only harness exercised grounded/airborne sound targets, fire/pickup/capture events, pause and mute. At 30 m/s the ski target was present when grounded, zero in the air and the wind remained present; paused movement targets were zero. Native media controls on the audition page played ski and wind loops with no media error, stopped the previous sample when switching and reported stopped playback on request. These observations do not establish subjective listening quality.
 
-The art integration passed all 18 simulation checks again. Geometry inspection confirmed that all 35 solid scenery groups remain outside the playable square, and the movement, terrain, input and objective modules are unchanged. These checks establish simulation and placement constraints; they do not establish rendered appearance.
+Browser checks confirmed all eight paintings at their expected 1,672 × 941 dimensions, new gallery anchors and the Relay Valley reference captions. The updated desktop briefing layout was inspected in a staging-only page with the game script omitted. Earlier art-integration checks also covered site navigation, the battlefield role selector, the native suit disclosure and 390-pixel-wide layouts. Those earlier narrow-layout checks predate the added sound controls; repeat responsive checks on the full new interface during the next device pass.
 
-Browser verification covered navigation between the lore guide, art gallery and battlefield plan under the `/long-feud/` project prefix, the battlefield role selector, and the actual WebGL fallback. The illustrated briefing and native suit disclosure were inspected separately in a staging-only layout preview with the game script omitted. Both images loaded, the disclosure worked, and desktop and 390-pixel-wide layouts were checked without horizontal overflow. A short-viewport fallback issue was fixed; its lore link was then used successfully in a 390-by-360 frame. The staging-only preview files are not part of the repository.
+The preview environment's graphics driver reports `GL_VENDOR = Disabled` and `GL_RENDERER = Disabled`. Its explicit WebGL fallback was verified in the preceding integration. **The new 3D appearance, pointer-lock play, touch controls, performance and movement feel have not received a real-device playtest.** Headphone/speaker review, prolonged loop listening and the complete in-game mix are also outstanding. Development-only preview/harness files are not included in the repository.
 
-The regenerated standalone export embeds the two original PNG artwork files, game code, styles and dependency licence, and omits links to separate site pages. The earlier gallery check also confirmed all five paintings and their full-size links. The preview browser still reports a disabled graphics driver, so the revised 3D scene, objective contrast at speed, mouse/touch gameplay and frame rate remain unverified on a real device.
+The [terrain review](maps/terrain-review.json) is generated from the actual heightfield and controller. The reference light-suit run reaches about 134.6 km/h without jets and the first bowl falls about 38.5 m from the clearing. This establishes existing physical relief/speed, not perceptual success. The map spec's identical-trajectory comparisons and player trials remain required.
 
 ## First playtest checklist
 
 1. Start, look around, walk, jump and pause/resume without stuck input.
-2. Build speed down a slope, preserve a useful line over a crest, then brake deliberately.
+2. Build speed down a slope, preserve a useful line over a crest, then release ski to walk or stop; repeat a release while airborne to verify momentum remains.
 3. Complete the outbound and return routes in each suit without terrain snagging or sinking.
 4. Observe energy depletion, recharge after release and takeoff for all suits.
 5. Fire while moving and confirm visible target impacts.
@@ -77,6 +91,7 @@ The regenerated standalone export embeds the two original PNG artwork files, gam
 7. Check objective readability against the new sky, mineral ground and occupation lights. Inspect HUD/briefing layout on the intended desktop resolution; assess touch separately.
 8. Record browser/device, symptoms and changed tuning values rather than claiming broad performance from one machine.
 9. Inspect the skyline from each base, each main travel route and the reachable map edges, including jet flight. Confirm every apparently solid reachable surface agrees with collision and every objective remains identifiable.
-10. Check the briefing's site links, concept-art labels and WebGL fallback. Verify the standalone export separately after regenerating it.
+10. Check the briefing's site links, concept-art labels, sound controls and WebGL fallback. Verify the standalone export separately after regenerating it.
+11. Listen to contact, wind and actual jets independently and in combination; verify mute/pause/reset and flag cues. Record both headphone and modest-speaker results.
 
-A read-only browser console helper, `longFeudDiagnostics()`, returns the objective phase, position, velocity, energy, suit, hits, elapsed time and renderer counters.
+A read-only browser console helper, `longFeudDiagnostics()`, returns the objective phase, position, velocity, energy, suit, hits, elapsed time, renderer counters and audio loading/enabled/volume status.

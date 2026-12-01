@@ -8,11 +8,12 @@
 | `public/battlefield/index.html` | `https://ytubecoder.github.io/long-feud/battlefield/` |
 | `public/art/index.html` | `https://ytubecoder.github.io/long-feud/art/` |
 | `public/lore/index.html` | `https://ytubecoder.github.io/long-feud/lore/` |
+| `public/audio/index.html` | `https://ytubecoder.github.io/long-feud/audio/` |
 | `public/standalone.html` | `https://ytubecoder.github.io/long-feud/standalone.html` |
 
 `public/` is the deployment root, not an extra URL segment. Relative links and imports support GitHub's `/long-feud/` project prefix and other static hosts.
 
-## Deployment status
+## Previous verified deployment
 
 **Live and verified on 1 December 2026.** Commit [`b3265f9`](https://github.com/ytubecoder/long-feud/commit/b3265f97587eb9c345ca0f1b92e7b723b0990c4c) integrates the five concept paintings into the game briefing, procedural art direction, illustrated lore guide, gallery and production workflow. The original art assets were added in [`b52ce3f`](https://github.com/ytubecoder/long-feud/commit/b52ce3f83a887af299690f97ed7adbb2a702949b).
 
@@ -21,6 +22,12 @@
 Live browser checks confirmed that the game entry point loads, its WebGL fallback links open the illustrated lore and art pages, and all five gallery PNGs load at their expected 1,672 × 941 dimensions. The 18 simulation tests also passed again locally. This confirms deployment and artwork delivery; it does not establish a successful 3D playtest. The checking browser reports a disabled graphics driver, so rendering, mouse capture, frame rate and movement feel still require a device with WebGL 2.
 
 [The initial deployment](https://github.com/ytubecoder/long-feud/actions/runs/46601668927) stopped at **Configure Pages** with `Get Pages site failed` / `Not Found`. That setup failure is resolved by the successful deployment above; the site no longer awaits Pages activation.
+
+## Relay Valley next-build package
+
+The local package adds three Relay Valley concept paintings, eleven original sound assets and their runtime, direct grounded walking, and the specifications linked from [NEXT_BUILD.md](NEXT_BUILD.md). Its local automated and browser checks are recorded in [HANDOFF.md](HANDOFF.md). Publication is pending an authenticated Git transport that preserves the separate automation author and committer. The GitHub connector does not expose either identity field, so it is not used to create this commit.
+
+After pushing the prepared commit, verify the workflow for that exact SHA and the hosted `/art/` and `/audio/` pages. A local preview is not evidence of production deployment.
 
 ## One-time GitHub Pages setup
 

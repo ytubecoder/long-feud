@@ -16,7 +16,9 @@ An original browser FPS prototype inspired by the outdoor scale, jump jets and m
 
 **Illustrated lore guide:** <https://ytubecoder.github.io/long-feud/lore/>
 
-The site is live on GitHub Pages. The [art-integration deployment](https://github.com/ytubecoder/long-feud/actions/runs/46629926590) passed both test and deploy jobs on 1 December 2026. The hosted lore guide and all five gallery images were checked in the browser; the game entry point also loads its WebGL fallback when graphics acceleration is unavailable. See [deployment status and verification limits](docs/DEPLOYMENT.md).
+**Sound audition page:** `public/audio/index.html` (included in the next package; hosted at `/long-feud/audio/` after publication).
+
+The site is live on GitHub Pages. The [art-integration deployment](https://github.com/ytubecoder/long-feud/actions/runs/46629926590) passed both test and deploy jobs on 1 December 2026. That deployment's hosted lore guide and five gallery images were checked in the browser; the game entry point also loads its WebGL fallback when graphics acceleration is unavailable. See [deployment status and verification limits](docs/DEPLOYMENT.md).
 
 The repository's **`public/` directory is the complete public site**. GitHub Pages publishes its contents at the site root; `/public` does not appear in the browser URL. The workflow uploads only that directory. Design documents, tests and developer tools stay outside the published site.
 
@@ -24,20 +26,24 @@ The repository's **`public/` directory is the complete public site**. GitHub Pag
 
 Cross a 1,024 m valley, recover the amber enemy standard and return it to the cyan home outpost. Ski the slopes, pulse rechargeable jets, switch between three suit weights, and shoot practice targets. The outposts are about 680 m apart.
 
+**Next coding-agent assignment:** [docs/NEXT_BUILD.md](docs/NEXT_BUILD.md). It specifies the Relay Valley art transformation, station-based loadouts, HP, the weapon/tool set, Shield Pack and health-cost disc/grenade/mortar jumps. Those systems remain implementation work; this package adds their specs, three map paintings, sound assets/runtime and the walking correction. Publication is pending an authenticated Git push that preserves the separate automation identity.
+
 This is a **solo movement and flag-return exercise**. Multiplayer CTF, enemy combatants, base power, repairs, deployables and vehicles are later milestones. Skiing is a tunable approximation; original Tribes engine fidelity has not been established.
 
 | Input | Action |
 |---|---|
-| W A S D | Move relative to camera yaw |
+| W A S D | Move relative to camera yaw; with ski released and grounded, direction takes effect immediately |
 | Mouse | Look and aim |
 | Space | Jump on a new press; hold to ski |
 | Right mouse button or E | Hold for jets |
 | Left mouse button | Fire a projectile |
-| 1 / 2 / 3 | Light / medium / heavy suit; restart the exercise |
+| 1 / 2 / 3 | Current prototype suit/reset shortcut; scheduled for removal by the station spec |
 | R | Restart the run |
 | Escape or Menu | Pause and release the mouse |
 
 Click **Enter the valley** to begin. The browser needs WebGL 2. If mouse capture is unavailable, drag the scene to look and use E for jets. Touch controls are included, but desktop is the primary tuning target.
+
+Grounded ski release removes residual sliding: movement follows WASD at the selected suit's walking speed, or stops with no input. Airborne release retains momentum. The new audio layer separates ski contact, wind and jet thrust; firing, impact, target hits, landing, pickup and capture have original cues. Sound starts from a player gesture and offers mute/volume controls.
 
 Touch the standard near ground level: high overflight does not collect it. The clock starts when you leave home, excludes pauses and freezes on capture. The battlefield concept page is an interactive planning schematic for future team play; generators and support roles shown there are not implemented in the solo demo.
 
@@ -49,14 +55,22 @@ The live scene takes its mineral terrain colours, warm atmosphere, pale industri
 
 Read the [asset production process](docs/ART_PIPELINE.md) before extending the presentation. It maps each plate to an implementation task and defines the scale, traversal, collision, readability and performance checks needed before an asset enters the game.
 
+The fieldbook now contains eight paintings. The three new Relay Valley studies—**Reading the Valley**, **Reading the Descent** and **The Last Climb**—are committed reference assets for the first-map upgrade. [The transformation spec](docs/RELAY_VALLEY_READABILITY_SPEC.md) maps them to terrain materials, slope lighting, an outpost/service kit, collision and a revised relay skyline. The runtime terrain transformation itself is not yet implemented.
+
 ## Read the project
 
 | Document | Contents |
 |---|---|
+| [Next build assignment](docs/NEXT_BUILD.md) | Start here: implementation order, scope, acceptance and document authority |
+| [Map transformation](docs/RELAY_VALLEY_READABILITY_SPEC.md) | Measured terrain, art translation, exact service-bay placement and readability checks |
+| [Stations and loadouts](docs/STATIONS_AND_LOADOUTS_SPEC.md) | Saved presets, fast refit, timed resupply, damage/repair and atomic changes |
+| [Weapons and combat](docs/WEAPONS_AND_COMBAT_SPEC.md) | HP, 3/5/4 slots, weapons/tools, one pack, Medkit and deterministic explosive jumps |
+| [Tribes equipment research](docs/TRIBES_REFERENCE_RESEARCH.md) | Original manual and pinned code evidence, release differences and custom choices |
+| [Sound specification](docs/AUDIO_SPEC.md) | Eleven original assets, runtime mapping, generation, QA and future cues |
 | [Original setting](docs/SETTING.md) | Opening lore, four proposed factions, inherited obligations and the wider game premise |
 | [Art direction](docs/ART_DIRECTION.md) | Monumental engineering, skiable landscapes, contemporary equipment and household armies |
 | [Asset production process](docs/ART_PIPELINE.md) | Reference-to-asset workflow, current integration, model briefs and acceptance checks |
-| [Concept art catalogue](docs/ART_CATALOG.md) | Five original concept paintings, full-size images, review notes and generation prompts |
+| [Concept art catalogue](docs/ART_CATALOG.md) | Eight original concept paintings, full-size images, review notes and generation prompts |
 | [Original Tribes research](docs/ORIGINAL_TRIBES_RESEARCH.md) | Recovered official website, archive links, historical context and uncertainty |
 | [Demo specification](docs/DEMO_SPEC.md) | Complete implementation brief, simulation rules and acceptance criteria |
 | [Game vision and roadmap](docs/ROADMAP.md) | Progression from movement demo to networked CTF and base warfare |
@@ -80,13 +94,15 @@ public/                 Browser-ready site; this is what gets deployed
   styles.css            Game UI
   vendor/               Pinned Three.js modules and MIT licence
   battlefield/          Interactive future-battlefield schematic
-  art/                  Concept art fieldbook and five full-resolution paintings
+  art/                  Concept art fieldbook and eight full-resolution paintings
+  audio.js              Web Audio controller and pure motion-to-sound mapping
+  audio/                Eleven original WAVs, manifest and audition page
   lore/                 Illustrated public setting guide
   standalone.html       Optional self-contained export of the demo
   .nojekyll             Static publishing marker
 docs/                   Lore, research, specification and development notes
 tests/                  Pure simulation and objective checks
-tools/                  Optional standalone-export helper
+tools/                  Standalone export, deterministic audio generation and terrain review
 .github/workflows/      Tests and deployment of public/ only
 ```
 
@@ -115,14 +131,16 @@ npm ci
 npm run export -- public/standalone.html
 ```
 
-That export embeds the game, styles, Three.js and the briefing/suit artwork in one file. Links to separate site pages are omitted from this optional export. The editable modules in `public/` remain the canonical implementation. Regenerate the export whenever the game changes so it stays in sync.
+That export embeds the game, styles, Three.js, the briefing/suit artwork and all eleven WAV sounds in one file. Links to separate site pages are omitted from this optional export. The editable modules in `public/` remain the canonical implementation. Regenerate the export whenever the game changes so it stays in sync.
 
 ## Validation status
 
-All **18 automated checks** passed again after the art integration: 11 movement/terrain checks and seven objective/projectile checks. Geometry checks confirmed that all 35 solid scenery groups stay outside the playable square. The movement, terrain, input and objective modules are unchanged by this art pass.
+All **29 automated checks** pass: 17 movement/terrain checks, seven objective/projectile checks and five audio mapping/asset checks. The walking cases cover immediate direction changes, idle slope stopping, ski-off contact/landing and preservation of airborne momentum. Terrain review scripts reproduce the measured relief and reference runs.
 
-Browser checks covered the linked lore, gallery and battlefield pages, the battlefield role selector, and the WebGL fallback under the `/long-feud/` project prefix. The illustrated briefing and suit disclosure were checked separately with the game script omitted from the layout preview. Desktop and 390-pixel-wide layouts were checked; the fallback's lore link also worked in a 390-by-360 viewport. The regenerated standalone export embeds both artwork files and has no separate site-page dependencies.
+Browser verification under the `/long-feud/` prefix confirmed all eight full-size gallery images at 1,672 × 941. The actual audio controller loaded all eleven buffers after a gesture; its separate QA harness exercised movement states, events, pause and mute. Native audition controls played the ski and wind loops, paused the previous sample on selection and stopped on request. The briefing layout was checked separately with the game script omitted; it has no horizontal overflow at the reviewed desktop size.
 
-The available preview browser reported a disabled graphics driver. Its WebGL-unavailable message was verified, but the 3D rendering, mouse-capture gameplay, touch behaviour, frame rate and movement feel still require a real-device playtest. Passing numerical tests does not establish visual quality, original-physics accuracy or multiplayer readiness.
+The regenerated standalone contains two artwork images and eleven WAV data URIs. The WAVs match their source files byte for byte and have no remaining external WAV paths. Original sound generation also reproduces all asset hashes.
 
-The next milestone is to playtest the hosted valley and tune routes, thrust, ground contact and suit handling. Then test two networked clients with an authoritative server before expanding toward 8-versus-8 CTF.
+The preview browser's graphics driver is disabled. **3D appearance, pointer-lock gameplay, touch behavior, frame rate and movement feel still require a real WebGL 2 device.** Browser playback state and numerical signal checks do not replace a subjective headphone/speaker listening pass. See [the detailed handoff](docs/HANDOFF.md) and [audio QA](docs/AUDIO_QA.json).
+
+The next work is the local map/equipment/combat build in [NEXT_BUILD.md](docs/NEXT_BUILD.md), followed by authoritative multiplayer once the mechanics are validated. Automated commits must use the separate identity recorded in `AGENTS.md`, never the user's email.

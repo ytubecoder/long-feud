@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Original prototype sounds for The Long Feud: movement, equipment and command-standard cues.">
+  <title>Sound studies — The Long Feud</title>
+  <style>
+    :root{color-scheme:light;--paper:#f0eee5;--ink:#292e2b;--rule:#b6b8ad;--accent:#375c5d}
+    *{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.6 system-ui,sans-serif}
+    a{color:inherit;text-underline-offset:.2em}a:hover{color:var(--accent)}
+    header,main,footer{max-width:1160px;margin:auto;padding:24px 28px}header{display:flex;justify-content:space-between;gap:18px;flex-wrap:wrap;border-bottom:1px solid var(--rule)}
+    .brand{font-weight:700;letter-spacing:.13em;text-decoration:none;font-size:14px}nav{display:flex;gap:22px;flex-wrap:wrap}
+    main{padding-top:56px}h1{font:clamp(42px,6vw,72px)/1.03 Georgia,serif;font-weight:400;max-width:850px;margin:0 0 24px}h2{font:30px/1.2 Georgia,serif;font-weight:400;margin:44px 0 18px}h3{font-size:18px;margin:0 0 5px}
+    .eyebrow{font-size:13px;letter-spacing:.11em;text-transform:uppercase;margin:0 0 22px}.intro{max-width:760px;margin:0 0 20px}.muted{color:#565f58}
+    .toolbar{display:flex;gap:18px;align-items:center;flex-wrap:wrap;margin:24px 0 30px}button{border:1px solid var(--ink);border-radius:0;padding:10px 18px;background:transparent;color:inherit;font:inherit;cursor:pointer}button:hover{background:#e0e3d8}button:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-offset:4px}
+    .sounds{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 40px}.sound{padding:22px 0;border-top:1px solid var(--rule)}.sound p{margin:0 0 12px}.sound small{display:block;margin:0 0 12px}.sound audio{display:block;width:100%;max-width:100%;height:44px}footer{border-top:1px solid var(--rule);margin-top:40px;padding-bottom:40px;font-size:14px}
+    @media(max-width:650px){header,main,footer{padding-left:20px;padding-right:20px}.sounds{grid-template-columns:1fr}main{padding-top:36px}nav{gap:12px 20px}h1{font-size:44px}}
+    @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+  </style>
+</head>
+<body>
+  <header><a class="brand" href="../">THE LONG FEUD</a><nav aria-label="Project"><a href="../">Movement demo</a><a href="../art/">Concept art</a><a href="../lore/">Lore guide</a></nav></header>
+  <main>
+    <p class="eyebrow">Sound studies · Original prototype pack · Version 1</p>
+    <h1>Hear the ground.<br>Feel the momentum.</h1>
+    <p class="intro">Eleven original sounds for Relay Valley. Skiing contact, moving air and jet thrust are separate layers; the weapon and command-standard cues give distinct feedback. These individual samples are ready for a listening pass.</p>
+    <p class="intro muted">Play a sample to hear it. Loop tracks repeat until stopped. Playback starts at a modest volume and switches to the selected sample.</p>
+    <div class="toolbar"><button id="stop-all" type="button">Stop playback</button><span id="playback-status" role="status" aria-live="polite">No sample playing</span></div>
+    <h2>Movement and propulsion</h2>
+    <div class="sounds">
+      <section class="sound"><h3 id="ski-label">Skiing contact</h3><p>Dry mineral surface beneath the suit’s short contact soles.</p><small class="muted">3.00 seconds · Repeating loop</small><audio controls loop preload="none" aria-labelledby="ski-label" data-name="Skiing contact"><source src="v1/ski-loop.wav" type="audio/wav"></audio></section>
+      <section class="sound"><h3 id="wind-label">Moving air</h3><p>Soft wind for increasing speed, continuing through flight.</p><small class="muted">4.00 seconds · Repeating loop</small><audio controls loop preload="none" aria-labelledby="wind-label" data-name="Moving air"><source src="v1/wind-loop.wav" type="audio/wav"></audio></section>
+      <section class="sound"><h3 id="jet-start-label">Jet ignition</h3><p>A compact pressure release as thrust begins.</p><small class="muted">0.30 seconds</small><audio controls preload="none" aria-labelledby="jet-start-label" data-name="Jet ignition"><source src="v1/jet-start.wav" type="audio/wav"></audio></section>
+      <section class="sound"><h3 id="jet-loop-label">Sustained thrust</h3><p>A steady propulsion core with restrained exhaust air.</p><small class="muted">2.50 seconds · Repeating loop</small><audio controls loop preload="none" aria-labelledby="jet-loop-label" data-name="Sustained thrust"><source src="v1/jet-loop.wav" type="audio/wav"></audio></section>
+      <section class="sound"><h3 id="jet-stop-label">Jet shutdown</h3><p>A short pressure tail when thrust ends.</p><small class="muted">0.36 seconds</small><audio controls preload="none" aria-labelledby="jet-stop-label" data-name="Jet shutdown"><source src="v1/jet-stop.wav" type="audio/wav"></audio></section>
+      <section class="sound"><h3 id="landing-label">Landing</h3><p>Damped contact from the suit’s boots and armour.</p><small class="muted">0.32 seconds</small><audio controls preload="none" aria-labelledby="landing-label" data-name="Landing"><source src="v1/landing.wav" type="audio/wav"></audio></section>
+    </div>
+    <h2>Weapons and objectives</h2>
+    <div class="sounds">
+      <section class="sound"><h3 id="fire-label">Projectile launcher</h3><p>A mechanical report and low pressure impulse.</p><small class="muted">0.48 seconds</small><audio controls preload="none" aria-labelledby="fire-label" data-name="Projectile launcher"><source src="v1/launcher-fire.wav" type="audio/wav"></audio></section>
+      <section class="sound"><h3 id="impact-label">Ground impact</h3><p>A compact strike against mineral ground.</p><small class="muted">0.37 seconds</small><audio controls preload="none" aria-labelledby="impact-label" data-name="Ground impact"><source src="v1/impact.wav" type="audio/wav"></audio></section>
+      <section class="sound"><h3 id="hit-label">Target confirmed</h3><p>Crisp contact with a brief confirmation tone.</p><small class="muted">0.28 seconds</small><audio controls preload="none" aria-labelledby="hit-label" data-name="Target confirmed"><source src="v1/target-hit.wav" type="audio/wav"></audio></section>
+      <section class="sound"><h3 id="pickup-label">Standard recovered</h3><p>Two rising notes mark a successful pickup.</p><small class="muted">0.76 seconds</small><audio controls preload="none" aria-labelledby="pickup-label" data-name="Standard recovered"><source src="v1/flag-pickup.wav" type="audio/wav"></audio></section>
+      <section class="sound"><h3 id="capture-label">Standard secured</h3><p>A resolved three-note cue marks the return home.</p><small class="muted">1.36 seconds</small><audio controls preload="none" aria-labelledby="capture-label" data-name="Standard secured"><source src="v1/flag-capture.wav" type="audio/wav"></audio></section>
+    </div>
+  </main>
+  <footer>Original synthesized prototype sounds for The Long Feud. No third-party samples. This page auditions individual assets; the gameplay mix changes with contact, speed and thrust.</footer>
+  <script>
+    const tracks=Array.from(document.querySelectorAll('audio'));
+    const status=document.getElementById('playback-status');
+    const stopAll=()=>{for(const track of tracks){track.pause();track.currentTime=0;}status.textContent='No sample playing';};
+    for(const track of tracks){
+      track.volume=0.4;
+      track.addEventListener('play',()=>{for(const other of tracks)if(other!==track){other.pause();other.currentTime=0;}status.textContent=track.dataset.name+(track.loop?' · loop playing':' · playing');});
+      track.addEventListener('ended',()=>{status.textContent='No sample playing';});
+      track.addEventListener('pause',()=>{if(tracks.every(item=>item.paused))status.textContent='Playback stopped';});
+    }
+    document.getElementById('stop-all').addEventListener('click',stopAll);
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)stopAll();});
+    window.addEventListener('pagehide',stopAll);
+  </script>
+</body>
+</html>

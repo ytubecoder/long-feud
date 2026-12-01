@@ -36,3 +36,13 @@ body:has(#failure:not([hidden])) #menu,body:has(#failure:not([hidden])) #topbar,
 
 /* Auto margins center a fitting card without clipping its top in a short viewport. */
 #failure{justify-content:flex-start}.failure-card{margin-block:auto;flex-shrink:0}
+
+.sound-controls{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:.45rem .9rem;margin-top:.8rem;font-size:.875rem;color:#d5d9da}
+.sound-controls button{grid-row:span 2;min-height:44px;white-space:nowrap}
+.sound-controls label{display:flex;align-items:center;justify-content:space-between;gap:.5rem}
+.sound-controls output{font-variant-numeric:tabular-nums}
+.sound-controls input{display:block;width:100%;min-width:0;margin:0;accent-color:#e0c4a0}
+.sound-controls input:focus-visible{outline:3px solid #9cedec;outline-offset:4px}
+#sound-status{font-size:.875rem;line-height:1.5;color:#d5d9da;margin:.45rem 0 0}
+#sound-status:empty{display:none}
+@media(pointer:coarse){.sound-controls input{min-height:34px}}

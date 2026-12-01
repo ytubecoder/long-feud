@@ -1,12 +1,25 @@
 import * as THREE from './vendor/three.module.js';
 import { ARMOURS, FIXED_DT, createPlayer, stepPlayer } from './physics.js';
-import { WORLD_SIZE, HOME, ENEMY, heightAt, getTerrainMeshData } from './terrain.js';
+import { WORLD_SIZE, HOME, ENEMY, heightAt, normalAt, getTerrainMeshData } from './terrain.js';
 import { createInput } from './input.js';
 import { createGame, stepGame, resetGame, formatTime, flagPosition } from './game.js';
 import { WORLD_ART, addWorldArt, createLauncher } from './world-art.js';
+import { createGameAudio } from './audio.js';
 
 const $=id=>document.getElementById(id);
 const canvas=$('world');
+const sound=createGameAudio({onStatus:({enabled,volume,status})=>{
+  $('sound-toggle').setAttribute('aria-pressed',String(enabled));
+  $('sound-toggle').textContent=enabled?'Sound on':'Sound off';
+  $('sound-volume').value=String(Math.round(volume*100));
+  $('sound-volume-value').value=`${Math.round(volume*100)}%`;
+  const message=status==='unavailable'?'Sound is unavailable. You can keep playing.':status==='partial'?'Some sounds are unavailable. You can keep playing.':status==='loading'?'Loading sound…':'';
+  if($('sound-status').textContent!==message)$('sound-status').textContent=message;
+}});
+$('sound-toggle').addEventListener('click',()=>{sound.setEnabled(!sound.getStatus().enabled);if(sound.getStatus().enabled)void sound.unlock();});
+$('sound-volume').addEventListener('input',event=>sound.setVolume(Number(event.target.value)/100));
+document.addEventListener('visibilitychange',()=>{if(document.hidden)sound.pause();});
+window.addEventListener('pagehide',()=>sound.pause());
 let renderer;
 try {
   renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
@@ -83,8 +96,9 @@ const weapon=createLauncher(cyan);weapon.position.set(.27,-.26,-.5);camera.add(w
 let recoil=0;
 
 function notify(message,duration=3.2){$('notice').textContent=message;$('notice').style.opacity='1';noticeTimer=duration;}
-function pause(){input.pause();document.body.classList.remove('playing');$('menu-title').innerHTML='Hold your<br><em>ground.</em>';$('start-button').textContent='Resume exercise';$('restart-button').hidden=false;accumulator=0;}
+function pause(){input.pause();sound.pause();document.body.classList.remove('playing');$('menu-title').innerHTML='Hold your<br><em>ground.</em>';$('start-button').textContent='Resume exercise';$('restart-button').hidden=false;accumulator=0;}
 function reset(suit=player.armourId){
+  sound.reset();
   player=createPlayer(suit);previous={...player.position};resetGame(game);input.clear();input.setOrientation(-Math.PI/2);accumulator=0;
   for(const mesh of projectileMeshes.values())scene.remove(mesh);projectileMeshes.clear();
   for(const effect of effects){scene.remove(effect.mesh);effect.mesh.material.dispose();}effects.length=0;
@@ -94,7 +108,7 @@ function reset(suit=player.armourId){
   notify(`${ARMOURS[suit].name||suit} suit ready. Recover the amber standard.`,2.5);
 }
 const input=createInput(canvas,{onPause:pause,onReset:()=>reset(),onSuit:suit=>reset(suit),onNotice:notify});
-$('start-button').addEventListener('click',()=>{started=true;document.body.classList.add('playing');input.start();accumulator=0;lastTime=performance.now();});
+$('start-button').addEventListener('click',()=>{void sound.start();started=true;document.body.classList.add('playing');input.start();accumulator=0;lastTime=performance.now();});
 $('pause-button').addEventListener('click',pause);
 $('restart-button').addEventListener('click',()=>{reset();$('menu-title').innerHTML='Own the<br><em>momentum.</em>';$('start-button').textContent='Enter the valley';});
 for(const button of document.querySelectorAll('[data-suit]'))button.addEventListener('click',()=>reset(button.dataset.suit));
@@ -105,6 +119,7 @@ function impact(position,hit=false){
   if(effects.length>24){const old=effects.shift();scene.remove(old.mesh);old.mesh.material.dispose();}
 }
 function events(){for(const event of game.events){
+  sound.event(event,player,input.state.yaw);
   if(event.type==='fire')recoil=.055;
   if(event.type==='hit'){impact(event.position,true);hitTimer=.18;}
   if(event.type==='impact')impact(event.position);
@@ -149,8 +164,10 @@ function frame(timeMs){
     accumulator=Math.min(accumulator+frameDt,FIXED_DT*12);
     while(accumulator>=FIXED_DT){
       previous={...player.position};
+      const wasGrounded=player.grounded,incomingVelocity={...player.velocity};
       const control=input.sample();stepPlayer(player,control,FIXED_DT);
       if(player.recovering){reset(player.armourId);notify('Position recovered. A fresh exercise is ready.');break;}
+      if(!wasGrounded&&player.grounded)sound.landing(incomingVelocity,normalAt(player.position.x,player.position.z));
       stepGame(game,player,control,previous,ARMOURS[player.armourId].eyeHeight||1.8,FIXED_DT);events();
       accumulator-=FIXED_DT;
     }
@@ -158,6 +175,7 @@ function frame(timeMs){
   const alpha=input.state.active?accumulator/FIXED_DT:1;
   camera.position.set(previous.x+(player.position.x-previous.x)*alpha,previous.y+(player.position.y-previous.y)*alpha+(ARMOURS[player.armourId].eyeHeight||1.8),previous.z+(player.position.z-previous.z)*alpha);
   camera.rotation.set(input.state.pitch,input.state.yaw,0,'YXZ');
+  sound.update(player,input.state,normalAt(player.position.x,player.position.z));
   renderObjects(input.state.active?frameDt:0);
   if(noticeTimer>0){noticeTimer-=frameDt;if(noticeTimer<=0)$('notice').style.opacity='0';}
   hitTimer=Math.max(0,hitTimer-frameDt);$('hit-flash').style.opacity=hitTimer>0?'1':'0';
@@ -167,4 +185,4 @@ window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camer
 canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();pause();$('failure').hidden=false;$('failure-message').textContent='The graphics context was lost. Reload the page to restart the demo.';});
 renderer.setAnimationLoop(frame);
 // Read-only diagnostics are intentionally exposed for manual QA, without a gameplay bypass.
-window.longFeudDiagnostics=()=>({phase:game.phase,position:{...player.position},velocity:{...player.velocity},energy:player.energy,suit:player.armourId,hits:game.hits,elapsed:game.elapsed,renderer:renderer.info.render});
+window.longFeudDiagnostics=()=>({phase:game.phase,position:{...player.position},velocity:{...player.velocity},energy:player.energy,suit:player.armourId,hits:game.hits,elapsed:game.elapsed,renderer:renderer.info.render,audio:sound.getStatus()});

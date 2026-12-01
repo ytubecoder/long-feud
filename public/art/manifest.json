@@ -1,14 +1,14 @@
 {
   "project": "The Long Feud",
-  "collection": "First concept studies",
-  "version": 1,
+  "collection": "Concept studies and Relay Valley readability",
+  "version": 2,
   "created": "2026-12-01",
   "status": "Concept artwork for review; not gameplay screenshots or production 3D assets",
   "method": "Built-in image generation",
   "images": [
     {
       "id": "01-relay-valley",
-      "title": "Relay Valley — The Quiet Works",
+      "title": "Relay Valley \u2014 The Quiet Works",
       "file": "images/01-relay-valley-v1.png",
       "version": 1,
       "width": 1672,
@@ -18,7 +18,7 @@
     },
     {
       "id": "02-deep-works",
-      "title": "The Deep Works — A Mountain Made Useful",
+      "title": "The Deep Works \u2014 A Mountain Made Useful",
       "file": "images/02-deep-works-v1.png",
       "version": 1,
       "width": 1672,
@@ -28,7 +28,7 @@
     },
     {
       "id": "03-household-transport",
-      "title": "Household Transport — Convoy Tender",
+      "title": "Household Transport \u2014 Convoy Tender",
       "file": "images/03-household-transport-v1.png",
       "version": 1,
       "width": 1672,
@@ -38,7 +38,7 @@
     },
     {
       "id": "04-household-muster",
-      "title": "The Muster — People Owed, People Committed",
+      "title": "The Muster \u2014 People Owed, People Committed",
       "file": "images/04-household-muster-v1.png",
       "version": 1,
       "width": 1672,
@@ -48,13 +48,47 @@
     },
     {
       "id": "05-three-suits",
-      "title": "Pressure Armour — Light, Medium, Heavy",
+      "title": "Pressure Armour \u2014 Light, Medium, Heavy",
       "file": "images/05-three-suits-v1.png",
       "version": 1,
       "width": 1672,
       "height": 941,
       "bytes": 2178875,
       "sha256": "cb5eefbfe6c252f665e43037c2f3c258b1cde241979ba108e4b428a3773408ff"
+    },
+    {
+      "id": "06-reading-the-valley",
+      "title": "Reading the Valley",
+      "file": "images/06-reading-the-valley-v1.png",
+      "version": 1,
+      "collection_version": 2,
+      "width": 1672,
+      "height": 941,
+      "bytes": 2799052,
+      "sha256": "7c16829baa438d4fae0d9ca1cd1a2eb3d786702d24e2b52b6d9a97030062f85b"
+    },
+    {
+      "id": "07-reading-the-descent",
+      "title": "Reading the Descent",
+      "file": "images/07-reading-the-descent-v1.png",
+      "version": 1,
+      "collection_version": 2,
+      "width": 1672,
+      "height": 941,
+      "bytes": 2424133,
+      "sha256": "39c73ff3ad7306238ff51a27c54249e9e68236a297d3854f4f48a3c899b88403"
+    },
+    {
+      "id": "08-the-last-climb",
+      "title": "The Last Climb",
+      "file": "images/08-the-last-climb-v1.png",
+      "version": 1,
+      "collection_version": 2,
+      "width": 1672,
+      "height": 941,
+      "bytes": 2576229,
+      "sha256": "7ca0d6229780a6bb5f2a4720b870594a7d6fbb02c58324c0ef3f53b7fcd715e7"
     }
-  ]
+  ],
+  "updated": "2026-12-01"
 }

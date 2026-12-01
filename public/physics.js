@@ -3,9 +3,9 @@ import { HOME, WORLD_SIZE, heightAt, normalAt } from './terrain.js';
 export const FIXED_DT = 1 / 120;
 export const GRAVITY = 20;
 export const ARMOURS = Object.freeze({
-  light: Object.freeze({ name: 'Light', eyeHeight: 1.7, walkSpeed: 11, walkAcceleration: 54, jumpImpulse: 8.5, jetUp: 33, jetSide: 14, drain: 22, recharge: 21, skiSteer: 10, skiPush: 12 }),
-  medium: Object.freeze({ name: 'Medium', eyeHeight: 1.85, walkSpeed: 9, walkAcceleration: 43, jumpImpulse: 7.8, jetUp: 30, jetSide: 11, drain: 25, recharge: 20, skiSteer: 8, skiPush: 10 }),
-  heavy: Object.freeze({ name: 'Heavy', eyeHeight: 2.05, walkSpeed: 7, walkAcceleration: 32, jumpImpulse: 7, jetUp: 27, jetSide: 8, drain: 29, recharge: 19, skiSteer: 5, skiPush: 8 }),
+  light: Object.freeze({ name: 'Light', eyeHeight: 1.7, walkSpeed: 11, jumpImpulse: 8.5, jetUp: 33, jetSide: 14, drain: 22, recharge: 21, skiSteer: 10, skiPush: 12 }),
+  medium: Object.freeze({ name: 'Medium', eyeHeight: 1.85, walkSpeed: 9, jumpImpulse: 7.8, jetUp: 30, jetSide: 11, drain: 25, recharge: 20, skiSteer: 8, skiPush: 10 }),
+  heavy: Object.freeze({ name: 'Heavy', eyeHeight: 2.05, walkSpeed: 7, jumpImpulse: 7, jetUp: 27, jetSide: 8, drain: 29, recharge: 19, skiSteer: 5, skiPush: 8 }),
 });
 
 const SKIN = 0.035;
@@ -16,6 +16,17 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const length = v => Math.hypot(v.x, v.y, v.z);
 const dot = (a, b) => a.x * b.x + a.y * b.y + a.z * b.z;
 const tangent = (v, n) => { const d = dot(v, n); return { x: v.x - n.x * d, y: v.y - n.y * d, z: v.z - n.z * d }; };
+
+/** Grounded boots use authoritative input, not the ski controller's inertia. */
+function setWalkingVelocity(velocity, direction, normal, armour) {
+  const desired = tangent(direction, normal);
+  const desiredLength = length(desired);
+  const inputMagnitude = Math.min(1, Math.hypot(direction.x, direction.z));
+  const scale = desiredLength > 0 ? armour.walkSpeed * inputMagnitude / desiredLength : 0;
+  velocity.x = desired.x * scale;
+  velocity.y = desired.y * scale;
+  velocity.z = desired.z * scale;
+}
 
 /** Position is the player's feet, in metres. All gameplay state is plain data. */
 export function createPlayer(armourId = 'light', spawn = HOME) {
@@ -85,16 +96,12 @@ function integrate(state, direction, ski, jetHeld, armour, dt) {
     const desired = tangent(direction, n);
     const inputLength = length(desired);
     if (!ski) {
-      // Walking traction can resist slope gravity, so releasing keys holds a position.
+      // Releasing ski plants the boots: WASD owns direction/speed immediately.
+      // This branch only runs at contact; jumping and jet takeoff leave it behind.
+      setWalkingVelocity(v, direction, n, armour);
+      // Resist slope gravity so no-input walking also holds on a hillside.
       const gravityTangent = tangent({ x: 0, y: -GRAVITY, z: 0 }, n);
       ax -= gravityTangent.x; ay -= gravityTangent.y; az -= gravityTangent.z;
-      const desiredScale = inputLength > 0 ? armour.walkSpeed * Math.min(1, Math.hypot(direction.x, direction.z)) / inputLength : 0;
-      let cx = desired.x * desiredScale - current.x;
-      let cy = desired.y * desiredScale - current.y;
-      let cz = desired.z * desiredScale - current.z;
-      const delta = Math.hypot(cx, cy, cz);
-      const gain = delta > 0 ? Math.min(10, armour.walkAcceleration / delta) : 0;
-      ax += cx * gain; ay += cy * gain; az += cz * gain;
     } else {
       const speed = length(current);
       if (inputLength > 0 && speed < armour.walkSpeed) {
@@ -137,6 +144,12 @@ function integrate(state, direction, ski, jetHeld, armour, dt) {
   }
 
   v.x += ax * dt; v.y += ay * dt; v.z += az * dt;
+  if (onGround && !ski) {
+    // Ground support cancels inward normal motion before position integration.
+    // Otherwise vertical-only floor correction causes tiny downhill boot drift.
+    const inward = Math.min(0, dot(v, n));
+    v.x -= n.x * inward; v.y -= n.y * inward; v.z -= n.z * inward;
+  }
   const speed = length(v);
   if (speed > MAX_SPEED) {
     const scale = MAX_SPEED / speed;
@@ -154,8 +167,7 @@ function integrate(state, direction, ski, jetHeld, armour, dt) {
     const inward = dot(v, contact);
     if (inward < 0) { v.x -= contact.x * inward; v.y -= contact.y * inward; v.z -= contact.z * inward; }
     state.grounded = dot(v, contact) <= 0.02;
-    if (!ski && !jetHeld && Math.hypot(direction.x, direction.z) < 0.001 && length(v) < 0.15) {
-      v.x = 0; v.y = 0; v.z = 0;
-    }
+    // Apply walking on the landing substep, rather than coasting until the next tick.
+    if (!ski && state.grounded) setWalkingVelocity(v, direction, contact, armour);
   }
 }

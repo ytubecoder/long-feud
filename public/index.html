@@ -45,7 +45,14 @@
       <fieldset class="suit-picker"><legend>Choose your suit</legend><div><button data-suit="light" aria-pressed="true"><strong>Light</strong><span>Agile runner</span><kbd>1</kbd></button><button data-suit="medium" aria-pressed="false"><strong>Medium</strong><span>Balanced handling</span><kbd>2</kbd></button><button data-suit="heavy" aria-pressed="false"><strong>Heavy</strong><span>Weighty momentum</span><kbd>3</kbd></button></div></fieldset>
       <button id="start-button" class="primary-button">Enter the valley</button>
       <button id="restart-button" class="quiet-button" hidden>Restart exercise</button>
-      <div class="control-grid" id="control-grid"><span><kbd>W A S D</kbd> Move</span><span><kbd>Mouse</kbd> Look</span><span><kbd>Space</kbd> Jump / hold to ski</span><span><kbd>RMB / E</kbd> Hold for jets</span><span><kbd>LMB</kbd> Fire projectile</span><span><kbd>R</kbd> Reset run</span></div>
+      <div class="sound-controls" aria-label="Sound settings">
+        <button id="sound-toggle" class="quiet-button" aria-pressed="true" type="button">Sound on</button>
+        <label for="sound-volume">Volume <output id="sound-volume-value" for="sound-volume">60%</output></label>
+        <input id="sound-volume" type="range" min="0" max="100" step="5" value="60" aria-label="Sound volume">
+      </div>
+      <a class="quiet-button" data-site-link href="./audio/">Listen to the sound pack</a>
+      <p id="sound-status" role="status" aria-live="polite"></p>
+      <div class="control-grid" id="control-grid"><span><kbd>W A S D</kbd> Move / release Ski to walk</span><span><kbd>Mouse</kbd> Look</span><span><kbd>Space</kbd> Jump / hold to ski</span><span><kbd>RMB / E</kbd> Hold for jets</span><span><kbd>LMB</kbd> Fire projectile</span><span><kbd>R</kbd> Reset run</span></div>
       <p id="touch-instructions">Touch: left pad to move, drag the scene to look. Toggle Ski and hold Jets; tap Fire.</p>
       <details class="equipment-study">
         <summary>Pressure armour · view the suit concept</summary>

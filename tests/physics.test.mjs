@@ -47,11 +47,110 @@ test('downhill skiing accelerates with jets off, without a ski-button boost', ()
   assert.equal(p.energy, 100);
 });
 
-test('releasing ski brakes on a level clearing', () => {
-  const p = createPlayer();
-  p.velocity.x = 12;
-  simulate(p, {}, 0.7);
-  assert.ok(speed(p) < 1);
+test('releasing ski while grounded stops high-speed travel immediately without input', () => {
+  for (const id of Object.keys(ARMOURS)) {
+    const p = createPlayer(id);
+    p.velocity.x = 90;
+    p.velocity.z = 20;
+    stepPlayer(p, { ski: true });
+    assert.ok(speed(p) > 90, id);
+    const stoppedAt = { ...p.position };
+    stepPlayer(p, { ski: false });
+    assert.ok(speed(p) < 1e-10, id);
+    assert.ok(Math.hypot(p.position.x - stoppedAt.x, p.position.z - stoppedAt.z) < 1e-10, id);
+    simulate(p, {}, 1);
+    assert.ok(Math.hypot(p.position.x - stoppedAt.x, p.position.z - stoppedAt.z) < 1e-10, id);
+  }
+});
+
+test('grounded ski-to-walk obeys a new direction and suit speed without residual lateral drift', () => {
+  for (const id of Object.keys(ARMOURS)) {
+    const p = createPlayer(id);
+    p.velocity.x = 90;
+    p.velocity.z = 20;
+    stepPlayer(p, { ski: true });
+    const start = { ...p.position };
+    stepPlayer(p, { forward: 1, yaw: 0, ski: false });
+    assert.ok(Math.abs(p.velocity.x) < 1e-10, id);
+    assert.ok(Math.abs(p.velocity.z + ARMOURS[id].walkSpeed) < 1e-10, id);
+    assert.ok(Math.abs(p.position.x - start.x) < 1e-10, id);
+    assert.ok(p.position.z < start.z, id);
+    stepPlayer(p, { forward: -1, yaw: 0 });
+    assert.ok(Math.abs(p.velocity.z - ARMOURS[id].walkSpeed) < 1e-10, id);
+  }
+});
+
+test('grounded walking preserves analog magnitude and has no diagonal speed bonus', () => {
+  for (const id of Object.keys(ARMOURS)) {
+    const axial = createPlayer(id), diagonal = createPlayer(id), half = createPlayer(id);
+    stepPlayer(axial, { forward: 1 });
+    stepPlayer(diagonal, { forward: 1, right: 1 });
+    stepPlayer(half, { forward: .5 });
+    assert.ok(Math.abs(speed(axial) - ARMOURS[id].walkSpeed) < 1e-10, id);
+    assert.ok(Math.abs(speed(diagonal) - speed(axial)) < 1e-10, id);
+    assert.ok(Math.abs(speed(half) - ARMOURS[id].walkSpeed / 2) < 1e-10, id);
+  }
+});
+
+test('releasing ski holds the boots still on an inclined surface', () => {
+  for (const id of Object.keys(ARMOURS)) {
+    const p = createPlayer(id, { x: -280, z: 0 });
+    simulate(p, { ski: true }, .5);
+    assert.ok(speed(p) > 1, id);
+    assert.ok(p.grounded, id);
+    const stoppedAt = { ...p.position };
+    simulate(p, {}, 2);
+    assert.ok(speed(p) < 1e-10, id);
+    assert.ok(Math.hypot(p.position.x - stoppedAt.x, p.position.y - stoppedAt.y, p.position.z - stoppedAt.z) < 1e-8, id);
+  }
+});
+
+test('high-speed landing applies walking control on the contact substep', () => {
+  for (const id of Object.keys(ARMOURS)) {
+    for (const forward of [0, 1]) {
+      const p = createPlayer(id);
+      p.position.y += .25;
+      p.grounded = false;
+      p.velocity = { x: 90, y: -20, z: 15 };
+      let contact = false;
+      for (let i = 0; i < 30; i++) {
+        stepPlayer(p, { forward, yaw: 0, ski: false });
+        if (p.grounded) { contact = true; break; }
+      }
+      assert.ok(contact, id);
+      assert.ok(Math.abs(p.velocity.x) < 1e-10, id);
+      assert.ok(Math.abs(p.velocity.z + forward * ARMOURS[id].walkSpeed) < 1e-10, id);
+      assert.ok(Math.abs(p.velocity.y) < 1e-10, id);
+    }
+  }
+});
+
+test('releasing ski in flight preserves momentum until genuine ground contact', () => {
+  for (const id of Object.keys(ARMOURS)) {
+    const p = createPlayer(id);
+    p.position.y += 100;
+    p.grounded = false;
+    p.velocity = { x: 70, y: 3, z: 25 };
+    simulate(p, { ski: true }, .25);
+    simulate(p, { ski: false, forward: -1, right: -1, yaw: 0 }, .5);
+    assert.equal(p.velocity.x, 70, id);
+    assert.equal(p.velocity.z, 25, id);
+    assert.equal(p.grounded, false, id);
+  }
+});
+
+test('walking can jump with ski released and keeps its takeoff momentum', () => {
+  for (const id of Object.keys(ARMOURS)) {
+    const p = createPlayer(id);
+    stepPlayer(p, { forward: 1, yaw: -Math.PI / 2 });
+    const horizontalAtTakeoff = p.velocity.x;
+    const floor = p.position.y;
+    stepPlayer(p, { jumpPressed: true, ski: false });
+    assert.equal(p.grounded, false, id);
+    assert.ok(p.velocity.y > 0, id);
+    assert.ok(p.position.y > floor, id);
+    assert.equal(p.velocity.x, horizontalAtTakeoff, id);
+  }
 });
 
 test('all armour presets can lift off and exhibit distinct lateral thrust', () => {

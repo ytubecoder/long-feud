@@ -1,0 +1,58 @@
+{
+  "wav_count": 11,
+  "total_bytes": 1318564,
+  "sample_rate": 48000,
+  "channels": 1,
+  "bits_per_sample": 16,
+  "reproduced_hashes_match": true,
+  "signal_checks": "Generator assertions passed: no clipping, negligible DC, valid endpoints and wrap steps",
+  "loop_seams_dbfs": {
+    "ski-loop": -66.227,
+    "wind-loop": null,
+    "jet-loop": -84.288
+  },
+  "preview": {
+    "native_audio_controls": 11,
+    "looping_controls": 3,
+    "sources_exist": true,
+    "duplicate_ids": false
+  },
+  "subjective_listening": "Not performed; requires listening pass on actual playback devices.",
+  "loop_seams_exact_zero": {
+    "ski-loop": false,
+    "wind-loop": true,
+    "jet-loop": false
+  },
+  "browser_verification": {
+    "date": "2026-12-01",
+    "environment": "Chrome preview, game audio controller isolated from WebGL",
+    "loaded_buffers": 11,
+    "controller_status": "ready after user gesture",
+    "grounded_30_mps_ski_gain": 0.2975510204081633,
+    "airborne_ski_gain": 0,
+    "airborne_30_mps_wind_gain": 0.19,
+    "paused_movement_gains": 0,
+    "mute_sets_enabled_false": true,
+    "native_ski_loop": {
+      "readyState": 4,
+      "duration": 3,
+      "paused": false,
+      "error": null
+    },
+    "native_wind_loop": {
+      "readyState": 4,
+      "duration": 4,
+      "paused": false,
+      "error": null
+    },
+    "switching_samples_pauses_previous": true,
+    "stop_all_reports_playback_stopped": true,
+    "subjective_listening": false,
+    "complete_game_mix_playtest": false
+  },
+  "standalone": {
+    "embedded_wav_count": 11,
+    "byte_for_byte_matches": true,
+    "external_wav_paths": 0
+  }
+}
