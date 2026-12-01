@@ -3,9 +3,9 @@
  * Pure data. `applyPreset` is the only equipment mutation used by refit and spawn.
  */
 import {
-  AMMO_CAPACITY, DEFAULT_PRESETS, EQUIP_DELAY, FINDER, SUITS, THROWABLES, WEAPONS,
+  DEFAULT_PRESETS, EQUIP_DELAY, FINDER, SUITS, THROWABLES, WEAPONS,
 } from './weapons.js';
-import { PACKS, createPackRegistry, isPackAvailable } from './packs.js';
+import { PACKS, ammoCapacity, createPackRegistry, isPackAvailable } from './packs.js';
 
 const ALL_SUITS = Object.freeze(['light', 'medium', 'heavy']);
 
@@ -116,7 +116,7 @@ export function equipLoadout(player, loadout = {}) {
   player.slots = slots;
   player.pack = loadout.pack || loadout.packId || 'energy';
   if (loadout.medkits != null) player.medkits = loadout.medkits;
-  player.ammo = ammoPools(suitId, slots);
+  player.ammo = ammoPools(suitId, slots, player.pack);
   if (!player.itemState) player.itemState = {};
   for (const itemId of slots) {
     if (itemId && !player.itemState[itemId]) player.itemState[itemId] = { cooldown: 0, shotIndex: 0 };
@@ -131,15 +131,17 @@ export function equipLoadout(player, loadout = {}) {
   return { ...result, changed: true };
 }
 
-/** Ammunition exists only for equipped items whose suit capacity is positive. */
-export function ammoPools(suitId, slots) {
+/**
+ * Ammunition exists only for equipped items whose suit capacity is positive.
+ * The default pack is Energy, so existing callers keep the base tables.
+ */
+export function ammoPools(suitId, slots, packId = 'energy') {
   const id = SUITS[suitId] ? suitId : 'light';
   const ammo = {};
   for (const itemId of filledItems(slots)) {
     const item = heldItem(itemId);
     if (!item || item.kind === 'tool' || !item.resource) continue;
-    const table = AMMO_CAPACITY[item.resource];
-    const capacity = table ? table[id] : 0;
+    const capacity = ammoCapacity(item.resource, id, packId);
     if (capacity > 0) ammo[item.resource] = capacity;
   }
   return ammo;
@@ -207,7 +209,7 @@ export function applyPreset(player, preset, mode = 'refit') {
     if (!itemId) continue;
     const item = WEAPONS[itemId];
     if (!item || item.kind === 'tool' || !item.resource) continue;
-    const capacity = AMMO_CAPACITY[item.resource]?.[next.armourId] || 0;
+    const capacity = ammoCapacity(item.resource, next.armourId, next.packId);
     if (!(capacity > 0)) continue;
     if (mode === 'spawn') ammo[item.resource] = capacity;
     else if (heldResources.has(item.resource)) ammo[item.resource] = Math.min(capacity, Math.max(0, oldAmmo[item.resource] || 0));
@@ -317,9 +319,31 @@ export function handPoolsFor(suitId) {
   return pools;
 }
 
-/** Serialisable throwable fields from section 2.2. Pools start full. */
-export function freshThrowableActor(suitId) {
-  const hand = handPoolsFor(suitId);
+/**
+ * Suit base plus the Ammo Pack bonus. A zero base stays zero, so a suit that
+ * cannot carry the pool does not gain the bonus. Other packs add nothing.
+ */
+export function handCapacity(suitId, packId = 'energy') {
+  const base = handPoolsFor(suitId);
+  const bonus = PACKS[packId]?.ammoBonus || {};
+  const pools = {};
+  for (const key of HAND_KEYS) {
+    const count = base[key];
+    pools[key] = count > 0 ? count + (bonus[key] || 0) : 0;
+  }
+  return pools;
+}
+
+function packIdOfPlayer(player) {
+  const pack = player?.pack;
+  if (typeof pack === 'string') return pack;
+  if (pack && typeof pack.id === 'string') return pack.id;
+  return 'energy';
+}
+
+/** Serialisable throwable fields from section 2.2. Pools start full for the worn pack. */
+export function freshThrowableActor(suitId, packId = 'energy') {
+  const hand = handCapacity(suitId, packId);
   return {
     hand,
     handSupply: { handGrenade: 0, mine: 0, beacon: 0 },
@@ -342,7 +366,7 @@ export function freshThrowableActor(suitId) {
 
 /** Spawn and Restart grant. Replaces any previous throwable actor fields. */
 export function grantSpawnHand(player) {
-  Object.assign(player, freshThrowableActor(player?.armourId || 'light'));
+  Object.assign(player, freshThrowableActor(player?.armourId || 'light', packIdOfPlayer(player)));
   return player;
 }
 
@@ -371,7 +395,7 @@ export function refitHandPools(player, suitId, game = null) {
       });
     }
   }
-  const cap = handPoolsFor(suitId);
+  const cap = handCapacity(suitId, packIdOfPlayer(player));
   if (!player.hand) player.hand = { handGrenade: 0, mine: 0, beacon: 0 };
   for (const key of HAND_KEYS) {
     const carried = Number.isFinite(player.hand[key]) ? player.hand[key] : 0;

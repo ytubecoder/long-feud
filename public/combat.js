@@ -522,7 +522,7 @@ export function explodeDisc(game, player, origin, surfaceNormal, motion = null, 
     const f = clamp(1 - axisDistance / radius, 0, 1);
     const coverage = f > 0 ? coverageOfPoints(origin, samples, null, targets, game.solids || []) : 0;
     results.push({
-      id: 'player', kind: 'player', self: selfBlast, d: axisDistance, f, coverage,
+      id: 'player', kind: 'player', self: selfBlast, body: player, d: axisDistance, f, coverage,
       raw: weapon.maxDamage * f * coverage,
       impulseScale: weapon.maxImpulse * f * coverage / capsule.blastMass,
       direction: normalise(sub(centre, origin)),
@@ -557,53 +557,55 @@ export function explodeDisc(game, player, origin, surfaceNormal, motion = null, 
   }
   results.sort((a, b) => String(a.id).localeCompare(String(b.id)));
   for (const result of results) {
-    const subject = result.kind === 'player' ? player : result.kind === 'station' ? result.station : result.target;
-    const policy = blastPolicy(result.kind === 'player' ? attacker : targetAttacker, subject, result.self);
+    const body = result.body || player;
+    const capsuleHit = result.kind === 'player' || result.kind === 'actor';
+    const subject = result.kind === 'station' ? result.station : result.kind === 'practice' ? result.target : body;
+    const policy = blastPolicy(capsuleHit ? attacker : targetAttacker, subject, result.self);
     result.policy = policy;
     const incoming = result.raw;
     if (policy === 'friendly') {
       result.raw = 0;
       result.impulseScale = 0;
     }
-    if (result.kind === 'player' && incoming > 0 && policy !== 'friendly') player.lastDamageAt = game.simTime || 0;
+    if (capsuleHit && incoming > 0 && policy !== 'friendly') body.lastDamageAt = game.simTime || 0;
     if (result.kind === 'station') {
       if (result.raw > 0) applyStationDamage(game, result.station, result.raw);
       continue;
     }
-    if (result.kind === 'player' && player.alive === false) continue;
+    if (capsuleHit && body.alive === false) continue;
     if (result.kind === 'practice' && (result.target.hp <= 0 || result.target.respawn > 0)) continue;
     const raw = result.raw;
     let hpDamage = 0;
     let absorbed = 0;
     let impulse = { x: 0, y: 0, z: 0 };
     if (raw > 0 || result.impulseScale > 0) {
-      if (result.kind === 'player' && raw > 0) {
-        if (player.medkit) interruptMedkit(game, player, 'damage');
-        interruptPatchHeal(game, player);
+      if (capsuleHit && raw > 0) {
+        if (body.medkit) interruptMedkit(game, body, 'damage');
+        interruptPatchHeal(game, body);
       }
-      if (result.kind === 'player') {
+      if (capsuleHit) {
         let hpRaw = raw;
         if (policy === 'hostile' && raw > 0) {
-          const diverted = divertShield(game, player, raw);
+          const diverted = divertShield(game, body, raw);
           absorbed = diverted.absorbed;
           hpRaw = diverted.hpDamage;
         }
-        hpDamage = Math.min(player.hp, Math.max(0, hpRaw));
-        player.hp -= hpDamage;
-        player.lastDamageTick = game.tick;
+        hpDamage = Math.min(body.hp, Math.max(0, hpRaw));
+        body.hp -= hpDamage;
+        body.lastDamageTick = game.tick;
         let direction = result.direction;
         if (!direction) direction = surfaceNormal ? normalise(surfaceNormal) : null;
         if (!direction) direction = { x: 0, y: 1, z: 0 };
         impulse = scale(direction, result.impulseScale);
-        player.velocity.x += impulse.x;
-        player.velocity.y += impulse.y;
-        player.velocity.z += impulse.z;
-        const groundNormal = normalAt(player.position.x, player.position.z);
-        if (dot(player.velocity, groundNormal) > SEPARATION_SPEED) {
-          player.grounded = false;
-          player.blastDetached = true;
+        body.velocity.x += impulse.x;
+        body.velocity.y += impulse.y;
+        body.velocity.z += impulse.z;
+        const groundNormal = normalAt(body.position.x, body.position.z);
+        if (dot(body.velocity, groundNormal) > SEPARATION_SPEED) {
+          body.grounded = false;
+          body.blastDetached = true;
         }
-        if (player.hp <= 0) killPlayer(game, player, 'blast');
+        if (body.hp <= 0) killPlayer(game, body, 'blast');
       } else {
         hpDamage = Math.min(result.target.hp, raw);
         result.target.hp -= hpDamage;
@@ -617,16 +619,16 @@ export function explodeDisc(game, player, origin, surfaceNormal, motion = null, 
     if (raw > 0 || impulse.x || impulse.y || impulse.z) {
       const damageEvent = {
         type: 'damage_applied', tick: game.tick, explosionId, targetId: result.id,
-        kind: result.kind, self: result.self, position: { ...origin },
+        kind: result.kind === 'actor' ? 'player' : result.kind, self: result.self, position: { ...origin },
         rawDamage: raw, absorbed, hpDamage, distance: result.d,
-        falloff: result.f, coverage: result.coverage,
+        falloff: result.f, coverage: result.coverage, itemId: weapon.id,
       };
       if (options.queue) damageEvent.causeExplosionId = options.causeExplosionId ?? null;
       game.events.push(damageEvent);
     }
-    if (result.kind === 'player' && (impulse.x || impulse.y || impulse.z)) {
+    if (capsuleHit && (impulse.x || impulse.y || impulse.z)) {
       const impulseEvent = {
-        type: 'impulse_applied', tick: game.tick, explosionId, targetId: 'player',
+        type: 'impulse_applied', tick: game.tick, explosionId, targetId: result.id,
         position: { ...origin }, impulse: { ...impulse },
         rawDamage: raw, distance: result.d, falloff: result.f, coverage: result.coverage,
       };
@@ -1081,7 +1083,7 @@ function actorIdOf(actor) {
 
 /**
  * Atomic energy projectile. Debited against start-of-tick energy, before the allocator.
- * Plasma stays unimplemented. Rays and beams are separate paths.
+ * Plasma is an ammo projectile on its own path. Rays and beams are separate paths.
  */
 function tryBlaster(game, player, input, eyeHeight) {
   if (!input.fire || player.alive === false) return;
@@ -1140,6 +1142,74 @@ function tryBlaster(game, player, input, eyeHeight) {
   game.events.push({
     type: 'weapon_fired', tick: game.tick, itemId, shooterId: ownerId,
     projectileId: projectile.id, energySpent: weapon.energyPerShot, ammoLeft: null,
+  });
+}
+
+/**
+ * Ammo projectile with a blast. Debited before the allocator, same step as the blaster.
+ * A capped or empty shot spends nothing. A blocked muzzle detonates on the near face.
+ */
+function tryPlasma(game, player, input, eyeHeight) {
+  if (!input.fire || player.alive === false) return;
+  const itemId = player.selected;
+  const weapon = WEAPONS[itemId];
+  if (!weapon || weapon.kind !== 'ammoProjectile') return;
+  if (player.equipDelay > 0) return;
+  const clock = itemClock(player, itemId);
+  if (clock.cooldown > 0) return;
+  const resource = weapon.resource;
+  const ammo = resource ? (player.ammo?.[resource] ?? 0) : 0;
+  if (ammo < weapon.ammoPerShot) {
+    rejectShot(game, 'no_ammo', itemId);
+    return;
+  }
+  const ownerId = actorIdOf(player);
+  const owned = game.projectiles.reduce((count, projectile) => count + ((projectile.ownerId || 'player') === ownerId ? 1 : 0), 0);
+  if (owned >= LIMITS.maxProjectilesPerActor || game.projectiles.length >= LIMITS.maxProjectiles) {
+    rejectShot(game, 'projectile_cap', itemId);
+    return;
+  }
+  player.ammo[resource] = ammo - weapon.ammoPerShot;
+  clock.cooldown = weapon.shotInterval;
+  clock.shotIndex = (clock.shotIndex || 0) + 1;
+  game.cooldown = clock.cooldown;
+  const { aim, eye, muzzle } = muzzleOf(player, input, eyeHeight);
+  const blocked = sweepProjectile(eye, muzzle, weapon.radius, sweepContext(game, player, null, true, ownerId));
+  const velocity = {
+    x: aim.x * weapon.launchSpeed + player.velocity.x * weapon.inheritance,
+    y: aim.y * weapon.launchSpeed + player.velocity.y * weapon.inheritance,
+    z: aim.z * weapon.launchSpeed + player.velocity.z * weapon.inheritance,
+  };
+  const ammoLeft = player.ammo[resource];
+  if (blocked) {
+    const ghost = {
+      id: null, weaponId: weapon.id, itemId: weapon.id, ownerId,
+      position: { ...blocked.point }, age: 0,
+    };
+    game.events.push({
+      type: 'weapon_fired', tick: game.tick, itemId, shooterId: ownerId,
+      projectileId: null, energySpent: 0, ammoLeft,
+    });
+    detonateShell(game, player, ghost, blocked, { start: player.position, end: player.position, t: 1 }, weapon, { defer: true, timeOfImpact: 0 });
+    return;
+  }
+  const projectile = {
+    id: game.nextId++,
+    weaponId: weapon.id,
+    itemId: weapon.id,
+    age: 0,
+    position: { ...muzzle },
+    aim: { ...aim },
+    shooterVelocity: { x: player.velocity.x, y: player.velocity.y, z: player.velocity.z },
+    velocity,
+    ownerId,
+    resting: false,
+    armed: true,
+  };
+  game.projectiles.push(projectile);
+  game.events.push({
+    type: 'weapon_fired', tick: game.tick, itemId, shooterId: ownerId,
+    projectileId: projectile.id, energySpent: 0, ammoLeft,
   });
 }
 
@@ -1213,7 +1283,7 @@ function tryFire(game, player, input, dt, eyeHeight) {
     if (game.toolReject) rejectShot(game, game.toolReject, itemId);
     return;
   }
-  if (weapon.kind === 'energyProjectile' || weapon.kind === 'ray' || weapon.kind === 'beam' || weapon.kind === 'unimplemented') return;
+  if (weapon.kind === 'energyProjectile' || weapon.kind === 'ray' || weapon.kind === 'beam' || weapon.kind === 'ammoProjectile' || weapon.kind === 'unimplemented') return;
   if (player.equipDelay > 0) {
     rejectShot(game, 'equipping', itemId);
     return;
@@ -1462,6 +1532,7 @@ export function beginCombatTick(game, player, input = {}, dt = 1 / 120, eyeHeigh
     actor.absorbedThisTick = false;
   }
   tryBlaster(game, player, input, eyeHeight);
+  tryPlasma(game, player, input, eyeHeight);
   tryRifle(game, player, input, eyeHeight);
   for (const actor of combatants) {
     const actorInput = actor === player ? input : (actor.control || {});
@@ -1618,7 +1689,8 @@ function flyBullet(game, projectile, weapon, dt, player, motion) {
     game.events.push({ type: 'projectile_expired', tick: game.tick, projectileId: projectile.id, position: { ...from }, reason: 'bounds' });
     return { action: 'remove' };
   }
-  const worldHit = sweepProjectile(from, to, weapon.radius, sweepContext(game, player, motion, true, projectile.ownerId || 'player'));
+  const withinGrace = projectile.age < weapon.ownerGrace;
+  const worldHit = sweepProjectile(from, to, weapon.radius, sweepContext(game, player, motion, withinGrace, projectile.ownerId || 'player'));
   const bodyHit = earliestThrowableHit(from, to, weapon.radius, game);
   if (bodyHit && (!worldHit || bodyHit.t < worldHit.t - 1e-9)) {
     return { action: 'chip', hit: bodyHit, t: projectile.age + bodyHit.t * step };
@@ -1911,7 +1983,7 @@ function evaluateExtraActors(game, player, entry, weapon) {
     game.events.push({
       type: 'damage_applied', tick: game.tick, explosionId: entry.id, causeExplosionId: entry.causeExplosionId ?? null,
       targetId: actor.id, kind: 'actor', self: subjectSelf, position: { ...origin },
-      rawDamage: raw, absorbed, hpDamage, distance: axisDistance, falloff: f, coverage,
+      rawDamage: raw, absorbed, hpDamage, distance: axisDistance, falloff: f, coverage, itemId: weapon.id,
     });
     if (impulse.x || impulse.y || impulse.z) {
       game.events.push({
@@ -2131,7 +2203,10 @@ export function endCombatTick(game, player, dt = 1 / 120, motion = null) {
       : flyBullet(game, projectile, weapon, dt, player, playerMotion);
     if (flown.action === 'keep') kept.push(projectile);
     else if (flown.action === 'detonate') impacts.push({ t: flown.t, projectile, hit: flown.hit, weapon, kind: 'shell' });
-    else if (flown.action === 'bullet') impacts.push({ t: flown.t, projectile, hit: flown.hit, weapon, kind: 'bullet' });
+    else if (flown.action === 'bullet') {
+      const kind = weapon.blastRadius > 0 ? 'shell' : 'bullet';
+      impacts.push({ t: flown.t, projectile, hit: flown.hit, weapon, kind });
+    }
     else if (flown.action === 'chip') impacts.push({ t: flown.t, projectile, hit: flown.hit, weapon, kind: 'chip' });
   }
   impacts.sort((a, b) => a.t - b.t || a.projectile.id - b.projectile.id);

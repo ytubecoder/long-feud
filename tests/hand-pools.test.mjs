@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FINDER, THROWABLES } from '../public/weapons.js';
-import { createPlayer } from '../public/physics.js';
-import { handPoolsFor, refitHandPools } from '../public/loadouts.js';
+import { createPlayer, FIXED_DT } from '../public/physics.js';
+import { defaultPresetRecord, handPoolsFor, refitHandPools } from '../public/loadouts.js';
 import { clearAttempt, createGame, spawnPlayer, stepSimulation } from '../public/game.js';
+import { HOME, heightAt } from '../public/terrain.js';
+import { servicePositions } from '../public/world-layout.js';
 
 test('throwables config holds every section 2.1 value', () => {
   assert.equal(THROWABLES.version, 'lf-throwables-1');
@@ -176,4 +178,128 @@ test('createPlayer gains full hand pools on the first combat tick and a spent po
     assert.equal(player.hand.beacon, 1);
     assert.deepEqual(player.handSupply, { handGrenade: 0, mine: 0, beacon: 0 });
   }
+});
+
+const WAIT_TICKS = 42;
+
+function feetY(x, z) {
+  return heightAt(x, z) + 0.035;
+}
+
+function stand(player, base = 'home') {
+  const spot = servicePositions(base)[4];
+  player.position = { x: spot.x, y: feetY(spot.x, spot.z), z: spot.z };
+  player.velocity = { x: 0, y: 0, z: 0 };
+  player.grounded = true;
+}
+
+function step(game, player, input = {}, times = 1) {
+  const idle = { fire: false, jet: false, ski: false, forward: 0, right: 0, yaw: 0, pitch: 0 };
+  const events = [];
+  for (let i = 0; i < times; i++) {
+    stepSimulation(game, player, { ...idle, ...input }, FIXED_DT);
+    events.push(...game.events);
+  }
+  return events;
+}
+
+function emptyHand(player) {
+  player.hand.handGrenade = 0;
+  player.hand.mine = 0;
+  player.hand.beacon = 0;
+  player.handSupply = { handGrenade: 0, mine: 0, beacon: 0 };
+}
+
+test('station supply refills an empty pool in one second', () => {
+  const game = createGame();
+  const player = createPlayer('medium');
+  step(game, player);
+  emptyHand(player);
+  game.throwables.push({ id: 3, kind: 'mine', ownerId: player.id, state: 'armed', position: { x: 0, y: heightAt(0, 0), z: 0 } });
+  stand(player);
+  step(game, player, {}, WAIT_TICKS);
+  assert.deepEqual(player.hand, { handGrenade: 0, mine: 0, beacon: 0 });
+  step(game, player, {}, 60);
+  assert.equal(player.hand.handGrenade, 2);
+  assert.equal(player.hand.mine, 1);
+  assert.equal(player.hand.beacon, 1);
+  step(game, player, {}, 60);
+  assert.deepEqual(player.hand, handPoolsFor('medium'));
+  step(game, player, {}, 30);
+  assert.deepEqual(player.hand, handPoolsFor('medium'));
+  assert.deepEqual(player.handSupply, { handGrenade: 0, mine: 0, beacon: 0 });
+  assert.equal(game.throwables.length, 1);
+});
+
+test('interrupted supply discards fractional progress', () => {
+  const game = createGame();
+  const player = createPlayer('medium');
+  step(game, player);
+  emptyHand(player);
+  stand(player);
+  step(game, player, {}, WAIT_TICKS + 59);
+  assert.equal(player.hand.handGrenade, 1);
+  assert.equal(player.hand.mine, 0);
+  assert.equal(player.hand.beacon, 1);
+  assert.equal(player.handSupply.handGrenade, 116);
+  assert.equal(player.handSupply.mine, 118);
+  assert.equal(player.handSupply.beacon, 57);
+  player.position = { x: HOME.x, y: feetY(HOME.x, HOME.z), z: HOME.z };
+  step(game, player);
+  assert.equal(player.hand.handGrenade, 1);
+  assert.equal(player.hand.mine, 0);
+  assert.equal(player.hand.beacon, 1);
+  assert.deepEqual(player.handSupply, { handGrenade: 0, mine: 0, beacon: 0 });
+  stand(player);
+  step(game, player, {}, WAIT_TICKS);
+  assert.equal(player.hand.mine, 0);
+  assert.deepEqual(player.handSupply, { handGrenade: 0, mine: 0, beacon: 0 });
+  step(game, player);
+  assert.equal(player.hand.handGrenade, 1);
+  assert.equal(player.hand.mine, 0);
+  assert.equal(player.hand.beacon, 1);
+});
+
+test('refit clamps hand pools through the station transaction', () => {
+  const down = createGame();
+  const heavy = createPlayer('heavy');
+  step(down, heavy);
+  heavy.throwReadyTick = 80;
+  heavy.finderCueReadyTick = 400;
+  heavy.handSupply.handGrenade = 40;
+  stand(heavy);
+  const light = defaultPresetRecord('light');
+  step(down, heavy, { pendingPreset: light, refitPressed: true });
+  step(down, heavy, {}, 40);
+  const committed = step(down, heavy);
+  assert.ok(committed.some((event) => event.type === 'refit_committed'));
+  assert.equal(heavy.armourId, 'light');
+  assert.equal(heavy.hand.handGrenade, 3);
+  assert.equal(heavy.hand.mine, 2);
+  assert.equal(heavy.hand.beacon, 3);
+  assert.equal(heavy.throwReadyTick, 80);
+  assert.equal(heavy.finderCueReadyTick, 400);
+  assert.deepEqual(heavy.handSupply, { handGrenade: 0, mine: 0, beacon: 0 });
+
+  const up = createGame();
+  const wearer = createPlayer('light');
+  step(up, wearer);
+  wearer.hand.handGrenade = 1;
+  wearer.throwReadyTick = 0;
+  wearer.finderCueReadyTick = 250;
+  stand(wearer);
+  const heavyPreset = defaultPresetRecord('heavy');
+  step(up, wearer, { pendingPreset: heavyPreset, refitPressed: true, grenadeHeld: true });
+  step(up, wearer, { grenadeHeld: true }, 40);
+  const raised = step(up, wearer, { grenadeHeld: true });
+  assert.ok(raised.some((event) => event.type === 'refit_committed'));
+  assert.equal(wearer.armourId, 'heavy');
+  assert.equal(wearer.hand.handGrenade, 1);
+  assert.equal(wearer.hand.mine, 2);
+  assert.equal(wearer.hand.beacon, 3);
+  assert.equal(wearer.throwReadyTick, 0);
+  assert.equal(wearer.finderCueReadyTick, 250);
+  assert.equal(wearer.throwCharge, null);
+  assert.equal(wearer.throwLatch, false);
+  assert.ok(raised.some((event) => event.type === 'hand_grenade_charge_canceled' && event.reason === 'refit'));
 });

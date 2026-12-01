@@ -5,7 +5,10 @@ import { createPlayer, FIXED_DT } from '../public/physics.js';
 import { clearAttempt, createGame, stepSimulation } from '../public/game.js';
 import { rechargeRate } from '../public/resources.js';
 import { SUITS } from '../public/weapons.js';
-import { validateLoadout } from '../public/loadouts.js';
+import { defaultPresetRecord, handCapacity, validateLoadout } from '../public/loadouts.js';
+import { restartExercise } from '../public/stations.js';
+import { heightAt } from '../public/terrain.js';
+import { servicePositions } from '../public/world-layout.js';
 import { applyHostileDamage, restartPackState } from '../public/combat.js';
 import {
   PACKS, ammoCapacity, createPackRegistry, createPackState, isActorVeiledFrom,
@@ -33,7 +36,9 @@ test('packs: catalogue lists eleven packs and excludes repair', () => {
   assert.equal(PACKS.shield.absorbPerHp, 0.01);
   assert.deepEqual([...PACKS.shield.legalSuits], ['medium', 'heavy']);
   assert.equal(PACKS.ammo.displayName, 'Ammo Pack');
-  assert.equal(PACKS.ammo.shipped, false);
+  assert.equal(PACKS.ammo.shipped, true);
+  assert.equal(PACKS.ammo.kind, 'passive');
+  assert.equal(PACKS.ammo.rechargeMultiplier, 1);
   assert.equal(PACKS.veil.displayName, 'Veil Pack');
   assert.equal(PACKS.veil.requires, 'sensors');
   assert.equal(PACKS.veil.upkeepPerSecond, 0.08);
@@ -64,12 +69,12 @@ test('packs: catalogue lists eleven packs and excludes repair', () => {
 test('packs: legal packs per suit with empty registry', () => {
   const registry = createPackRegistry();
   assert.deepEqual(registry, { deployers: {}, sensorsAvailable: false });
-  assert.deepEqual(legalPacksFor('light', registry), ['energy']);
-  assert.deepEqual(legalPacksFor('medium', registry), ['energy', 'shield']);
-  assert.deepEqual(legalPacksFor('heavy', registry), ['energy', 'shield']);
+  assert.deepEqual(legalPacksFor('light', registry), ['energy', 'ammo']);
+  assert.deepEqual(legalPacksFor('medium', registry), ['energy', 'shield', 'ammo']);
+  assert.deepEqual(legalPacksFor('heavy', registry), ['energy', 'shield', 'ammo']);
   assert.equal(isPackAvailable('energy', registry), true);
   assert.equal(isPackAvailable('shield', registry), true);
-  assert.equal(isPackAvailable('ammo', registry), false);
+  assert.equal(isPackAvailable('ammo', registry), true);
   assert.equal(isPackAvailable('veil', registry), false);
   assert.equal(isPackAvailable('sentry', registry), false);
   assert.equal(isPackAvailable('repair', registry), false);
@@ -217,8 +222,8 @@ test('veil: hidden until sensors exist', () => {
   assert.equal(actor.pack.active, false);
 
   registry.sensorsAvailable = true;
-  assert.deepEqual(legalPacksFor('light', registry), ['energy', 'veil']);
-  assert.deepEqual(legalPacksFor('medium', registry), ['energy', 'shield', 'veil']);
+  assert.deepEqual(legalPacksFor('light', registry), ['energy', 'ammo', 'veil']);
+  assert.deepEqual(legalPacksFor('medium', registry), ['energy', 'shield', 'ammo', 'veil']);
   const shown = validateLoadout('light', lightPreset('veil'), registry);
   assert.equal(shown.ok, true);
 });
@@ -226,7 +231,7 @@ test('veil: hidden until sensors exist', () => {
 test('veil: heavy cannot equip', () => {
   const registry = sensorsOn();
   assert.ok(!legalPacksFor('heavy', registry).includes('veil'));
-  assert.deepEqual(legalPacksFor('heavy', registry), ['energy', 'shield']);
+  assert.deepEqual(legalPacksFor('heavy', registry), ['energy', 'shield', 'ammo']);
   const result = validateLoadout('heavy', {
     items: ['disc', 'chaingun', 'grenade', 'mortar'],
     packId: 'veil',
@@ -481,4 +486,168 @@ test('veil: refit and death', () => {
   assert.equal(body.shieldLockout, 0);
   assert.equal(body.shieldActive, false);
   assert.equal(body.energy, 1);
+});
+
+const WAIT_TICKS = 42;
+
+function feetY(x, z) {
+  return heightAt(x, z) + 0.035;
+}
+
+function stand(player, base = 'home') {
+  const spot = servicePositions(base)[4];
+  player.position = { x: spot.x, y: feetY(spot.x, spot.z), z: spot.z };
+  player.velocity = { x: 0, y: 0, z: 0 };
+  player.grounded = true;
+}
+
+function idleStep(game, player, input = {}, times = 1) {
+  const still = { fire: false, jet: false, ski: false, forward: 0, right: 0, yaw: 0, pitch: 0 };
+  for (let i = 0; i < times; i++) stepSimulation(game, player, { ...still, ...input }, DT);
+}
+
+test('ammo pack: extended capacities', () => {
+  assert.equal(ammoCapacity('disc', 'light', 'ammo'), 25);
+  assert.equal(ammoCapacity('bullet', 'light', 'ammo'), 200);
+  assert.equal(ammoCapacity('grenade', 'light', 'ammo'), 15);
+  assert.equal(ammoCapacity('mortar', 'heavy', 'ammo'), 12);
+  assert.equal(ammoCapacity('mortar', 'light', 'ammo'), 0);
+  assert.equal(ammoCapacity('plasma', 'light', 'ammo'), 50);
+  assert.equal(ammoCapacity('disc', 'light', 'energy'), 15);
+  assert.deepEqual(handCapacity('light', 'ammo'), { handGrenade: 5, mine: 3, beacon: 4 });
+  assert.deepEqual(handCapacity('heavy', 'ammo'), { handGrenade: 7, mine: 4, beacon: 4 });
+  assert.deepEqual(handCapacity('light', 'energy'), { handGrenade: 3, mine: 2, beacon: 3 });
+});
+
+test('ammo pack: slower recharge', () => {
+  const game = createGame();
+  const player = createPlayer('light');
+  player.pack = 'ammo';
+  player.energy = 0.5;
+  idleStep(game, player, {}, 120);
+  assert.ok(Math.abs(player.energy - 0.64) <= 1e-9, `energy ${player.energy}`);
+});
+
+test('ammo pack: refit off clamps', () => {
+  const game = createGame();
+  const player = createPlayer('heavy');
+  const worn = {
+    ...defaultPresetRecord('heavy'),
+    items: ['disc', 'chaingun', 'grenade', 'mortar'],
+    packId: 'ammo',
+  };
+  restartExercise(player, game, worn);
+  idleStep(game, player);
+  assert.equal(player.ammo.bullet, 300);
+  player.ammo.disc = 15;
+  player.ammo.grenade = 15;
+  player.ammo.mortar = 8;
+  player.hand.handGrenade = 7;
+  player.hand.mine = 3;
+  player.hand.beacon = 3;
+  stand(player);
+  const energy = { ...worn, packId: 'energy' };
+  idleStep(game, player, { pendingPreset: energy, refitPressed: true });
+  idleStep(game, player, {}, 41);
+  assert.equal(player.pack, 'energy');
+  assert.equal(player.ammo.bullet, 200);
+  assert.equal(player.ammo.disc, 15);
+  assert.equal(player.ammo.grenade, 15);
+  assert.equal(player.ammo.mortar, 8);
+  assert.equal(player.hand.handGrenade, 5);
+  assert.equal(player.hand.mine, 3);
+  assert.equal(player.hand.beacon, 3);
+});
+
+test('ammo pack: refit on does not grant rounds', () => {
+  const game = createGame();
+  const player = createPlayer('light');
+  idleStep(game, player);
+  player.ammo.disc = 15;
+  player.ammo.bullet = 100;
+  player.ammo.grenade = 10;
+  player.hand.handGrenade = 1;
+  stand(player);
+  const ammo = { ...defaultPresetRecord('light'), packId: 'ammo' };
+  idleStep(game, player, { pendingPreset: ammo, refitPressed: true });
+  idleStep(game, player, {}, 41);
+  assert.equal(player.pack, 'ammo');
+  assert.equal(player.ammo.disc, 15);
+  assert.equal(player.ammo.bullet, 100);
+  assert.equal(player.ammo.grenade, 10);
+  assert.equal(player.hand.handGrenade, 1);
+  assert.equal(player.hand.mine, 2);
+  assert.equal(player.hand.beacon, 3);
+});
+
+test('ammo pack: station fills extended pool in one second', () => {
+  const game = createGame();
+  const player = createPlayer('light');
+  const worn = { ...defaultPresetRecord('light'), packId: 'ammo' };
+  restartExercise(player, game, worn);
+  idleStep(game, player);
+  player.ammo.disc = 0;
+  player.hand.handGrenade = 0;
+  player.handSupply.handGrenade = 0;
+  stand(player);
+  idleStep(game, player, {}, WAIT_TICKS);
+  assert.equal(player.ammo.disc, 0);
+  assert.equal(player.hand.handGrenade, 0);
+  idleStep(game, player, {}, 119);
+  assert.equal(player.ammo.disc, 24);
+  assert.equal(player.hand.handGrenade, 4);
+  idleStep(game, player);
+  assert.equal(player.ammo.disc, 25);
+  assert.equal(player.hand.handGrenade, 5);
+  idleStep(game, player, {}, 30);
+  assert.equal(player.ammo.disc, 25);
+  assert.equal(player.hand.handGrenade, 5);
+});
+
+test('ammo pack: spawn grants extended capacity', () => {
+  const game = createGame();
+  const player = createPlayer('light');
+  const worn = { ...defaultPresetRecord('light'), packId: 'ammo' };
+  restartExercise(player, game, worn);
+  assert.equal(player.pack, 'ammo');
+  assert.equal(player.ammo.disc, 25);
+  assert.equal(player.ammo.bullet, 200);
+  assert.equal(player.ammo.grenade, 15);
+  idleStep(game, player);
+  assert.deepEqual(player.hand, handCapacity('light', 'ammo'));
+});
+
+test('ammo pack: medkit cap unchanged', () => {
+  const game = createGame();
+  const player = createPlayer('light');
+  player.pack = 'ammo';
+  player.medkits = 1;
+  stand(player);
+  idleStep(game, player, {}, WAIT_TICKS + 200);
+  assert.equal(player.medkits, 1);
+  player.medkits = 0;
+  idleStep(game, player, {}, 119);
+  assert.equal(player.medkits, 0);
+  idleStep(game, player);
+  assert.equal(player.medkits, 1);
+  idleStep(game, player, {}, 120);
+  assert.equal(player.medkits, 1);
+});
+
+test('ammo pack: Q does nothing', () => {
+  const actor = {
+    armourId: 'medium',
+    energy: 0.5,
+    alive: true,
+    pack: 'ammo',
+    ammo: { disc: 15 },
+    medkits: 1,
+  };
+  const result = requestPackUse({}, actor, 4);
+  assert.equal(result.accepted, false);
+  assert.deepEqual(result.events, []);
+  assert.equal(actor.pack, 'ammo');
+  assert.equal(actor.ammo.disc, 15);
+  assert.equal(actor.energy, 0.5);
+  assert.equal(actor.medkits, 1);
 });
