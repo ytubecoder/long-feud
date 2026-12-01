@@ -1,9 +1,10 @@
 /**
  * Versioned combat and suit configuration. Units are metres, seconds, HP and
- * the normalised energy fraction [0,1]. Chaingun, grenade, mortar and the
- * shield pack read these numbers. Repair and medical use is not implemented.
+ * the normalised energy fraction [0,1]. Chaingun, grenade, mortar, the shield
+ * pack and the arsenal weapons read these numbers. Repair and medical use is
+ * not implemented. Plasma is catalogued only: it does not fire.
  */
-export const COMBAT_CONFIG_VERSION = 1;
+export const COMBAT_CONFIG_VERSION = 2;
 
 /** Outward ground speed above which boots leave the walking assignment (m/s). */
 export const SEPARATION_SPEED = 0.02;
@@ -47,7 +48,8 @@ export const SUITS = Object.freeze({
   }),
 });
 
-const weapon = (fields) => Object.freeze(fields);
+/** `released: false` on a row stays unreleased. Omitted means released. */
+const weapon = (fields) => Object.freeze({ released: true, ...fields });
 
 export const WEAPONS = Object.freeze({
   disc: weapon({
@@ -102,6 +104,44 @@ export const WEAPONS = Object.freeze({
     expiry: 'remove', ammoPerShot: 0, energyPerShot: 0,
     maxDamage: 0, blastRadius: 0, maxImpulse: 0,
   }),
+  blaster: weapon({
+    id: 'blaster', name: 'Blaster', suits: Object.freeze(['light', 'medium', 'heavy']),
+    slotCost: 1, resource: null, kind: 'energyProjectile', released: false,
+    fireMode: 'auto', shotInterval: 0.3, spinUp: 0,
+    launchSpeed: 200, acceleration: 0, terminalSpeed: 200, inheritance: 0.5,
+    gravity: 0, radius: 0.03, ownerGrace: Infinity, armingDelay: 0, lifetime: 2,
+    expiry: 'remove', ammoPerShot: 0, energyPerShot: 0.08, minEnergy: 0.08,
+    maxDamage: 20, blastRadius: 0, maxImpulse: 0,
+  }),
+  plasma: weapon({
+    id: 'plasma', name: 'Plasma gun', suits: Object.freeze(['light', 'medium', 'heavy']),
+    slotCost: 1, resource: 'plasma', kind: 'unimplemented', released: false,
+    fireMode: 'auto', shotInterval: 0.6, spinUp: 0,
+    launchSpeed: 55, acceleration: 0, terminalSpeed: 55, inheritance: 0.3,
+    gravity: 0, radius: 0.12, ownerGrace: 0.25, armingDelay: 0, lifetime: 3,
+    expiry: 'remove', ammoPerShot: 1, energyPerShot: 0, minEnergy: 0,
+    maxDamage: 55, blastRadius: 4, maxImpulse: 0,
+  }),
+  laserRifle: weapon({
+    id: 'laserRifle', name: 'Laser rifle', suits: Object.freeze(['light']),
+    requiresSuit: 'light', requiresPack: 'energy',
+    slotCost: 1, resource: null, kind: 'ray', released: false,
+    fireMode: 'semi', shotInterval: 1, spinUp: 0,
+    launchSpeed: 0, acceleration: 0, terminalSpeed: 0, inheritance: 0,
+    gravity: 0, radius: 0, ownerGrace: 0, armingDelay: 0, lifetime: 0,
+    expiry: 'remove', ammoPerShot: 0, energyPerShot: 0, minEnergy: 0.2, maxEnergy: 0.6,
+    maxDamage: 75, range: 500, blastRadius: 0, maxImpulse: 0,
+  }),
+  drainLance: weapon({
+    id: 'drainLance', name: 'Drain lance', suits: Object.freeze(['light', 'medium', 'heavy']),
+    slotCost: 1, resource: null, kind: 'beam', released: false,
+    fireMode: 'beam', shotInterval: 0, spinUp: 0,
+    launchSpeed: 0, acceleration: 0, terminalSpeed: 0, inheritance: 0,
+    gravity: 0, radius: 0, ownerGrace: 0, armingDelay: 0, lifetime: 0,
+    expiry: 'remove', ammoPerShot: 0, energyPerShot: 0, minEnergy: 0.03,
+    maxDamage: 8, range: 35, drainPerSecond: 0.12, disruptPerSecond: 0.4,
+    blastRadius: 0, maxImpulse: 0,
+  }),
 });
 
 export const AMMO_CAPACITY = Object.freeze({
@@ -109,6 +149,7 @@ export const AMMO_CAPACITY = Object.freeze({
   bullet: Object.freeze({ light: 100, medium: 150, heavy: 200 }),
   grenade: Object.freeze({ light: 10, medium: 10, heavy: 15 }),
   mortar: Object.freeze({ light: 0, medium: 0, heavy: 8 }),
+  plasma: Object.freeze({ light: 30, medium: 40, heavy: 50 }),
 });
 
 export const MEDKIT = Object.freeze({ heal: 35, duration: 2, rate: 17.5 });

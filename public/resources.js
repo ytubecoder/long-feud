@@ -17,16 +17,22 @@ export function takeContinuous(energy, requests = {}) {
   const jet = Math.max(0, requests.jet || 0);
   const tool = Math.max(0, requests.tool || 0);
   const shield = Math.max(0, requests.shield || 0);
-  const requested = jet + tool + shield;
+  const weaponBeam = Math.max(0, requests.weaponBeam || 0);
+  const requested = jet + tool + shield + weaponBeam;
   const available = Math.max(0, Number.isFinite(energy) ? energy : 0);
   if (!(requested > 0)) {
-    return { energy: available, fraction: 0, paid: { jet: 0, tool: 0, shield: 0 } };
+    return { energy: available, fraction: 0, paid: { jet: 0, tool: 0, shield: 0, weaponBeam: 0 } };
   }
   const fraction = Math.min(1, available / requested);
   return {
     energy: available - requested * fraction,
     fraction,
-    paid: { jet: jet * fraction, tool: tool * fraction, shield: shield * fraction },
+    paid: {
+      jet: jet * fraction,
+      tool: tool * fraction,
+      shield: shield * fraction,
+      weaponBeam: weaponBeam * fraction,
+    },
   };
 }
 
