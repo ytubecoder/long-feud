@@ -44,7 +44,7 @@ test('downhill skiing accelerates with jets off, without a ski-button boost', ()
   assert.ok(p.position.x > -280 + 5);
   assert.ok(p.position.y < initialY - 3);
   assert.ok(speed(p) > 8);
-  assert.equal(p.energy, 100);
+  assert.equal(p.energy, 1);
 });
 
 test('releasing ski while grounded stops high-speed travel immediately without input', () => {
@@ -160,7 +160,7 @@ test('all armour presets can lift off and exhibit distinct lateral thrust', () =
     simulate(p, { jet: true, forward: 1, yaw: -Math.PI / 2 }, 1);
     assert.ok(p.position.y > 56, id);
     assert.ok(!p.grounded, id);
-    assert.ok(p.energy > 0 && p.energy < 100);
+    assert.ok(p.energy > 0 && p.energy < 1);
     results.push(p.velocity.x);
   }
   assert.ok(results[0] > results[1] && results[1] > results[2]);
@@ -175,7 +175,7 @@ test('empty held jets stay empty; releasing allows bounded recharge', () => {
   simulate(p, {}, 1);
   assert.ok(Math.abs(p.energy - ARMOURS.light.recharge) < 1e-9);
   simulate(p, {}, 10);
-  assert.equal(p.energy, 100);
+  assert.equal(p.energy, 1);
 });
 
 test('jump separates from ground and is not snapped down during ascent', () => {
@@ -228,7 +228,7 @@ test('high-speed and varied-input trajectories stay finite and above terrain', (
     assert.ok(finite(p));
     assert.ok(p.position.y >= heightAt(p.position.x, p.position.z));
     assert.ok(Math.abs(p.position.x) < WORLD_SIZE / 2);
-    assert.ok(p.energy >= 0 && p.energy <= 100);
+    assert.ok(p.energy >= 0 && p.energy <= 1);
   }
 });
 
@@ -238,7 +238,7 @@ test('invalid state recovers to a safe spawn without throwing', () => {
   stepPlayer(p, {});
   assert.ok(finite(p));
   assert.equal(p.position.x, HOME.x);
-  assert.equal(p.energy, 100);
+  assert.equal(p.energy, 1);
   assert.equal(p.resetCount, 1);
   assert.equal(p.recovering, true);
 });

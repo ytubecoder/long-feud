@@ -190,16 +190,19 @@ export function createGameAudio({ onStatus = () => {} } = {}) {
   function event(event, player, yaw = 0) {
     // Events are deliberately never queued while muted, paused or loading.
     if (!ready()) return;
-    if (event.type === 'fire') makeVoice('launcher-fire', 'weapons', .7);
+    if (event.type === 'fire' || event.type === 'weapon_fired') makeVoice('launcher-fire', 'weapons', .7);
     if (event.type === 'pickup') makeVoice('flag-pickup', 'objectives', .65, false, 0, 2);
     if (event.type === 'complete') makeVoice('flag-capture', 'objectives', .7, false, 0, 2);
-    if ((event.type === 'hit' || event.type === 'impact') && event.position) {
+    const practiceHit = event.type === 'damage_applied' && event.kind === 'practice' && event.hpDamage > 0;
+    const legacyHit = event.type === 'hit' || event.type === 'impact';
+    if ((practiceHit || legacyHit) && event.position) {
       const dx = event.position.x - player.position.x, dy = event.position.y - player.position.y;
       const dz = event.position.z - player.position.z, distance = Math.hypot(dx, dy, dz);
       if (distance > 500) return;
       const attenuation = 1 / (1 + distance / 45);
       const pan = .75 * (dx * Math.cos(yaw) - dz * Math.sin(yaw)) / Math.max(1, Math.hypot(dx, dz));
-      makeVoice(event.type === 'hit' ? 'target-hit' : 'impact', 'weapons', (event.type === 'hit' ? .55 : .45) * attenuation, false, pan);
+      const targetHit = practiceHit || event.type === 'hit';
+      makeVoice(targetHit ? 'target-hit' : 'impact', 'weapons', (targetHit ? .55 : .45) * attenuation, false, pan);
     }
   }
 

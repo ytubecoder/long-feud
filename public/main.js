@@ -1,8 +1,9 @@
 import * as THREE from './vendor/three.module.js';
-import { ARMOURS, FIXED_DT, createPlayer, stepPlayer } from './physics.js';
+import { ARMOURS, FIXED_DT, createPlayer } from './physics.js';
 import { WORLD_SIZE, HOME, ENEMY, heightAt, normalAt, getTerrainMeshData } from './terrain.js';
 import { createInput } from './input.js';
-import { createGame, stepGame, resetGame, formatTime, flagPosition } from './game.js';
+import { createGame, stepSimulation, resetGame, formatTime, flagPosition } from './game.js';
+import { discVelocity } from './combat.js';
 import { WORLD_ART, addWorldArt, createLauncher } from './world-art.js';
 import { createGameAudio } from './audio.js';
 
@@ -82,7 +83,9 @@ for(let i=0;i<20;i++){
 
 let player=createPlayer('light'),game=createGame(),previous={...player.position},accumulator=0,lastTime=0,started=false,noticeTimer=0,hitTimer=0;
 const projectileMeshes=new Map(),targetMeshes=new Map(),effects=[];
-const projectileGeometry=new THREE.IcosahedronGeometry(.35,0),projectileMaterial=new THREE.MeshBasicMaterial({color:'#c9fff5'});
+const projectileGeometry=new THREE.CylinderGeometry(.46,.46,.07,24),projectileMaterial=new THREE.MeshBasicMaterial({color:'#d7fff6'});
+const trailMaterial=new THREE.LineBasicMaterial({color:'#9ee7df',transparent:true,opacity:.75});
+const DISC_UP=new THREE.Vector3(0,1,0),discDirection=new THREE.Vector3();
 const effectGeometry=new THREE.IcosahedronGeometry(1,1);
 for(const target of game.targets){
   const group=new THREE.Group();group.position.set(target.position.x,target.position.y,target.position.z);
@@ -97,10 +100,16 @@ let recoil=0;
 
 function notify(message,duration=3.2){$('notice').textContent=message;$('notice').style.opacity='1';noticeTimer=duration;}
 function pause(){input.pause();sound.pause();document.body.classList.remove('playing');$('menu-title').innerHTML='Hold your<br><em>ground.</em>';$('start-button').textContent='Resume exercise';$('restart-button').hidden=false;accumulator=0;}
+function failAttempt(){
+  input.pause();sound.reset();document.body.classList.remove('playing');accumulator=0;
+  $('menu-title').textContent='Suit lost';
+  $('menu-description').textContent='The attempt failed. Restart to return to the home pad with a full suit.';
+  $('start-button').textContent='Restart exercise';$('restart-button').hidden=false;
+}
 function reset(suit=player.armourId){
   sound.reset();
   player=createPlayer(suit);previous={...player.position};resetGame(game);input.clear();input.setOrientation(-Math.PI/2);accumulator=0;
-  for(const mesh of projectileMeshes.values())scene.remove(mesh);projectileMeshes.clear();
+  for(const view of projectileMeshes.values()){scene.remove(view.mesh);scene.remove(view.trail);view.trail.geometry.dispose();}projectileMeshes.clear();
   for(const effect of effects){scene.remove(effect.mesh);effect.mesh.material.dispose();}effects.length=0;
   for(const button of document.querySelectorAll('[data-suit]'))button.setAttribute('aria-pressed',String(button.dataset.suit===suit));
   $('menu-description').textContent='Ski the slopes. Pulse your jets over the ridges. Keep enough energy for the journey back.';
@@ -108,7 +117,7 @@ function reset(suit=player.armourId){
   notify(`${ARMOURS[suit].name||suit} suit ready. Recover the amber standard.`,2.5);
 }
 const input=createInput(canvas,{onPause:pause,onReset:()=>reset(),onSuit:suit=>reset(suit),onNotice:notify});
-$('start-button').addEventListener('click',()=>{void sound.start();started=true;document.body.classList.add('playing');input.start();accumulator=0;lastTime=performance.now();});
+$('start-button').addEventListener('click',()=>{if(game.phase==='failed'||player.alive===false)reset();void sound.start();started=true;document.body.classList.add('playing');input.start();accumulator=0;lastTime=performance.now();});
 $('pause-button').addEventListener('click',pause);
 $('restart-button').addEventListener('click',()=>{reset();$('menu-title').innerHTML='Own the<br><em>momentum.</em>';$('start-button').textContent='Enter the valley';});
 for(const button of document.querySelectorAll('[data-suit]'))button.addEventListener('click',()=>reset(button.dataset.suit));
@@ -121,15 +130,38 @@ function impact(position,hit=false){
 function events(){for(const event of game.events){
   sound.event(event,player,input.state.yaw);
   if(event.type==='fire')recoil=.055;
-  if(event.type==='hit'){impact(event.position,true);hitTimer=.18;}
+  if(event.type==='damage_applied'&&event.kind==='practice'&&event.hpDamage>0){impact(event.position,true);hitTimer=.18;}
   if(event.type==='impact')impact(event.position);
   if(event.type==='pickup')notify('STANDARD RECOVERED · Return to the cyan outpost.',4);
   if(event.type==='complete')notify(`STANDARD SECURED · ${formatTime(event.elapsed)} · Press R for another run.`,8);
 }}
+function makeDisc(){
+  const mesh=new THREE.Mesh(projectileGeometry,projectileMaterial);
+  const trailGeometry=new THREE.BufferGeometry();
+  trailGeometry.setAttribute('position',new THREE.BufferAttribute(new Float32Array(6),3));
+  const trail=new THREE.Line(trailGeometry,trailMaterial);
+  scene.add(mesh);scene.add(trail);
+  return {mesh,trail,previous:null};
+}
 function renderObjects(dt){
   const alive=new Set(game.projectiles.map(p=>p.id));
-  for(const [id,mesh]of projectileMeshes)if(!alive.has(id)){scene.remove(mesh);projectileMeshes.delete(id);}
-  for(const p of game.projectiles){let mesh=projectileMeshes.get(p.id);if(!mesh){mesh=new THREE.Mesh(projectileGeometry,projectileMaterial);scene.add(mesh);projectileMeshes.set(p.id,mesh);}mesh.position.set(p.position.x,p.position.y,p.position.z);}
+  for(const [id,view]of projectileMeshes)if(!alive.has(id)){scene.remove(view.mesh);scene.remove(view.trail);view.trail.geometry.dispose();projectileMeshes.delete(id);}
+  for(const p of game.projectiles){
+    let view=projectileMeshes.get(p.id);
+    if(!view){view=makeDisc();projectileMeshes.set(p.id,view);}
+    view.mesh.position.set(p.position.x,p.position.y,p.position.z);
+    const velocity=discVelocity(p);
+    discDirection.set(velocity.x,velocity.y,velocity.z);
+    if(discDirection.lengthSq()>1e-10){
+      discDirection.normalize();
+      view.mesh.quaternion.setFromUnitVectors(DISC_UP,discDirection);
+      if(!matchMedia('(prefers-reduced-motion: reduce)').matches) view.mesh.rotateY(p.age*24);
+    }
+    const from=view.previous||p.position;
+    const trail=view.trail.geometry.getAttribute('position');
+    trail.setXYZ(0,from.x,from.y,from.z);trail.setXYZ(1,p.position.x,p.position.y,p.position.z);trail.needsUpdate=true;
+    view.previous={x:p.position.x,y:p.position.y,z:p.position.z};
+  }
   for(const target of game.targets){const mesh=targetMeshes.get(target.id);mesh.visible=target.respawn<=0;mesh.children[1].rotation.y+=dt*.7;mesh.children[1].rotation.z+=dt*.4;}
   for(let i=effects.length-1;i>=0;i--){const effect=effects[i];effect.age+=dt;effect.mesh.scale.setScalar(1+effect.age*16);effect.mesh.material.opacity=.8*(1-effect.age/.4);if(effect.age>.4){scene.remove(effect.mesh);effect.mesh.material.dispose();effects.splice(i,1);}}
   enemyStand.banner.visible=game.phase!=='carrying'&&game.phase!=='complete';enemyStand.beam.visible=enemyStand.banner.visible;
@@ -139,9 +171,18 @@ function renderObjects(dt){
 const targetProjection=new THREE.Vector3(),viewDirection=new THREE.Vector3(),towards=new THREE.Vector3();
 function hud(){
   const speed=Math.hypot(player.velocity.x,player.velocity.y,player.velocity.z)*3.6;
-  $('speed').textContent=String(Math.round(speed));$('energy-value').textContent=`${Math.round(player.energy)}%`;
-  $('energy-bar').style.transform=`scaleX(${Math.max(0,Math.min(1,player.energy/100))})`;
-  document.querySelector('.energy-track').setAttribute('aria-valuenow',String(Math.round(player.energy)));
+  $('speed').textContent=String(Math.round(speed));
+  const hpNow=Math.max(0,player.hp),hpMax=player.maxHp||1,percent=Math.round(Math.max(0,Math.min(1,player.energy))*100);
+  $('hp-value').textContent=`${Math.round(hpNow)} / ${Math.round(hpMax)}`;
+  $('hp-bar').style.transform=`scaleX(${Math.max(0,Math.min(1,hpNow/hpMax))})`;
+  $('hp-track').setAttribute('aria-valuenow',String(Math.round(hpNow)));
+  $('hp-track').setAttribute('aria-valuemax',String(Math.round(hpMax)));
+  $('energy-value').textContent=`${percent}%`;
+  $('energy-bar').style.transform=`scaleX(${Math.max(0,Math.min(1,player.energy))})`;
+  $('energy-track').setAttribute('aria-valuenow',String(percent));
+  $('disc-ammo').textContent=String(player.ammo?.disc??0);
+  $('medkit-count').textContent=String(player.medkits??0);
+  $('medkit-progress').textContent=player.medkit?` ${Math.min(100,Math.round(100*player.medkit.delivered/35))}%`:'';
   $('motion-state').textContent=input.state.jet&&player.energy>0?'JETS ACTIVE':!player.grounded?'AIRBORNE':input.state.ski?'SKIING':'ON FOOT';
   $('run-time').textContent=formatTime(game.elapsed);$('hit-count').textContent=String(game.hits);
   const home=game.phase==='carrying'||game.phase==='complete',point=home?HOME:ENEMY;
@@ -165,10 +206,12 @@ function frame(timeMs){
     while(accumulator>=FIXED_DT){
       previous={...player.position};
       const wasGrounded=player.grounded,incomingVelocity={...player.velocity};
-      const control=input.sample();stepPlayer(player,control,FIXED_DT);
+      const control=input.sample();
+      stepSimulation(game,player,control,FIXED_DT);
       if(player.recovering){reset(player.armourId);notify('Position recovered. A fresh exercise is ready.');break;}
       if(!wasGrounded&&player.grounded)sound.landing(incomingVelocity,normalAt(player.position.x,player.position.z));
-      stepGame(game,player,control,previous,ARMOURS[player.armourId].eyeHeight||1.8,FIXED_DT);events();
+      events();
+      if(game.phase==='failed'||player.alive===false){failAttempt();break;}
       accumulator-=FIXED_DT;
     }
   }else{accumulator=0;previous={...player.position};}
@@ -185,4 +228,4 @@ window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camer
 canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();pause();$('failure').hidden=false;$('failure-message').textContent='The graphics context was lost. Reload the page to restart the demo.';});
 renderer.setAnimationLoop(frame);
 // Read-only diagnostics are intentionally exposed for manual QA, without a gameplay bypass.
-window.longFeudDiagnostics=()=>({phase:game.phase,position:{...player.position},velocity:{...player.velocity},energy:player.energy,suit:player.armourId,hits:game.hits,elapsed:game.elapsed,renderer:renderer.info.render,audio:sound.getStatus()});
+window.longFeudDiagnostics=()=>({phase:game.phase,position:{...player.position},velocity:{...player.velocity},energy:player.energy,hp:player.hp,disc:player.ammo?.disc??0,medkits:player.medkits,alive:player.alive,suit:player.armourId,hits:game.hits,elapsed:game.elapsed,renderer:renderer.info.render,audio:sound.getStatus()});

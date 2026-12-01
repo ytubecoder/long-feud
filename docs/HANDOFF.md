@@ -4,11 +4,11 @@
 
 Implement [NEXT_BUILD.md](NEXT_BUILD.md). It links the map transformation, stations/loadouts, weapons/combat and the source-backed Tribes research. These briefs are concrete implementation assignments; they are not claims that the next systems are already playable.
 
-This package implements direct grounded walking, the original eleven-cue audio baseline and its audition page, and adds three Relay Valley paintings to the eight-image fieldbook. The first-map environment transformation and the HP/equipment/combat systems remain specified work. The current launcher is a placeholder with no radial self-damage or impulse; implementing health-cost **disc jumps** is an early next-build gate.
+This package implements direct grounded walking, the original eleven-cue audio baseline and its audition page, and adds three Relay Valley paintings to the eight-image fieldbook. Milestones A and B of the next build are in the simulation: a versioned suit and weapon config, one normalised energy pool, player HP, the personal medkit, death and attempt reset, and a real disc with radial blast. A grounded shot into nearby terrain spends one disc and health and throws the shooter outward. Stations, refit, chaingun, grenade, mortar, support tools, the shield pack and the first-map environment transformation are not implemented. Keys 1, 2 and 3 still switch suit and restart the exercise.
 
 For visual work, read [ART_DIRECTION.md](ART_DIRECTION.md), [ART_CATALOG.md](ART_CATALOG.md), [ART_PIPELINE.md](ART_PIPELINE.md) and [RELAY_VALLEY_READABILITY_SPEC.md](RELAY_VALLEY_READABILITY_SPEC.md). The level brief includes measured relief, material scales, lighting comparisons, required outpost/service kit, exact bay coordinates, collision and the relay skyline. It must produce a transformed playable environment, not only a revised menu.
 
-The current build remains solo. Suit choice changes handling; it does not yet implement HP, ammunition or loadout balance. Targets do not fight back. The station spec removes prototype numeric class/reset shortcuts; until that implementation lands they remain current behavior. The battlefield plan's roles remain flexible play styles, not extra classes.
+The current build remains solo. Suit choice changes HP, capsule size, blast mass, jet handling and the displayed ammo pools. Only the disc fires. Practice targets are 100 HP spheres and do not fight back. The station spec removes prototype numeric class/reset shortcuts; until that implementation lands they remain current behavior. The battlefield plan's roles remain flexible play styles, not extra classes.
 
 ## Publication and identity
 
@@ -21,10 +21,13 @@ Use **Long Feud Agent <long-feud-agent@users.noreply.github.com>** for both auth
 | Module | Responsibility |
 |---|---|
 | `public/terrain.js` | Heightfield, exact triangle sampling, normals, mesh data and outpost coordinates |
-| `public/physics.js` | Pure player state, walking, jumping, skiing, jet energy, contact and recovery |
+| `public/physics.js` | Pure player state, walking, jumping, skiing, jet integration, contact and recovery |
+| `public/weapons.js` | Versioned suit, weapon, ammo and medkit config. Other weapons are data only |
+| `public/resources.js` | Normalised energy ledger. No DOM |
+| `public/combat.js` | Disc flight, swept collision, one-evaluation blasts, medkit and death |
 | `public/input.js` | Keyboard, pointer lock, drag fallback, touch controls and input edges |
-| `public/game.js` | Run state, swept flag proximity, projectiles, targets and elapsed simulation time |
-| `public/main.js` | Renderer, camera, interpolation, objects, HUD and visual events |
+| `public/game.js` | Run state, `stepSimulation` tick order, swept flag proximity and attempt reset |
+| `public/main.js` | Renderer, camera, interpolation, disc mesh, HUD and visual events |
 | `public/world-art.js` | Presentation-only palette, sky/lighting, distant industrial scenery and procedural launcher; no simulation or collision authority |
 | `public/index.html`, `public/styles.css` | Game briefing, controls, HUD and accessible links to the wider site |
 | `public/lore/index.html`, `public/art/index.html` | Illustrated setting and visual references, usable independently of WebGL |
@@ -40,13 +43,13 @@ Physics uses 1/120-second ticks with distance subdivisions for fast ground conta
 
 ## Current tuning values
 
-| Suit | Walk speed | Upward jet acceleration | Lateral jet acceleration | Energy drain / recharge |
-|---|---:|---:|---:|---:|
-| Light | 11 m/s | 33 m/s² | 14 m/s² | 22 / 21 per second |
-| Medium | 9 m/s | 30 m/s² | 11 m/s² | 25 / 20 per second |
-| Heavy | 7 m/s | 27 m/s² | 8 m/s² | 29 / 19 per second |
+| Suit | Walk speed | Upward jet acceleration | Lateral jet acceleration | Pool drain / Energy-pack recharge | HP | Blast mass |
+|---|---:|---:|---:|---:|---:|---:|
+| Light | 11 m/s | 33 m/s² | 14 m/s² | 0.22 / 0.21 per second | 100 | 1.00 |
+| Medium | 9 m/s | 30 m/s² | 11 m/s² | 0.25 / 0.20 per second | 150 | 1.35 |
+| Heavy | 7 m/s | 27 m/s² | 8 m/s² | 0.29 / 0.19 per second | 200 | 1.80 |
 
-Gravity is 20 m/s² for every suit. A 220 m/s emergency numerical bound is outside the intended route-speed target. These are project tuning choices, not original Tribes measurements.
+Energy is one fraction in [0, 1]. The HUD shows `100 * energy`. A full light pool still falls by 22 displayed points per second and recovers 21 while the Energy pack is equipped and the jets are released. There is no second 0–100 battery. Intrinsic recharge, used by a future non-energy pack, is the pack rate divided by 1.5. The disc spends no energy. Gravity is 20 m/s² for every suit. Jump impulses are 8.5 / 7.8 / 7 m/s. A 220 m/s emergency numerical bound is outside the intended route-speed target. These are project tuning choices, not original Tribes measurements.
 
 Grounded ski-off movement sets ground-tangent velocity directly from normalised WASD at the selected suit's walking speed. No input stops ground drift, including on a slope. The same rule applies immediately on ski-off landing. Airborne release preserves momentum; outward jump/jet launches must not be overwritten.
 
@@ -54,7 +57,7 @@ Skiing reduces traction. Gravity accelerates descent; directional input provides
 
 Outposts use open pads and holographic markers. These markers are deliberately non-solid. There are no building interiors or solid prop volumes in travel paths. Distant mountains and the new industrial skyline are scenery outside the playable square. Visual revisions must preserve this distinction; do not move a skyline support into a route without adding and validating collision.
 
-Projectile launch velocity is 125 m/s along aim plus the player's full current velocity. Shots have a 0.24-second cooldown, six-second lifetime and active-count bound. Swept intersections produce hits; decorative projectiles are not paired with an invisible click ray. Target respawn takes 2.2 seconds.
+The disc launches at 65 m/s along the aim, accelerates at 5 m/s² up to 80 m/s, and adds half the shooter's velocity frozen at the shot. The interval is 1.25 s. Every suit carries 15 discs. The collision sphere is 0.12 m. Owner grace is 0.25 s and excludes only the shooter's capsule, not self-blast damage. Lifetime is 6.5 s; expiry and world exit remove the disc with no blast. A hit evaluates one radial blast: 75 HP and 16 m/s at zero light-suit surface distance, zero at and beyond 7.5 m, with impulse divided by blast mass. Terrain between the origin and a target blocks damage and impulse. Practice targets have 100 HP and respawn after 2.2 s. One destruction increments the "Targets destroyed" count. Chaingun, grenade and mortar numbers are config only.
 
 ## Invariants worth protecting
 
@@ -64,11 +67,14 @@ Projectile launch velocity is 125 m/s along aim plus the player's full current v
 - Pausing clears held input and stops the run clock. Resuming resets the frame timestamp.
 - Flag pickup and capture check vertical proximity and swept motion.
 - Physics recovery starts a fresh attempt before objective processing; it cannot teleport a carried flag home for a capture.
-- Reset clears input, velocity, energy state, score, flag state, projectiles and transient effects.
+- Reset clears input, velocity, energy, HP, disc ammo, the medkit channel, score, flag state, projectiles and transient effects. Death fails the attempt once, stops the clock and cannot capture on the same tick.
+- A blast that drives the ground-normal speed above 0.02 m/s detaches a grounded ski-off player before walking assigns velocity. Ski-off landing still stops or directs on the contact substep.
 
 ## Verification already performed
 
-**29 checks pass**: 17 physics/terrain, seven game/objective and five audio tests. New movement cases cover immediate direction/reversal, no-input stops on slopes, ski-off landings and airborne momentum. Existing terrain, fixed-step cadence, jet, contact, recovery, swept flag and projectile checks continue to pass.
+**41 checks pass** with `npm test` (`node --test tests/*.test.mjs`): 17 physics/terrain, seven game/objective, five audio and 12 combat tests. The combat file covers disc jump, blast falloff, suit mass, the walking transition, cover, one evaluation per target, disc flight and cooldown, no tunnelling, energy equivalence, the medkit, lethal self-blast plus reset, and equal results at 30/60/144 Hz. Movement cases still cover immediate direction/reversal, no-input stops on slopes, ski-off landings and airborne momentum.
+
+This milestone was not opened in a browser. No WebGL, pointer-lock, HUD layout or disc-mesh appearance was observed. `npm run export -- public/standalone.html` failed because package `esbuild` is not installed in this worktree (`ERR_MODULE_NOT_FOUND`). `public/standalone.html` was not edited. The earlier browser notes below predate HP and the disc and were not repeated.
 
 The audio generator reproduced all eleven WAV hashes. Signal checks cover 48 kHz mono PCM16, no clipping, negligible DC, one-shot endpoints and loop wraps; see [AUDIO_QA.json](AUDIO_QA.json). Independent runtime review checked asynchronous pause/load behavior, event discard while paused, mute cleanup and enabling sound without menu autoplay. All eleven WAVs embedded in the standalone match their source bytes, with no relative WAV dependencies.
 
@@ -85,13 +91,14 @@ The [terrain review](maps/terrain-review.json) is generated from the actual heig
 1. Start, look around, walk, jump and pause/resume without stuck input.
 2. Build speed down a slope, preserve a useful line over a crest, then release ski to walk or stop; repeat a release while airborne to verify momentum remains.
 3. Complete the outbound and return routes in each suit without terrain snagging or sinking.
-4. Observe energy depletion, recharge after release and takeoff for all suits.
-5. Fire while moving and confirm visible target impacts.
-6. Capture once, verify the frozen time and cleanly restart.
-7. Check objective readability against the new sky, mineral ground and occupation lights. Inspect HUD/briefing layout on the intended desktop resolution; assess touch separately.
-8. Record browser/device, symptoms and changed tuning values rather than claiming broad performance from one machine.
-9. Inspect the skyline from each base, each main travel route and the reachable map edges, including jet flight. Confirm every apparently solid reachable surface agrees with collision and every objective remains identifiable.
-10. Check the briefing's site links, concept-art labels, sound controls and WebGL fallback. Verify the standalone export separately after regenerating it.
-11. Listen to contact, wind and actual jets independently and in combination; verify mute/pause/reset and flag cues. Record both headphone and modest-speaker results.
+4. Observe energy depletion, recharge after release and takeoff for all suits. Confirm the health and energy bars are separate.
+5. Fire the disc while moving. Confirm the visible disc follows the shot, a practice target loses health once, and a shot into the ground near your feet spends health and throws you outward without jump or jet.
+6. Use H once while injured and not firing. Confirm it does not overheal. Die to a blast, confirm the attempt fails once, then restart onto the home pad with full health, energy, discs and one medkit.
+7. Capture once, verify the frozen time and cleanly restart. A death in the same tick as a return must not complete the exercise.
+8. Check objective readability against the new sky, mineral ground and occupation lights. Inspect HUD/briefing layout on the intended desktop resolution; assess touch separately. The medkit touch button is present and unverified.
+9. Record browser/device, symptoms and changed tuning values rather than claiming broad performance from one machine.
+10. Inspect the skyline from each base, each main travel route and the reachable map edges, including jet flight. Confirm every apparently solid reachable surface agrees with collision and every objective remains identifiable.
+11. Check the briefing's site links, concept-art labels, sound controls and WebGL fallback. Verify the standalone export separately after regenerating it. This branch did not regenerate it.
+12. Listen to contact, wind and actual jets independently and in combination; verify mute/pause/reset, launcher, impact, target and flag cues. Record both headphone and modest-speaker results.
 
-A read-only browser console helper, `longFeudDiagnostics()`, returns the objective phase, position, velocity, energy, suit, hits, elapsed time, renderer counters and audio loading/enabled/volume status.
+A read-only browser console helper, `longFeudDiagnostics()`, returns the objective phase, position, velocity, energy, HP, disc ammo, medkit count, alive flag, suit, hits, elapsed time, renderer counters and audio loading/enabled/volume status.
