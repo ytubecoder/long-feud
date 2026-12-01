@@ -1,15 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { aimFromAngles, traceProjectilePath } from '../public/combat.js';
+import { aimFromAngles, beginCombatTick, cameraRight, endCombatTick, traceProjectilePath } from '../public/combat.js';
 import { createGame, stepSimulation } from '../public/game.js';
-import { createPlayer, FIXED_DT } from '../public/physics.js';
+import { ARMOURS, createPlayer, FIXED_DT } from '../public/physics.js';
 import {
   HELPER_RECOMPUTE_TICKS, HELPER_TEXT, TARGET_LOST_TEXT, TARGET_SEARCH_RANGE,
   createHelperState, evaluateBallistics, muzzleFromAim, selectPrimaryTarget,
   solveBallistic, stepHelper,
 } from '../public/targeting.js';
 import { MUZZLE, WEAPONS } from '../public/weapons.js';
-import { levelShot, roofedShot, walledShot } from './fixtures/ballistics.mjs';
+import { FIXTURE_FLOOR_Y, levelShot, roofedShot, walledShot } from './fixtures/ballistics.mjs';
 
 const G = { x: 0, y: -20, z: 0 };
 const W0 = { x: 0, y: 0, z: 0 };
@@ -284,4 +284,174 @@ test('helper recomputes every 12 ticks and at once when the target changes', () 
   const moving = stepHelper(createHelperState(), { ...base, tick: 0, targetId: 'actor-9', moving: true });
   assert.equal(moving.predicted, false);
   assert.equal(moving.low.state, 'unarmed');
+});
+
+/** Shooter velocity for the live-launch checks. Inheritance is read from the weapon. */
+const SHOOTER_VELOCITY = { x: 12, y: 0, z: -7 };
+
+/**
+ * Flat floor, eye pose, and a low solution. The helper call gets eye, yaw,
+ * pitch, and shooter velocity. It does not get a muzzle or an inherited velocity.
+ * The yaw and pitch fired later are the low solution, which is the flight it previewed.
+ */
+function previewLow(weaponId, range) {
+  const weapon = WEAPONS[weaponId];
+  const armourId = weapon.suits.includes('light') ? 'light' : weapon.suits[0];
+  const eyeHeight = ARMOURS[armourId].eyeHeight;
+  const eye = { x: 0, y: FIXTURE_FLOOR_Y + eyeHeight, z: 0 };
+  const target = { x: range, y: FIXTURE_FLOOR_Y + weapon.radius, z: 0 };
+  const world = { solids: [{ id: 'floor', y: FIXTURE_FLOOR_Y }], boxes: [] };
+  const passed = {
+    weaponId,
+    eye,
+    yaw: -Math.PI / 2,
+    pitch: 0,
+    shooterVelocity: { x: SHOOTER_VELOCITY.x, y: SHOOTER_VELOCITY.y, z: SHOOTER_VELOCITY.z },
+    target,
+    world,
+  };
+  const preview = evaluateBallistics(passed);
+  return { weapon, armourId, eyeHeight, eye, target, world, passed, preview };
+}
+
+/** Real tryFire plus flyExplosive on the flat fixture. The player is not integrated: y above 1400 makes stepPlayer recover and skip the shell step. */
+function fireUntilGround(launch, yaw, pitch) {
+  const game = createGame();
+  game.targets = [];
+  game.solids = launch.world.solids;
+  const player = createPlayer(launch.armourId);
+  player.position = {
+    x: launch.eye.x,
+    y: launch.eye.y - launch.eyeHeight,
+    z: launch.eye.z,
+  };
+  player.velocity = { x: SHOOTER_VELOCITY.x, y: SHOOTER_VELOCITY.y, z: SHOOTER_VELOCITY.z };
+  player.selected = launch.weapon.id;
+  player.equipDelay = 0;
+  const resource = launch.weapon.resource;
+  player.ammo[resource] = (player.ammo[resource] || 0) + launch.weapon.ammoPerShot;
+  const held = { yaw, pitch, ski: true, jet: false, forward: 0, right: 0, jumpPressed: false };
+  let shell = null;
+  let spawn = null;
+  for (let i = 0; i < 120 * 12; i++) {
+    beginCombatTick(game, player, { ...held, fire: i === 0 }, FIXED_DT, launch.eyeHeight);
+    if (i === 0) {
+      shell = game.projectiles.find((projectile) => projectile.weaponId === launch.weapon.id);
+      if (shell) {
+        spawn = {
+          position: { x: shell.position.x, y: shell.position.y, z: shell.position.z },
+          velocity: { x: shell.velocity.x, y: shell.velocity.y, z: shell.velocity.z },
+          armed: shell.armed,
+        };
+      }
+    }
+    if (!shell || player.alive === false || game.phase === 'failed') break;
+    const pose = { x: player.position.x, y: player.position.y, z: player.position.z };
+    endCombatTick(game, player, FIXED_DT, { start: pose, end: pose });
+    const ground = game.events.find((event) => event.projectileId === shell.id && (
+      event.type === 'projectile_bounced' || event.type === 'projectile_detonated'
+    ));
+    if (ground) return { shell, spawn, ground, armed: shell.armed };
+  }
+  return { shell, spawn, ground: null, armed: shell ? shell.armed : null };
+}
+
+test('helper matches live launch', () => {
+  for (const [weaponId, range] of [['grenade', 20], ['mortar', 40]]) {
+    const launch = previewLow(weaponId, range);
+    assert.equal(launch.passed.muzzle, undefined);
+    assert.equal(launch.passed.inherited, undefined);
+    assert.equal(launch.passed.speed, undefined);
+    const low = launch.preview.low;
+    assert.ok(low.contactPoint, weaponId);
+    assert.notEqual(low.state, 'out_of_range', weaponId);
+    assert.notEqual(low.state, 'blocked', weaponId);
+    const live = fireUntilGround(launch, low.yaw, low.pitch);
+    assert.ok(live.ground, `${weaponId} fired`);
+    const gap = miss(live.ground.position, low.contactPoint);
+    const ticks = Math.abs(live.ground.tick - low.contactTick);
+    assert.ok(gap <= 0.25, `${weaponId} impact is ${gap} m from the prediction`);
+    assert.ok(ticks <= 2, `${weaponId} contact is ${ticks} ticks from ${low.contactTick}`);
+  }
+});
+
+test('helper arming state matches live shell', () => {
+  const short = previewLow('grenade', 20);
+  assert.equal(short.preview.low.state, 'unarmed');
+  const bounced = fireUntilGround(short, short.preview.low.yaw, short.preview.low.pitch);
+  assert.equal(bounced.ground.type, 'projectile_bounced');
+  assert.equal(bounced.armed, false);
+  assert.equal(bounced.armed, short.preview.low.state === 'clear');
+
+  const far = previewLow('grenade', 80);
+  assert.equal(far.preview.low.state, 'clear');
+  const detonated = fireUntilGround(far, far.preview.low.yaw, far.preview.low.pitch);
+  assert.equal(detonated.ground.type, 'projectile_detonated');
+  assert.equal(detonated.armed, true);
+  assert.equal(detonated.armed, far.preview.low.state === 'clear');
+});
+
+test('helper reads speed, gravity, inheritance, muzzle and arming from the live config', () => {
+  for (const [weaponId, range] of [['grenade', 20], ['mortar', 40]]) {
+    const weapon = WEAPONS[weaponId];
+    const launch = previewLow(weaponId, range);
+    const low = launch.preview.low;
+    assert.equal(launch.passed.muzzle, undefined);
+    assert.equal(launch.passed.inherited, undefined);
+    assert.equal(launch.passed.speed, undefined);
+    assert.equal(launch.passed.gravity, undefined);
+    assert.equal(launch.passed.armingDelay, undefined);
+    assert.equal(launch.passed.radius, undefined);
+    assert.equal(launch.passed.lifetime, undefined);
+
+    const aim = aimFromAngles(low.yaw, low.pitch);
+    const right = cameraRight(low.yaw);
+    const fromConfig = {
+      x: launch.eye.x + aim.x * MUZZLE.forward + right.x * MUZZLE.right,
+      y: launch.eye.y + aim.y * MUZZLE.forward + right.y * MUZZLE.right - MUZZLE.down,
+      z: launch.eye.z + aim.z * MUZZLE.forward + right.z * MUZZLE.right,
+    };
+    assert.deepEqual(muzzleFromAim(launch.eye, low.yaw, low.pitch), fromConfig);
+    const live = fireUntilGround(launch, low.yaw, low.pitch);
+    assert.ok(live.spawn, weaponId);
+    assert.deepEqual(live.spawn.position, fromConfig);
+    assert.deepEqual(live.spawn.velocity, {
+      x: aim.x * weapon.launchSpeed + SHOOTER_VELOCITY.x * weapon.inheritance,
+      y: aim.y * weapon.launchSpeed + SHOOTER_VELOCITY.y * weapon.inheritance,
+      z: aim.z * weapon.launchSpeed + SHOOTER_VELOCITY.z * weapon.inheritance,
+    });
+    assert.equal(live.spawn.armed, weapon.armingDelay <= 0);
+
+    const inherited = {
+      x: SHOOTER_VELOCITY.x * weapon.inheritance,
+      y: SHOOTER_VELOCITY.y * weapon.inheritance,
+      z: SHOOTER_VELOCITY.z * weapon.inheritance,
+    };
+    const flight = {
+      speed: weapon.launchSpeed,
+      inherited,
+      gravity: weapon.gravity,
+      lifetime: weapon.lifetime,
+    };
+    const seedMuzzle = muzzleFromAim(launch.eye, launch.passed.yaw, launch.passed.pitch);
+    const first = solveBallistic({ muzzle: seedMuzzle, target: launch.target, ...flight });
+    const refinedMuzzle = muzzleFromAim(launch.eye, first.low.yaw, first.low.pitch);
+    const second = solveBallistic({ muzzle: refinedMuzzle, target: launch.target, ...flight });
+    const traced = traceProjectilePath({
+      position: refinedMuzzle,
+      velocity: {
+        x: second.low.direction.x * weapon.launchSpeed + inherited.x,
+        y: second.low.direction.y * weapon.launchSpeed + inherited.y,
+        z: second.low.direction.z * weapon.launchSpeed + inherited.z,
+      },
+      radius: weapon.radius,
+      gravity: weapon.gravity,
+      lifetime: weapon.lifetime,
+    }, launch.world);
+    assert.ok(traced.contact, weaponId);
+    assert.deepEqual(low.direction, second.low.direction);
+    assert.deepEqual(low.contactPoint, traced.contact.point);
+    assert.equal(low.state === 'unarmed', traced.contact.age < weapon.armingDelay);
+    assert.equal(low.state === 'clear', traced.contact.age >= weapon.armingDelay);
+  }
 });
