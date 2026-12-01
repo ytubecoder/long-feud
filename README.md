@@ -16,9 +16,9 @@ An original browser FPS prototype inspired by the outdoor scale, jump jets and m
 
 **Illustrated lore guide:** <https://ytubecoder.github.io/long-feud/lore/>
 
-**Sound audition page:** `public/audio/index.html` (included in the next package; hosted at `/long-feud/audio/` after publication).
+**Sound audition page:** <https://ytubecoder.github.io/long-feud/audio/>
 
-The site is live on GitHub Pages. The [art-integration deployment](https://github.com/ytubecoder/long-feud/actions/runs/46629926590) passed both test and deploy jobs on 1 December 2026. That deployment's hosted lore guide and five gallery images were checked in the browser; the game entry point also loads its WebGL fallback when graphics acceleration is unavailable. See [deployment status and verification limits](docs/DEPLOYMENT.md).
+The site is live on GitHub Pages. The [Relay Valley art/audio deployment](https://github.com/ytubecoder/long-feud/actions/runs/46653725935) passed both test and deploy jobs on 1 December 2026 for commit [`8d5fafe`](https://github.com/ytubecoder/long-feud/commit/8d5fafe8a5cf60891981c91e37256be3a580cc0d). All eight gallery images loaded in the hosted browser, including the three new Relay Valley paintings; the sound audition page played and stopped the skiing loop without a media error. See [deployment status and verification limits](docs/DEPLOYMENT.md).
 
 The repository's **`public/` directory is the complete public site**. GitHub Pages publishes its contents at the site root; `/public` does not appear in the browser URL. The workflow uploads only that directory. Design documents, tests and developer tools stay outside the published site.
 
@@ -26,7 +26,7 @@ The repository's **`public/` directory is the complete public site**. GitHub Pag
 
 Cross a 1,024 m valley, recover the amber enemy standard and return it to the cyan home outpost. Ski the slopes, pulse rechargeable jets, switch between three suit weights, and shoot practice targets. The outposts are about 680 m apart.
 
-**Next coding-agent assignment:** [docs/NEXT_BUILD.md](docs/NEXT_BUILD.md). It specifies the Relay Valley art transformation, station-based loadouts, HP, the weapon/tool set, Shield Pack and health-cost disc/grenade/mortar jumps. Those systems remain implementation work; this package adds their specs, three map paintings, sound assets/runtime and the walking correction. Publication is pending an authenticated Git push that preserves the separate automation identity.
+**Next coding-agent assignment:** [docs/NEXT_BUILD.md](docs/NEXT_BUILD.md). It specifies the Relay Valley art transformation, station-based loadouts, HP, the weapon/tool set, Shield Pack and health-cost disc/grenade/mortar jumps. Those systems remain implementation work; this published package adds their specs, three map paintings, sound assets/runtime and the walking correction.
 
 This is a **solo movement and flag-return exercise**. Multiplayer CTF, enemy combatants, base power, repairs, deployables and vehicles are later milestones. Skiing is a tunable approximation; original Tribes engine fidelity has not been established.
 

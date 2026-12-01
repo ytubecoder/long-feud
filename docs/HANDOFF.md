@@ -12,9 +12,9 @@ The current build remains solo. Suit choice changes handling; it does not yet im
 
 ## Publication and identity
 
-The package is prepared against the remote's rewritten history, preserving its deployment-document corrections. Publication is pending an authenticated Git transport. The available GitHub commit connector cannot set author/committer, and the local Git client has no write authentication; neither limitation permits using the user's email.
+The package was published from commit [`8d5fafe`](https://github.com/ytubecoder/long-feud/commit/8d5fafe8a5cf60891981c91e37256be3a580cc0d) using authenticated Git. It preserves the remote's existing history and deployment-document corrections. Both author and committer use the separate automation identity. See [deployment evidence](DEPLOYMENT.md) for the successful workflow and hosted checks.
 
-Use **Long Feud Agent <long-feud-agent@users.noreply.github.com>** for both author and committer. Inspect both fields before pushing the exact local commit. Do not rewrite existing history. After publication, inspect the workflow for that SHA and verify the hosted art/audio routes before reporting deployment success.
+Use **Long Feud Agent <long-feud-agent@users.noreply.github.com>** for both author and committer. Inspect both fields before pushing each commit. Do not rewrite existing history. The available GitHub commit connector cannot set author/committer, so use an authenticated Git transport that preserves the chosen identity. After publication, inspect the workflow for that SHA and verify the hosted art/audio routes before reporting deployment success.
 
 ## Module boundaries
 
