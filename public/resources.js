@@ -2,9 +2,30 @@
  * One normalised suit-energy pool, fraction [0,1]. Jets, tool work and Shield
  * upkeep are continuous requests on this allocator. Shield absorption debits
  * the same pool afterwards; there is no second battery.
+ * Tool work registers here; the finder is the first continuous tool consumer.
  */
 
 import { packRechargeMultiplier } from './packs.js';
+
+/** Named continuous tool demands. Values are energy fractions already scaled by dt. */
+const toolConsumers = new Map();
+
+export function registerToolConsumer(name, request) {
+  if (!name || typeof request !== 'function') {
+    throw new Error('tool consumer needs a name and a request function');
+  }
+  toolConsumers.set(name, request);
+}
+
+/** Sum of registered tool demands for this tick. The allocator applies one fraction. */
+export function toolDemand(actor, dt) {
+  let total = 0;
+  for (const request of toolConsumers.values()) {
+    const amount = Number(request(actor, dt));
+    if (amount > 0) total += amount;
+  }
+  return total;
+}
 
 function asPackActor(pack) {
   if (typeof pack === 'string' || pack == null) return { pack: pack || 'energy' };

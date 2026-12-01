@@ -7,12 +7,13 @@ import {
   SUITS, WEAPONS, MEDKIT, MUZZLE, LIMITS, SEPARATION_SPEED, SURFACE_BIAS, PRACTICE_TARGET_HP,
   REST_SPEED, SUPPORT_DOT, chaingunDirection,
 } from './weapons.js';
-import { takeContinuous } from './resources.js';
+import { takeContinuous, toolDemand } from './resources.js';
 import {
   advancePackLockout, packUpkeepRequest, requestPackUse, resolveShieldHit, settlePackFunding,
 } from './packs.js';
 import { cycleSlot, selectSlot } from './loadouts.js';
 import { advanceHandGrenades, resolveHandGrenade } from './throwables.js';
+import { dispatchFinder, stopFinder } from './targeting.js';
 
 const DISC = WEAPONS.disc;
 const HALF = WORLD_SIZE / 2;
@@ -492,6 +493,7 @@ function killPlayer(game, player, cause) {
   player.shieldActive = false;
   player.spin = 0;
   interruptMedkit(game, player, 'death');
+  stopFinder(game, player, 'death');
   if (game.phase !== 'complete') game.phase = 'failed';
   game.events.push({ type: 'player_died', tick: game.tick, cause, position: { ...player.position } });
 }
@@ -693,10 +695,15 @@ function allocateSuitEnergy(game, player, input, dt) {
   const jetHeld = Boolean(input.jet);
   const jet = jetHeld ? suit.drain * dt : 0;
   const shield = packUpkeepRequest(player, dt);
-  const allocated = takeContinuous(player.energy, { jet, shield });
+  const tool = toolDemand(player, dt);
+  const allocated = takeContinuous(player.energy, { jet, tool, shield });
   player.energy = allocated.energy;
   if (allocated.fraction < 1 && player.energy < 1e-9) player.energy = 0;
   game.jetFraction = jetHeld ? allocated.fraction : 0;
+  if (game.finderTick) {
+    game.finderTick.fraction = player.finder?.active ? allocated.fraction : null;
+    game.finderTick.blocksRecharge = player.finder?.active === true && tool > 0;
+  }
   if (shield > 0) {
     const settled = settlePackFunding(player, allocated.fraction, game.tick);
     for (const event of settled.events) game.events.push(event);
@@ -706,6 +713,7 @@ function allocateSuitEnergy(game, player, input, dt) {
 function tryFire(game, player, input, dt, eyeHeight) {
   if (!input.fire || player.alive === false) return;
   const itemId = player.selected || 'disc';
+  if (itemId === 'finder') return;
   const weapon = WEAPONS[itemId];
   if (!weapon || weapon.kind === 'tool') {
     rejectShot(game, 'not_implemented', itemId);
@@ -815,6 +823,7 @@ export function beginCombatTick(game, player, input = {}, dt = 1 / 120, eyeHeigh
   tryShield(game, player, input);
   tryMedkit(game, player, input);
   if (input.fire) interruptMedkit(game, player, 'fire');
+  dispatchFinder(game, player, 'edges', input);
   allocateSuitEnergy(game, player, input, dt);
   const held = WEAPONS[player.selected];
   if (held?.id === 'chaingun' && input.fire && !(player.equipDelay > 0)) player.spin = (player.spin || 0) + dt;
@@ -1104,6 +1113,9 @@ export function endCombatTick(game, player, dt = 1 / 120, motion = null) {
   if (player.alive !== false && !game.events.some((event) => event.type === 'damage_applied' && event.kind === 'player' && event.rawDamage > 0)) {
     advanceMedkit(game, player, dt);
   }
+  dispatchFinder(game, player, 'ray');
+  dispatchFinder(game, player, 'finish');
+  dispatchFinder(game, player, 'present');
   return game;
 }
 
