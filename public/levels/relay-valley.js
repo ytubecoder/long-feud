@@ -96,7 +96,7 @@ export const routeMarkers = Object.freeze([
   Object.freeze({ x: 870, z: 24 }),
 ]);
 
-/** Numbers for later stages. Stage 1 reads haze, sun and the pad height only. */
+/** Numbers for later stages. Stage 1 reads haze, sun, the pad height and the boundary grid. */
 export const presentation = Object.freeze({
   padHeight: PAD_HEIGHT,
   sun: Object.freeze({
@@ -119,6 +119,26 @@ export const presentation = Object.freeze({
     skyRadius: 16000,
   }),
   camera: Object.freeze({ near: 0.08, far: 40000, logarithmicDepth: true }),
+  /**
+   * Honeycomb drawn in the mission-boundary plane. Not solid.
+   * Green stays off the cyan and amber objective colours.
+   * cellAcrossMetres is the flat-to-flat width of one pointy-top cell.
+   */
+  boundaryGrid: Object.freeze({
+    color: '#3ee08a',
+    cellAcrossMetres: 6,
+    outlineMetres: 0.34,
+    outlineOpacity: 0.84,
+    interiorOpacity: 0.016,
+    fadeFarMetres: 150,
+    fadeNearMetres: 64,
+    lateralBrightness: 0.4,
+    heightMetres: 420,
+    heightFadeStart: 0.1,
+    footClearanceMetres: 0.2,
+    endPadMetres: 16,
+    sampleMetres: 4,
+  }),
 });
 
 /** Stage 4 fills this. Empty so nothing solid exists in the valley yet. */
