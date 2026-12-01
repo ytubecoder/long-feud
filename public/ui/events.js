@@ -25,6 +25,112 @@ export const CHANNEL_BOUNDS = Object.freeze({
 
 const TOOL_REASONS = new Set(['no_target', 'wrong_target', 'full', 'blocked', 'self', 'dead']);
 
+/** How many lines the HUD shows. History bounds stay in CHANNEL_BOUNDS. */
+export const VISIBLE_BOUNDS = Object.freeze({
+  objective: 1,
+  localResult: 2,
+  refusal: 1,
+  recovery: 1,
+});
+
+const ITEM_NAMES = Object.freeze({
+  disc: 'Disc launcher',
+  chaingun: 'Chaingun',
+  grenade: 'Grenade launcher',
+  mortar: 'Mortar',
+  repair: 'Repair tool',
+  medical: 'Medical tool',
+});
+
+const REASON_TEXT = Object.freeze({
+  no_target: 'No target',
+  wrong_target: 'Wrong target',
+  full: 'Already full',
+  blocked: 'Blocked',
+  self: 'Cannot target yourself',
+  dead: 'Target is down',
+  equipping: 'Equipping',
+  not_implemented: 'That tool is not available yet.',
+  passive_pack: 'That pack is passive.',
+  shield_illegal: 'Shield is not available.',
+  shield_lockout: 'Shield is locked.',
+  shield_energy: 'Not enough energy for the shield.',
+  empty: 'No Medkit remaining',
+  firing: 'Already firing',
+  active: 'Already healing',
+  fire: 'firing',
+  damage: 'damage',
+  death: 'suit lost',
+});
+
+/** Seconds a row stays up. Missing keys are history only, not toasts. */
+const LIFE = Object.freeze({
+  'exercise.depart': 2,
+  'flag.local_pickup': 3,
+  'target.destroyed': 2.5,
+  'hp.critical.enter': 2,
+  'energy.low.enter': 2,
+  'ammo.empty': 2,
+  'medkit.empty': 2,
+  'medkit.rejected': 2,
+  'medkit.interrupted': 2,
+  'medkit.complete': 2,
+  'tool.invalid': 2,
+  'shot.rejected': 2,
+  'selection.rejected': 2,
+  'shield.depleted': 2.5,
+});
+
+const HP_ENTER = 0.25;
+const HP_REARM = 0.3;
+const ENERGY_ENTER = 0.15;
+const ENERGY_REARM = 0.2;
+const HIT_FLASH = 0.12;
+
+function itemName(itemId) {
+  if (itemId == null || itemId === '') return 'Weapon';
+  return ITEM_NAMES[itemId] || String(itemId);
+}
+
+function reasonSentence(reason) {
+  if (typeof reason !== 'string' || reason.length === 0) return 'Cannot do that';
+  if (REASON_TEXT[reason]) return REASON_TEXT[reason];
+  return reason.replaceAll('_', ' ');
+}
+
+/** Never round a partial heal up to the full 35 HP grant. */
+function formatDelivered(value) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return null;
+  const snapped = Math.round(value * 1000) / 1000;
+  const tenths = Math.floor(snapped * 10 + 1e-6) / 10;
+  if (Number.isInteger(tenths)) return String(tenths);
+  return tenths.toFixed(1);
+}
+
+function copyFor(cue) {
+  const payload = cue.payload || {};
+  switch (cue.type) {
+    case 'exercise.depart': return 'Run started';
+    case 'flag.local_pickup': return 'You have the enemy flag';
+    case 'target.destroyed': return 'Target destroyed';
+    case 'hp.critical.enter': return 'Critical health';
+    case 'energy.low.enter': return 'Low energy';
+    case 'ammo.empty': return `${itemName(payload.itemId)}: out of ammunition`;
+    case 'medkit.empty': return 'No Medkit remaining';
+    case 'tool.invalid': return reasonSentence(payload.reason);
+    case 'shot.rejected': return reasonSentence(payload.reason);
+    case 'selection.rejected': return reasonSentence(payload.reason);
+    case 'medkit.rejected': return reasonSentence(payload.reason);
+    case 'shield.depleted': return 'Shield off: energy depleted';
+    case 'medkit.interrupted': return `Healing interrupted: ${reasonSentence(payload.reason)}`;
+    case 'medkit.complete': {
+      const shown = formatDelivered(payload.delivered);
+      return shown == null ? 'Healing complete' : `Healing complete: ${shown} HP`;
+    }
+    default: return '';
+  }
+}
+
 function emptyChannels() {
   return {
     objective: [],
@@ -56,6 +162,13 @@ export function createEventLog() {
     frameOpen: false,
     frameCues: [],
     frameIngested: 0,
+    clock: 0,
+    paused: false,
+    live: [],
+    hitUntil: -1,
+    suppressPickup: false,
+    noticeSequence: 1,
+    thresholds: { hpArmed: true, energyArmed: true },
   };
 }
 
@@ -76,6 +189,13 @@ export function startSession(log, sessionId) {
   log.medkitDelivered = null;
   log.frameCues = [];
   log.frameIngested = 0;
+  log.clock = 0;
+  log.paused = false;
+  log.live = [];
+  log.hitUntil = -1;
+  log.suppressPickup = false;
+  log.noticeSequence = 1;
+  log.thresholds = { hpArmed: true, energyArmed: true };
   return log.sessionId;
 }
 
@@ -304,6 +424,103 @@ function observeMedkit(log, packet, index, tick, simTime, events) {
   return cues;
 }
 
+/** Cue hysteresis only. The stable HUD flags stay on the snapshot. */
+function observeThresholds(log, packet, index, tick, simTime) {
+  const cues = [];
+  let next = index;
+  const hp = finite(packet.hp);
+  const maxHp = finite(packet.maxHp);
+  if (hp != null && maxHp != null && maxHp > 0) {
+    const fraction = hp / maxHp;
+    if (log.thresholds.hpArmed && fraction <= HP_ENTER) {
+      log.thresholds.hpArmed = false;
+      cues.push(makeCue(
+        log,
+        next,
+        tick,
+        simTime,
+        'hp_critical',
+        { type: 'hp.critical.enter', channel: 'objective' },
+        'player',
+        null,
+        { fraction, hp, maxHp },
+      ));
+      next += 1;
+    } else if (!log.thresholds.hpArmed && fraction > HP_REARM) {
+      log.thresholds.hpArmed = true;
+    }
+  }
+  const energy = finite(packet.energy);
+  if (energy != null) {
+    if (log.thresholds.energyArmed && energy <= ENERGY_ENTER) {
+      log.thresholds.energyArmed = false;
+      cues.push(makeCue(
+        log,
+        next,
+        tick,
+        simTime,
+        'energy_low',
+        { type: 'energy.low.enter', channel: 'objective' },
+        'player',
+        null,
+        { energy },
+      ));
+      next += 1;
+    } else if (!log.thresholds.energyArmed && energy > ENERGY_REARM) {
+      log.thresholds.energyArmed = true;
+    }
+  }
+  return cues;
+}
+
+function trimLive(log, channel) {
+  const bound = CHANNEL_BOUNDS[channel] || CHANNEL_BOUNDS.other;
+  const kept = [];
+  const same = [];
+  for (const item of log.live) {
+    if (item.channel === channel) same.push(item);
+    else kept.push(item);
+  }
+  const newest = same.slice(-bound);
+  log.live = kept.concat(newest).sort((a, b) => a.sequence - b.sequence);
+}
+
+function dropPickupRows(log) {
+  log.suppressPickup = true;
+  log.live = log.live.filter((item) => item.type !== 'flag.local_pickup');
+  log.frameCues = log.frameCues.filter((cue) => cue.type !== 'flag.local_pickup');
+}
+
+/**
+ * One presentation owner decides what is visible and what may play.
+ * History still records every accepted cue. Toasts and the hit flash do not.
+ */
+function presentCue(log, cue) {
+  if (cue.type === 'exercise.complete' || cue.type === 'exercise.failed') dropPickupRows(log);
+  if (log.suppressPickup && cue.type === 'flag.local_pickup') return false;
+  if (cue.type === 'hit.hp') {
+    log.hitUntil = log.clock + HIT_FLASH;
+    return false;
+  }
+  const override = finite(cue.life);
+  const life = override != null ? override : LIFE[cue.type];
+  if (!life || life <= 0) return false;
+  const text = cue.text || copyFor(cue);
+  if (!text) return false;
+  cue.text = text;
+  log.live.push({
+    id: cue.id,
+    sequence: cue.sequence,
+    type: cue.type,
+    channel: cue.channel,
+    text,
+    payload: cue.payload,
+    expiresAt: log.clock + life,
+  });
+  trimLive(log, cue.channel);
+  return true;
+}
+
 function accept(log, cues) {
   const accepted = [];
   for (const cue of cues) {
@@ -311,11 +528,90 @@ function accept(log, cues) {
     cue.sequence = log.nextSequence;
     log.nextSequence += 1;
     log.watermark = cue.sequence;
+    if (!cue.text) cue.text = copyFor(cue);
     enqueue(log, cue);
-    accepted.push(cue);
-    if (log.frameOpen) log.frameCues.push(cue);
+    const superseded = log.suppressPickup && cue.type === 'flag.local_pickup';
+    if (cue.type === 'exercise.complete' || cue.type === 'exercise.failed') {
+      for (let index = accepted.length - 1; index >= 0; index -= 1) {
+        if (accepted[index].type === 'flag.local_pickup') accepted.splice(index, 1);
+      }
+      dropPickupRows(log);
+    }
+    const show = !superseded && !(log.suppressPickup && cue.type === 'flag.local_pickup');
+    if (show && log.frameOpen) log.frameCues.push(cue);
+    if (show) presentCue(log, cue);
+    if (show) accepted.push(cue);
   }
   return accepted;
+}
+
+function newest(list, count) {
+  if (!list.length || count <= 0) return [];
+  return list.slice(-count);
+}
+
+/** Rows whose lifetime has not expired. Newest within each visible budget. */
+export function visibleNotifications(log) {
+  const clock = log.clock || 0;
+  const live = (log.live || []).filter((item) => item.expiresAt > clock);
+  const take = (channel) => newest(
+    live.filter((item) => item.channel === channel),
+    VISIBLE_BOUNDS[channel] || 0,
+  );
+  return {
+    objective: take('objective'),
+    localResult: take('localResult'),
+    refusal: take('refusal'),
+    recovery: take('recovery'),
+    hit: clock < log.hitUntil,
+    clock,
+  };
+}
+
+/**
+ * Solo pause clock. A paused call does not move lifetimes.
+ * The first running call after a pause drops rows `invalidate` rejects.
+ * Objective audio is not replayed here.
+ */
+export function advancePresentation(log, dt = 0, options = {}) {
+  if (!log.sessionId) startSession(log);
+  const paused = options.paused === true;
+  const wasPaused = log.paused === true;
+  if (paused) {
+    log.paused = true;
+    return visibleNotifications(log);
+  }
+  if (wasPaused && typeof options.invalidate === 'function') {
+    log.live = log.live.filter((item) => options.invalidate(item) !== true);
+  }
+  log.paused = false;
+  const step = typeof dt === 'number' && Number.isFinite(dt) && dt > 0 ? dt : 0;
+  log.clock += step;
+  log.live = log.live.filter((item) => item.expiresAt > log.clock);
+  return visibleNotifications(log);
+}
+
+/** A line that is not a simulation event. It does not schedule an objective cue. */
+export function presentNotice(log, spec = {}) {
+  if (!log.sessionId) startSession(log);
+  const life = finite(spec.life);
+  const cue = {
+    id: `${log.sessionId}:notice:${log.noticeSequence}`,
+    sessionId: log.sessionId,
+    sequence: null,
+    tick: null,
+    simTime: null,
+    simType: null,
+    type: spec.type || 'notice',
+    channel: spec.channel || 'objective',
+    subjectId: null,
+    objectId: null,
+    payload: {},
+    text: spec.text || '',
+    life: life != null && life > 0 ? life : 2,
+  };
+  log.noticeSequence += 1;
+  return accept(log, [cue]);
 }
 
 /**
@@ -350,7 +646,9 @@ export function ingestTick(log, packet = {}) {
   }
   const observed = observeTargets(log, packet, events.length, tick, simTime);
   cues.push(...observed.cues);
-  cues.push(...observeMedkit(log, packet, observed.index, tick, simTime, events));
+  const medkitCues = observeMedkit(log, packet, observed.index, tick, simTime, events);
+  cues.push(...medkitCues);
+  cues.push(...observeThresholds(log, packet, observed.index + medkitCues.length, tick, simTime));
   return accept(log, cues);
 }
 
@@ -374,5 +672,7 @@ export function ingestSimulationTick(log, game, player) {
     medkit,
     alive: player ? player.alive : null,
     hp: player ? player.hp : null,
+    maxHp: player ? player.maxHp : null,
+    energy: player ? player.energy : null,
   });
 }

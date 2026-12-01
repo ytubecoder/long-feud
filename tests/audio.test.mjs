@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { movementAudioTargets, landingAudioGain } from '../public/audio.js';
+import { audibleObjectiveCues, claimObjectiveCue, landingAudioGain, movementAudioTargets, objectiveCueAsset } from '../public/audio.js';
 
 const player = (velocity, extra = {}) => ({ velocity, grounded: true, jetting: false, ...extra });
 
@@ -47,4 +47,21 @@ test('landing responds to incoming normal velocity and ignores tangential travel
   assert.equal(landingAudioGain({ x: 0, y: -1, z: 0 }, { x: 0, y: 1, z: 0 }), 0);
   assert.equal(landingAudioGain({ x: 0, y: -14, z: 0 }, { x: 0, y: 1, z: 0 }), .42);
   assert.equal(landingAudioGain({ x: 0, y: 14, z: 0 }, { x: 0, y: 1, z: 0 }), 0);
+});
+
+test('an objective cue is claimed once and muted playback shows no cue', () => {
+  const pickup = { id: 's:1:0', type: 'flag.local_pickup' };
+  const complete = { id: 's:2:0', type: 'exercise.complete' };
+  const depart = { id: 's:1:1', type: 'exercise.depart' };
+  assert.equal(objectiveCueAsset(depart), null);
+  assert.equal(objectiveCueAsset(pickup).id, 'flag-pickup');
+  assert.equal(objectiveCueAsset(complete).id, 'flag-capture');
+  const seen = new Set();
+  assert.equal(claimObjectiveCue(seen, pickup).id, 'flag-pickup');
+  assert.equal(claimObjectiveCue(seen, pickup), null);
+  assert.equal(claimObjectiveCue(seen, complete).id, 'flag-capture');
+  const again = audibleObjectiveCues([pickup, complete, depart], { seen });
+  assert.deepEqual(again, []);
+  const muted = audibleObjectiveCues([pickup, complete], { enabled: false, seen: new Set() });
+  assert.deepEqual(muted, []);
 });
