@@ -2,6 +2,8 @@
 
 **Status:** Implementation specification, 1 December 2026. The visual changes below remain proposed. The accompanying paintings establish visual targets; source analysis establishes the existing terrain. Neither is a completed visual playtest.
 
+> **Partly superseded.** [LEVEL_WORLD_SPEC.md](LEVEL_WORLD_SPEC.md) replaces this document's frozen map size (§1, RV-06), outpost kit and service-bay coordinates (§7.1, RV-04), remote relay bounds (§7.3) and cost envelope (§9). The surface-scale reasoning, camera rules and perception trials here remain in force.
+
 ## 1. Outcome and scope
 
 Make the first map communicate **where the ground falls, where it rises, how close the player is to it, and how quickly it is passing**. A player should read those qualities while looking toward the next crest or objective, without repeatedly consulting the numeric speed indicator.

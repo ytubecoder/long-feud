@@ -1,5 +1,7 @@
 # Relay Valley — stations and saved loadouts
 
+> **Placement note.** [LEVEL_WORLD_SPEC.md](LEVEL_WORLD_SPEC.md) replaces the open-fronted service bay and its fixed coordinates with named station anchors inside each base building's hall. Service rules in this document are unchanged; the placement text is for this document's owner to revise.
+
 **Status:** Implementation contract, 1 December 2026. These systems are specified for the next gameplay milestone; the current prototype does not implement them. This document fixes the first version's rules. Numerical values are Long Feud tuning decisions, not original Tribes measurements or playtest results.
 
 The player changes equipment at a friendly service station. Three locally saved presets make that visit quick: choose a preset beforehand, walk into the bay, and press **F** once. A 0.35-second service applies the complete preset. An optional automatic mode performs the same transaction on arrival. Ordinary ammunition and health recovery happen over time while the player remains eligible for service.
