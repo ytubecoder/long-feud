@@ -29,13 +29,27 @@ export function grenadeBounce(velocity, normal, restitution = 0.15, tangentReten
   };
 }
 
-/** Infinite plane `gap` metres in front of the eye, along the aim. */
+/**
+ * Thick box whose near face is `gap` metres along the aim from the eye.
+ * Thickness continues away from the eye. The other two axes span ±8 m.
+ * Aim must be axis-aligned; every caller aims along +X.
+ */
 export function faceWall(player, eyeHeight, yaw, pitch, gap) {
   const aim = aimFromAngles(yaw, pitch);
   const eye = { x: player.position.x, y: player.position.y + eyeHeight, z: player.position.z };
-  return {
-    id: 'face-wall',
-    normal: aim,
-    distance: eye.x * aim.x + eye.y * aim.y + eye.z * aim.z + gap,
-  };
+  const depth = 0.4;
+  const span = 8;
+  const axes = ['x', 'y', 'z'];
+  let axis = 'x';
+  for (const name of axes) {
+    if (Math.abs(aim[name]) > Math.abs(aim[axis])) axis = name;
+  }
+  const sign = aim[axis] >= 0 ? 1 : -1;
+  const min = { x: eye.x - span, y: eye.y - span, z: eye.z - span };
+  const max = { x: eye.x + span, y: eye.y + span, z: eye.z + span };
+  const near = eye[axis] + sign * gap;
+  const far = near + sign * depth;
+  min[axis] = Math.min(near, far);
+  max[axis] = Math.max(near, far);
+  return { id: 'face-wall', min, max };
 }

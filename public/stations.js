@@ -136,6 +136,21 @@ function makeRefit(game, actor) {
   };
 }
 
+/**
+ * Friendly service volume owns the use key, including when the station will
+ * deny the press. An enemy volume does not.
+ */
+export function stationClaimsUse(game, actor) {
+  if (!actor?.position || actor.teamId == null) return false;
+  for (const station of game?.stations || []) {
+    if (!station || station.teamId !== actor.teamId) continue;
+    const layout = layoutById(station.id);
+    if (!layout?.service) continue;
+    if (inHorizontalRect(actor.position.x, actor.position.z, layout.service)) return true;
+  }
+  return false;
+}
+
 /** Latch one manual refit edge. Invalid presses deny and do not arm a timer. */
 export function noteRefitPress(game, actor, input) {
   if (!input?.refitPressed || !actor || actor.refit) return;

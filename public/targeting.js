@@ -307,8 +307,7 @@ function classifySolution(solution, muzzle, target, flight, world, computedTick)
 
 /**
  * Low and high solutions for one target point, each checked against the
- * side-effect-free projectile trace. `world.solids` are horizontal floors.
- * `world.boxes` are axis-aligned walls and roofs.
+ * side-effect-free projectile trace. `world.solids` are floors and box solids.
  */
 export function evaluateBallistics(input = {}) {
   const flight = flightOf(input);
@@ -583,66 +582,6 @@ function rayCapsule(origin, dir, maxDist, capsule) {
   return best;
 }
 
-function rayBox(origin, dir, maxDist, box) {
-  if (!box?.min || !box?.max) return null;
-  let tEnter = 0;
-  let tExit = maxDist;
-  const normal = { x: 0, y: 0, z: 0 };
-  let hitFace = false;
-  for (const axis of ['x', 'y', 'z']) {
-    const delta = dir[axis];
-    const min = box.min[axis];
-    const max = box.max[axis];
-    if (Math.abs(delta) < 1e-15) {
-      if (origin[axis] < min || origin[axis] > max) return null;
-      continue;
-    }
-    let near = (min - origin[axis]) / delta;
-    let far = (max - origin[axis]) / delta;
-    let outward = -1;
-    if (near > far) {
-      const swap = near;
-      near = far;
-      far = swap;
-      outward = 1;
-    }
-    if (near > tEnter) {
-      tEnter = near;
-      normal.x = 0;
-      normal.y = 0;
-      normal.z = 0;
-      normal[axis] = outward;
-      hitFace = true;
-    }
-    if (far < tExit) tExit = far;
-    if (tEnter > tExit) return null;
-  }
-  if (!hitFace || tEnter < 0 || tEnter > maxDist || tExit < 0) return null;
-  return {
-    t: tEnter,
-    normal,
-    point: add3(origin, scale3(dir, tEnter)),
-    id: box.id ?? 'box',
-  };
-}
-
-function rayPlane(origin, dir, maxDist, plane) {
-  const normal = unit3(plane.normal);
-  if (!normal || !Number.isFinite(plane.distance)) return null;
-  const denom = dir.x * normal.x + dir.y * normal.y + dir.z * normal.z;
-  if (Math.abs(denom) < 1e-15) return null;
-  const start = origin.x * normal.x + origin.y * normal.y + origin.z * normal.z;
-  const t = (plane.distance - start) / denom;
-  if (t < 0 || t > maxDist) return null;
-  const facing = denom < 0 ? normal : scale3(normal, -1);
-  return {
-    t,
-    normal: facing,
-    point: add3(origin, scale3(dir, t)),
-    id: plane.id ?? 'plane',
-  };
-}
-
 function considerHit(best, hit) {
   if (!hit || !(hit.range >= 0)) return best;
   if (!best || hit.range < best.range - 1e-9) return hit;
@@ -665,10 +604,9 @@ function otherActors(game, player) {
  */
 function traceFinderRay(muzzle, aim, length, game, player) {
   const end = add3(muzzle, scale3(aim, length));
-  const floors = (game.solids || []).filter((solid) => solid && solid.y != null && !solid.normal);
   let best = null;
   const swept = sweepProjectile(muzzle, end, 0, {
-    targets: [], player: null, ownerGrace: true, solids: floors,
+    targets: [], player: null, ownerGrace: true, solids: game.solids || [],
   });
   if (swept && swept.t >= 0 && swept.t <= 1) {
     const range = swept.t * length;
@@ -680,17 +618,6 @@ function traceFinderRay(muzzle, aim, length, game, player) {
       hitKind: swept.kind === 'terrain' ? 'terrain' : 'solid',
       id: swept.id ?? swept.kind,
     };
-  }
-  for (const box of game.boxes || []) {
-    const hit = rayBox(muzzle, aim, length, box);
-    if (!hit) continue;
-    best = considerHit(best, { ...hit, range: hit.t, hitKind: 'solid' });
-  }
-  for (const plane of game.solids || []) {
-    if (!plane?.normal) continue;
-    const hit = rayPlane(muzzle, aim, length, plane);
-    if (!hit) continue;
-    best = considerHit(best, { ...hit, range: hit.t, hitKind: 'solid' });
   }
   for (const actor of otherActors(game, player)) {
     const capsule = capsuleOf(actor);
@@ -844,8 +771,7 @@ export function presentHelper(game, player) {
     moving: primary?.moving === true,
     kind: primary?.kind,
     world: {
-      solids: (game.solids || []).filter((solid) => solid && solid.y != null && !solid.normal),
-      boxes: game.boxes || [],
+      solids: game.solids || [],
     },
   });
   return game.helper;

@@ -61,45 +61,18 @@ function rejectThrow(game, player, reason, item = 'handGrenade') {
   });
 }
 
-function sweepSpherePlane(a, b, radius, plane) {
-  const normal = normalise(plane.normal);
-  if (!normal || !Number.isFinite(plane.distance)) return null;
-  const signed = (point) => point.x * normal.x + point.y * normal.y + point.z * normal.z - plane.distance;
-  const startSide = signed(a);
-  const endSide = signed(b);
-  const side = startSide >= 0 ? 1 : -1;
-  const start = startSide * side;
-  const end = endSide * side;
-  const facing = scale(normal, side);
-  if (start <= radius + 1e-6) return { t: 0, normal: facing, point: { ...a } };
-  if (end < radius && start > end) {
-    const t = (start - radius) / (start - end);
-    if (t >= 0 && t <= 1) return { t, normal: facing, point: lerp(a, b, t) };
-  }
-  return null;
-}
-
 /**
- * Earliest terrain, horizontal solid, arbitrary plane, target or capsule hit.
- * `ownerGrace` skips the thrower's capsule.
+ * Earliest terrain, box solid, horizontal floor, target or capsule hit.
+ * `ownerGrace` skips the thrower's capsule. Infinite planes are not solids.
  */
 function sweepGrenade(a, b, radius, game, player, motion, ownerGrace) {
-  const floors = (game.solids || []).filter((solid) => solid.y != null && !solid.normal);
-  let best = sweepProjectile(a, b, radius, {
+  return sweepProjectile(a, b, radius, {
     targets: game.targets || [],
     player,
     playerMotion: motion,
     ownerGrace,
-    solids: floors,
+    solids: game.solids || [],
   });
-  for (const plane of game.solids || []) {
-    if (!plane.normal) continue;
-    const hit = sweepSpherePlane(a, b, radius, plane);
-    if (!hit) continue;
-    const candidate = { ...hit, id: `plane:${plane.id}`, kind: 'plane' };
-    if (!best || candidate.t < best.t - 1e-9) best = candidate;
-  }
-  return best;
 }
 
 function placeOrigin(game, player, eye, origin) {
@@ -293,8 +266,8 @@ function flyBody(game, body, cfg, dt, player, motion) {
         body.state = 'resting';
         body.supportNormal = { ...hit.normal };
         body.velocity = { x: 0, y: 0, z: 0 };
-        // Terrain and sloped planes already report the sphere centre. A horizontal
-        // floor reports the surface, one radius below that centre.
+        // Terrain reports the sphere centre. A floor or a box reports the surface,
+        // one radius below that centre.
         const sunk = length({
           x: body.position.x - hit.point.x,
           y: body.position.y - hit.point.y,
@@ -751,17 +724,10 @@ function rejectPlacement(game, player, reason) {
   game.events.push({ type: 'placement_rejected', tick: game.tick, item: 'beacon', reason });
 }
 
-/** Ray from the eye. Terrain and static solids only; capsules are not a surface. */
+/** Ray from the eye. Terrain, boxes and floors only; capsules are not a surface. */
 function castBeaconRay(game, eye, aim) {
   const end = add(eye, scale(aim, THROWABLES.beacon.rayLength));
-  const floors = (game.solids || []).filter((solid) => solid.y != null && !solid.normal);
-  let best = sweepProjectile(eye, end, 0, { targets: [], solids: floors });
-  for (const plane of game.solids || []) {
-    if (!plane.normal || !Number.isFinite(plane.distance)) continue;
-    const hit = sweepSpherePlane(eye, end, 0, plane);
-    if (!hit || hit.t < 0 || hit.t > 1) continue;
-    if (!best || hit.t < best.t - 1e-9) best = hit;
-  }
+  const best = sweepProjectile(eye, end, 0, { targets: [], solids: game.solids || [] });
   if (!best || !(best.t > 1e-8) || best.t > 1 || !best.normal) return null;
   if (!best.point) best.point = lerp(eye, end, best.t);
   return best;
@@ -881,8 +847,8 @@ export function resolveBeaconPlacement(game, player, input = {}, eyeHeight = 1.7
 const REMOVAL_COS = Math.cos(10 * Math.PI / 180);
 
 /**
- * Remove the nearest aimed own beacon. Station refit is not available here,
- * so this runs only when the caller sets `beaconRemovePressed`.
+ * Remove the nearest aimed own beacon. The caller sets `beaconRemovePressed`
+ * only when the actor's feet are outside every friendly service volume.
  */
 export function resolveBeaconRemoval(game, player, input = {}, eyeHeight = 1.7) {
   if (!input.beaconRemovePressed) return;

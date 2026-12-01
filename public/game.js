@@ -8,7 +8,7 @@ import { cancelHandCharge } from './throwables.js';
 import { clearFinder } from './targeting.js';
 import { resetPickups, stepPickups } from './pickups.js';
 import { allSolids } from './world-layout.js';
-import { createStations, inStagingUnion, notePresetInput, noteRefitPress, stepStations } from './stations.js';
+import { createStations, inStagingUnion, notePresetInput, noteRefitPress, stationClaimsUse, stepStations } from './stations.js';
 
 /** All objective/combat rules use simulation coordinates, never camera interpolation. */
 export function pointSegmentDistanceSquared(point, a, b) {
@@ -138,6 +138,14 @@ function clearFinderOnFreeze(game, player) {
   }
 }
 
+/** Station refit owns F inside a friendly service volume. Otherwise F removes a beacon. */
+function withUsePress(game, player, input) {
+  if (!input) return input;
+  if (stationClaimsUse(game, player)) return { ...input, beaconRemovePressed: false };
+  if (input.refitPressed) return { ...input, beaconRemovePressed: true };
+  return input;
+}
+
 export function stepGame(game, player, input, previousPosition, eyeHeight, dt) {
   if (frozen(game, player)) {
     clearFinder(player);
@@ -145,7 +153,7 @@ export function stepGame(game, player, input, previousPosition, eyeHeight, dt) {
     return game;
   }
   const start = previousPosition || player.position;
-  beginCombatTick(game, player, input, dt, eyeHeight);
+  beginCombatTick(game, player, withUsePress(game, player, input), dt, eyeHeight);
   if (!frozen(game, player)) endCombatTick(game, player, dt, { start, end: player.position });
   if (!frozen(game, player)) applyObjectives(game, player, start, dt);
   clearFinderOnFreeze(game, player);
@@ -175,7 +183,7 @@ export function stepSimulation(game, player, input = {}, dt = FIXED_DT) {
   game.player = player;
   const eyeHeight = ARMOURS[player.armourId]?.eyeHeight || ARMOURS.light.eyeHeight;
   const start = { x: player.position.x, y: player.position.y, z: player.position.z };
-  beginCombatTick(game, player, input, dt, eyeHeight);
+  beginCombatTick(game, player, withUsePress(game, player, input), dt, eyeHeight);
   notePresetInput(player, input);
   noteRefitPress(game, player, input);
   if (player.alive !== false && game.phase !== 'failed') {

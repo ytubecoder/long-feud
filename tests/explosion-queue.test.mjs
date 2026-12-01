@@ -131,7 +131,11 @@ test('cover blocks mine damage', () => {
     teamId: null,
   };
   game.targets = [target];
-  game.solids = [{ id: 'wall', normal: { x: 1, y: 0, z: 0 }, distance: 2 }];
+  game.solids = [{
+    id: 'wall',
+    min: { x: 1.5, y: Y - 2, z: -4 },
+    max: { x: 2.5, y: Y + 2, z: 4 },
+  }];
   const mine = plantMine(game, {
     hp: 30,
     position: { x: 4, y: Y, z: 0 },
