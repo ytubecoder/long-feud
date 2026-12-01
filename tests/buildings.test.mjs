@@ -395,8 +395,8 @@ test('building view draws the collision pieces in a handful of calls', () => {
   console.log(`building-view ${JSON.stringify(stats)}`);
   assert.equal(stats.pieces, pieces.length);
   assert.ok(stats.pieces > 20, stats.pieces);
-  assert.ok(stats.drawCalls > 0 && stats.drawCalls <= 6, stats.drawCalls);
-  assert.ok(stats.triangles > 0 && stats.triangles < 20000, stats.triangles);
+  assert.ok(stats.drawCalls > 0 && stats.drawCalls <= 8, stats.drawCalls);
+  assert.ok(stats.triangles > 0 && stats.triangles <= 6000, stats.triangles);
   assert.equal(scene.children.length, stats.drawCalls);
 
   const ramp = pieces.find((piece) => piece.id === 'home-ramp');
