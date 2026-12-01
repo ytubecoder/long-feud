@@ -183,7 +183,7 @@ test('designation never passes through a wall', async () => {
       id: 90, weaponId: 'disc', position: { x: muzzle.x + 2, y: muzzle.y, z: muzzle.z },
     }];
     game.throwables = [{
-      id: 91, kind: 'mine', position: { x: muzzle.x + 2, y: muzzle.y, z: muzzle.z },
+      id: 91, kind: 'mine', state: 'armed', position: { x: muzzle.x + 2, y: muzzle.y, z: muzzle.z },
     }];
     game.beacons = [{
       id: 92, position: { x: muzzle.x + 2, y: muzzle.y, z: muzzle.z },

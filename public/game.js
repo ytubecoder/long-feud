@@ -26,6 +26,7 @@ export function createGame() {
   const game = {
     phase: 'ready', elapsed: 0, hits: 0, cooldown: 0, nextId: 0, explosionId: 0,
     tick: 0, simTime: 0, projectiles: [], throwables: [], beacons: [], events: [],
+    explosionQueue: [], explosionIncoming: [],
     jetFraction: 0, shieldAbsorbed: false,
     finderTick: null, helper: null, targetPoints: null,
     lastRejectReason: '', lastRejectAt: -Infinity,
