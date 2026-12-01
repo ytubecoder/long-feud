@@ -3,6 +3,8 @@ import { ARMOURS, createPlayer, stepPlayer, FIXED_DT } from './physics.js';
 import { beginCombatTick, endCombatTick } from './combat.js';
 import { rechargeRate } from './resources.js';
 import { PRACTICE_TARGET_HP } from './weapons.js';
+import { grantSpawnHand } from './loadouts.js';
+import { cancelHandCharge } from './throwables.js';
 
 /** All objective/combat rules use simulation coordinates, never camera interpolation. */
 export function pointSegmentDistanceSquared(point, a, b) {
@@ -19,7 +21,7 @@ export function flagPosition(point) {
 export function createGame() {
   return {
     phase: 'ready', elapsed: 0, hits: 0, cooldown: 0, nextId: 0, explosionId: 0,
-    tick: 0, simTime: 0, projectiles: [], events: [],
+    tick: 0, simTime: 0, projectiles: [], throwables: [], beacons: [], events: [],
     jetFraction: 0, shieldAbsorbed: false,
     lastRejectReason: '', lastRejectAt: -Infinity,
     targets: [[-256, -25], [-218, 24], [-88, -88], [145, 72], [286, -30]].map(([x, z], id) => ({
@@ -33,9 +35,20 @@ export function resetGame(game) {
   Object.assign(game, createGame());
 }
 
+/**
+ * Combat spawn. Physics creates the body; hand pools are granted here because
+ * the movement module does not own carried equipment.
+ */
+export function spawnPlayer(suitId = 'light', spawn) {
+  const player = createPlayer(suitId, spawn);
+  grantSpawnHand(player);
+  return player;
+}
+
 /** Fresh solo attempt. Mutates the existing player and game objects. */
 export function clearAttempt(player, game, suit = player?.armourId || 'light') {
   const fresh = createPlayer(suit);
+  grantSpawnHand(fresh);
   for (const key of Object.keys(player)) if (!(key in fresh)) delete player[key];
   Object.assign(player, fresh);
   resetGame(game);
@@ -44,6 +57,13 @@ export function clearAttempt(player, game, suit = player?.armourId || 'light') {
 
 function frozen(game, player) {
   return game.phase === 'complete' || game.phase === 'failed' || player.alive === false;
+}
+
+/** Death and a finished exercise drop a charge. Later frozen ticks stay silent. */
+function releaseChargeOnFreeze(game, player) {
+  if (!player?.throwCharge) return;
+  if (player.alive === false) cancelHandCharge(game, player, 'death');
+  else if (game.phase === 'complete' || game.phase === 'failed') cancelHandCharge(game, player, 'frozen');
 }
 
 function applyObjectives(game, player, previous, dt) {
@@ -75,6 +95,7 @@ export function stepGame(game, player, input, previousPosition, eyeHeight, dt) {
   beginCombatTick(game, player, input, dt, eyeHeight);
   if (!frozen(game, player)) endCombatTick(game, player, dt, { start, end: player.position });
   if (!frozen(game, player)) applyObjectives(game, player, start, dt);
+  releaseChargeOnFreeze(game, player);
   return game;
 }
 
@@ -96,7 +117,10 @@ export function stepSimulation(game, player, input = {}, dt = FIXED_DT) {
   if (player.alive !== false && game.phase !== 'failed') {
     stepPlayer(player, input, dt, { energyManaged: true, jetFraction: game.jetFraction || 0 });
   }
-  if (player.recovering) return game;
+  if (player.recovering) {
+    releaseChargeOnFreeze(game, player);
+    return game;
+  }
   if (!frozen(game, player)) endCombatTick(game, player, dt, { start, end: player.position });
   const jetHeld = Boolean(input.jet);
   const shieldBusy = player.shieldActive || game.shieldAbsorbed;
@@ -104,6 +128,7 @@ export function stepSimulation(game, player, input = {}, dt = FIXED_DT) {
     player.energy = Math.min(1, player.energy + rechargeRate(armour, player.pack) * dt);
   }
   if (!frozen(game, player)) applyObjectives(game, player, start, dt);
+  releaseChargeOnFreeze(game, player);
   return game;
 }
 
