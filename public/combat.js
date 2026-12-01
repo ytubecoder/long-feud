@@ -17,7 +17,7 @@ import {
   advanceThrowables, applyBlastPointTargets, applyThrowableChip, earliestThrowableHit, queueMineExplosion, resolveBeaconPlacement, resolveBeaconRemoval, resolveHandGrenade, resolveMineThrow,
 } from './throwables.js';
 import { dispatchFinder, stopFinder } from './targeting.js';
-import { boxColumnSamples, distanceToBox, firstRayHit, segmentBlockedBySolids } from './collision.js';
+import { boxColumnSamples, distanceToBox, firstRayHit, segmentBlockedBySolids, sweepSphereAabb } from './collision.js';
 import { applyStationDamage, applyStationRepair } from './stations.js';
 
 const DISC = WEAPONS.disc;
@@ -277,67 +277,6 @@ function sweepHorizontalPlane(a, b, radius, plane) {
 }
 
 /**
- * Swept sphere against an axis-aligned box expanded by `radius`.
- * The reported point is the unexpanded near face: centre minus the outward normal times radius.
- */
-function sweepSphereAabb(a, b, radius, box) {
-  const min = {
-    x: box.min.x - radius,
-    y: box.min.y - radius,
-    z: box.min.z - radius,
-  };
-  const max = {
-    x: box.max.x + radius,
-    y: box.max.y + radius,
-    z: box.max.z + radius,
-  };
-  const delta = sub(b, a);
-  let tEnter = 0;
-  let tExit = 1;
-  const normal = { x: 0, y: 0, z: 0 };
-  let haveNormal = false;
-  for (const axis of ['x', 'y', 'z']) {
-    const d = delta[axis];
-    if (Math.abs(d) < 1e-15) {
-      if (a[axis] < min[axis] || a[axis] > max[axis]) return null;
-      continue;
-    }
-    let t1 = (min[axis] - a[axis]) / d;
-    let t2 = (max[axis] - a[axis]) / d;
-    let enterSign = -1;
-    if (t1 > t2) {
-      const swap = t1;
-      t1 = t2;
-      t2 = swap;
-      enterSign = 1;
-    }
-    if (t1 > tEnter) {
-      tEnter = t1;
-      normal.x = 0;
-      normal.y = 0;
-      normal.z = 0;
-      normal[axis] = enterSign;
-      haveNormal = true;
-    }
-    if (t2 < tExit) tExit = t2;
-    if (tEnter > tExit + 1e-12) return null;
-  }
-  if (tExit < 0 || tEnter > 1) return null;
-  if (tEnter < 0) tEnter = 0;
-  if (!haveNormal) normal.y = 1;
-  const centre = lerp(a, b, tEnter);
-  return {
-    t: tEnter,
-    normal: { x: normal.x, y: normal.y, z: normal.z },
-    point: {
-      x: centre.x - normal.x * radius,
-      y: centre.y - normal.y * radius,
-      z: centre.z - normal.z * radius,
-    },
-  };
-}
-
-/**
  * Swept sphere from `a` to `b`. Returns the earliest terrain, target or player hit.
  * Owner grace skips the shooter's capsule only.
  */
@@ -425,7 +364,7 @@ export function castAimRay(origin, direction, range, query = {}) {
   const hit = sweepProjectile(origin, far, 0, query);
   if (!hit) return { hitKind: 'none', hitId: null, end: far, hit: null };
   let hitKind = hit.kind;
-  if (hit.kind === 'plane' || hit.kind === 'solid') hitKind = 'solid';
+  if (hit.kind === 'plane' || hit.kind === 'solid' || hit.kind === 'station') hitKind = 'solid';
   else if (hit.kind === 'player' || hit.kind === 'actor') hitKind = 'actor';
   let hitId = null;
   if (hit.kind === 'actor') hitId = hit.actorId ?? null;
@@ -453,22 +392,16 @@ function segmentBlocked(a, b, ignoreTargetId, targets, solids = [], ignoreSolidI
   return false;
 }
 
-/** Terrain and static solids only. Practice targets and capsules stay out of this ray. */
+/** Terrain, floors and box solids only. Practice targets and capsules stay out of this ray. */
 export function segmentHitsStaticWorld(game, a, b) {
   const span = length(sub(b, a));
   if (span < 1e-6) return false;
   const padding = 0.02;
-  const floors = (game.solids || []).filter((solid) => solid.y != null && !solid.normal);
+  const solids = game.solids || [];
+  const floors = solids.filter((solid) => Number.isFinite(solid?.y) && !solid.min);
   const hit = sweepProjectile(a, b, 0.001, { targets: [], solids: floors });
   if (hit && hit.t * span > padding && hit.t < 1 - 1e-4) return true;
-  for (const plane of game.solids || []) {
-    if (!plane.normal || !Number.isFinite(plane.distance)) continue;
-    const n = normalise(plane.normal);
-    if (!n) continue;
-    const signed = (point) => point.x * n.x + point.y * n.y + point.z * n.z - plane.distance;
-    if (signed(a) * signed(b) < 0) return true;
-  }
-  return false;
+  return segmentBlockedBySolids(a, b, solids);
 }
 
 function coverageOfPoints(origin, points, ignoreTargetId, targets, solids = [], ignoreSolidIds = null) {
@@ -2288,77 +2221,11 @@ export function ensureTargetCombat(target) {
 }
 
 /**
- * Swept sphere against an axis-aligned box. Face hits match the rounded
- * Minkowski expansion; the live sweep still only sees horizontal floors.
- * Returns the entry contact, or null when the chord misses the box.
- */
-function sweepSphereBox(a, b, radius, box) {
-  if (!box?.min || !box?.max) return null;
-  const min = {
-    x: box.min.x - radius,
-    y: box.min.y - radius,
-    z: box.min.z - radius,
-  };
-  const max = {
-    x: box.max.x + radius,
-    y: box.max.y + radius,
-    z: box.max.z + radius,
-  };
-  if (min.x > max.x || min.y > max.y || min.z > max.z) return null;
-  const dir = sub(b, a);
-  let tEnter = 0;
-  let tExit = 1;
-  const normal = { x: 0, y: 0, z: 0 };
-  for (const axis of ['x', 'y', 'z']) {
-    const origin = a[axis];
-    const delta = dir[axis];
-    if (Math.abs(delta) < 1e-15) {
-      if (origin < min[axis] || origin > max[axis]) return null;
-      continue;
-    }
-    let near = (min[axis] - origin) / delta;
-    let far = (max[axis] - origin) / delta;
-    // Outward normal of the face the ray enters through.
-    let outward = -1;
-    if (near > far) {
-      const swap = near;
-      near = far;
-      far = swap;
-      outward = 1;
-    }
-    if (near > tEnter) {
-      tEnter = near;
-      normal.x = 0;
-      normal.y = 0;
-      normal.z = 0;
-      normal[axis] = outward;
-    }
-    if (far < tExit) tExit = far;
-    if (tEnter > tExit) return null;
-  }
-  if (tExit < 0 || tEnter > 1) return null;
-  const t = tEnter < 0 ? 0 : tEnter;
-  const centre = lerp(a, b, t);
-  return {
-    t,
-    normal: { ...normal },
-    point: {
-      x: centre.x - normal.x * radius,
-      y: centre.y - normal.y * radius,
-      z: centre.z - normal.z * radius,
-    },
-    id: box.id ?? 'box',
-    kind: 'solid',
-  };
-}
-
-/**
  * Side-effect-free grenade/mortar path for the ballistic helper.
  * One 1/120 s ballisticChord per step, then the same static sweep D uses
- * (terrain and horizontal floors). Boxes are walls and roofs the live floor
- * sweep cannot see. Stops at the first contact, at lifetime, or on world
- * exit. Does not bounce, arm, detonate, emit events, or mutate `projectile`.
- * Actors and mines are not queried.
+ * (terrain, floors and box solids). Stops at the first contact, at lifetime,
+ * or on world exit. Does not bounce, arm, detonate, emit events, or mutate
+ * `projectile`. Actors and mines are not queried.
  */
 export function traceProjectilePath(projectile, world = {}) {
   const dt = 1 / 120;
@@ -2370,24 +2237,15 @@ export function traceProjectilePath(projectile, world = {}) {
     x: projectile.velocity.x, y: projectile.velocity.y, z: projectile.velocity.z,
   };
   const solids = world.solids || [];
-  const boxes = world.boxes || [];
   let age = 0;
   const limit = Math.ceil(lifetime / dt) + 1;
-  const consider = (best, hit) => {
-    if (!hit || hit.t < 0 || hit.t > 1) return best;
-    if (!best || hit.t < best.t - 1e-9 || (Math.abs(hit.t - best.t) <= 1e-9 && String(hit.id) < String(best.id))) {
-      return hit;
-    }
-    return best;
-  };
   for (let step = 0; step < limit && age < lifetime - 1e-12; step++) {
     const left = Math.min(dt, lifetime - age);
     if (outsideWorld(position)) return { contact: null, age, position, reason: 'bounds' };
     const chord = ballisticChord(position, velocity, left, gravity);
-    let best = sweepProjectile(position, chord.position, radius, {
+    const best = sweepProjectile(position, chord.position, radius, {
       targets: [], player: null, ownerGrace: true, solids,
     });
-    for (const box of boxes) best = consider(best, sweepSphereBox(position, chord.position, radius, box));
     if (best) {
       const impactAge = age + best.t * left;
       return {

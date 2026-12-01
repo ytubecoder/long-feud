@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import { SURFACE_BIAS, THROWABLES } from '../public/weapons.js';
 import { getTeamTargetPoints } from '../public/throwables.js';
 import { refitHandPools } from '../public/loadouts.js';
-import { createGame, spawnPlayer } from '../public/game.js';
-import { Y, place, step } from './fixtures/mines.mjs';
+import { createGame, spawnPlayer, stepSimulation } from '../public/game.js';
+import { heightAt } from '../public/terrain.js';
+import { servicePositions } from '../public/world-layout.js';
+import { DT, Y, place, step } from './fixtures/mines.mjs';
 
 const EYE = 1.7;
 const AIM_2M = Math.atan2(-EYE, 2);
@@ -78,20 +80,23 @@ test('invalid placement consumes nothing', () => {
   assert.equal(sky.game.beacons.length, 0);
 
   const distant = flat();
-  distant.game.solids = [{ id: 'far-wall', normal: { x: -1, y: 0, z: 0 }, distance: -3.5 }];
+  distant.game.solids = [{
+    id: 'far-wall',
+    min: { x: 3.5, y: Y - 4, z: -8 },
+    max: { x: 3.9, y: Y + 8, z: 8 },
+  }];
   step(distant.game, distant.player, { beaconPressed: true, pitch: 0 });
   rejected(distant.game, 'no_surface');
   assert.equal(distant.player.hand.beacon, pool);
   assert.equal(distant.game.beacons.length, 0);
 
   const steep = flat();
-  const tilt = 70 * Math.PI / 180;
-  const normal = { x: -Math.sin(tilt), y: Math.cos(tilt), z: 0 };
-  const eyeY = Y + EYE;
+  // A 70° slope is not an axis-aligned box. A vertical face has normal.y = 0,
+  // which is still below the 0.5 support dot, so placement stays too_steep.
   steep.game.solids = [{
     id: 'slope',
-    normal,
-    distance: normal.x * 1 + normal.y * eyeY,
+    min: { x: 1, y: Y - 1, z: -4 },
+    max: { x: 1.4, y: Y + 4, z: 4 },
   }];
   step(steep.game, steep.player, { beaconPressed: true, pitch: 0 });
   rejected(steep.game, 'too_steep');
@@ -132,8 +137,43 @@ test('owner cap of three deployed', () => {
   assert.equal(game.beacons.length, 3);
 });
 
-test.skip('F prefers the station inside the service volume', () => {
-  // public/stations.js is not in this tree, so F cannot prefer a station.
+test('F prefers the station inside the service volume', () => {
+  const game = createGame();
+  const player = spawnPlayer('light');
+  const spot = servicePositions('home')[4];
+  player.position = { x: spot.x, y: heightAt(spot.x, spot.z) + 0.035, z: spot.z };
+  player.velocity = { x: 0, y: 0, z: 0 };
+  player.grounded = true;
+  const eye = { x: player.position.x, y: player.position.y + EYE, z: player.position.z };
+  const beacon = {
+    id: game.nextId++,
+    ownerId: player.id,
+    teamId: player.teamId,
+    position: { x: eye.x, y: eye.y, z: eye.z + 2 },
+    normal: { x: 0, y: 1, z: 0 },
+    hp: THROWABLES.beacon.durability,
+    placedTick: 0,
+    expireTick: 1e9,
+    destroyed: false,
+  };
+  game.beacons.push(beacon);
+  const pool = player.hand.beacon;
+  const point = {
+    x: beacon.position.x,
+    y: beacon.position.y + THROWABLES.beacon.targetLift,
+    z: beacon.position.z,
+  };
+  const aim = lookAt(eye, point);
+  stepSimulation(game, player, {
+    fire: false, ski: false, jet: false, jumpPressed: false, forward: 0, right: 0,
+    shieldPressed: false, refitPressed: true, yaw: aim.yaw, pitch: aim.pitch,
+  }, DT);
+  assert.ok(player.refit);
+  assert.equal(player.refit.started, true);
+  assert.ok(player.refit.ticks >= 1);
+  assert.equal(game.beacons.includes(beacon), true);
+  assert.equal(game.events.some((event) => event.type === 'beacon_removed'), false);
+  assert.equal(player.hand.beacon, pool);
 });
 
 test('F removes an aimed own beacon outside stations', () => {

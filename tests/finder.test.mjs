@@ -190,11 +190,11 @@ test('designation never passes through a wall', async () => {
       normal: { x: 0, y: 1, z: 0 }, teamId: 'home', destroyed: false,
     }];
     if (withWall) {
-      game.boxes = [{
+      game.solids.push({
         id: 'wall',
         min: { x: muzzle.x + 4, y: 0, z: muzzle.z - 8 },
         max: { x: muzzle.x + 5, y: 800, z: muzzle.z + 8 },
-      }];
+      });
     }
     step(game, player, { fire: true, yaw, pitch });
     return player;

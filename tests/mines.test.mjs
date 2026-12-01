@@ -73,20 +73,15 @@ test('a bump resets settling', () => {
 
 test('unsettled mine fizzles at 10 s without blast', () => {
   const { game, player } = world();
-  const slope = 60 * Math.PI / 180;
-  const cos = Math.cos(slope);
-  const sin = Math.sin(slope);
-  // Two 60° faces meet at y = 400. Neither normal is steep enough to arm (0.5 < 0.7).
-  game.solids = [
-    { id: 'left', normal: { x: sin, y: cos, z: 0 }, distance: cos * Y },
-    { id: 'right', normal: { x: -sin, y: cos, z: 0 }, distance: cos * Y },
-  ];
+  // A 60° face is not an axis-aligned box, so the mine never meets a walkable
+  // support. Open air above the valley keeps the resting rule unmet for 10 s.
+  game.solids = [];
   const mine = plantMine(game, {
     state: 'thrown',
     settleTicks: 0,
     spawnTick: 0,
     velocity: { x: 0, y: 0, z: 0 },
-    position: { x: 1.2, y: Y + 3, z: 0 },
+    position: { x: 0, y: 8000, z: 0 },
     supportNormal: null,
   });
   for (let i = 0; i < 1199; i++) {
@@ -209,7 +204,11 @@ test('trigger needs line of sight', () => {
     position: { x: 2.35, y: Y, z: 0 },
   });
   game.actors = [hostile];
-  game.solids = [{ id: 'wall', normal: { x: 1, y: 0, z: 0 }, distance: 1 }];
+  game.solids = [{
+    id: 'wall',
+    min: { x: 0.8, y: Y - 1, z: -3 },
+    max: { x: 1.2, y: Y + 3, z: 3 },
+  }];
   assert.equal(surfaceGap(hostile, mine.position), 2);
   step(game, player);
   assert.equal(game.events.some((event) => event.type === 'mine_triggered'), false);
@@ -281,4 +280,39 @@ test('invalid toss consumes nothing', () => {
   reject(empty.game, 'none_carried');
   assert.equal(empty.player.hand.mine, 0);
   assert.equal(empty.game.throwables.length, 0);
+});
+
+test('same-team non-owner cannot damage a teammate mine', () => {
+  function shot(ownerId, teamId) {
+    const { game, player } = world();
+    const mine = plantMine(game, {
+      ownerId,
+      teamId,
+      hp: 30,
+      position: { x: 0, y: Y + 0.9, z: 0 },
+    });
+    game.projectiles.push({
+      id: game.nextId++,
+      age: 0,
+      weaponId: 'chaingun',
+      position: { x: -2, y: Y + 0.9, z: 0 },
+      velocity: { x: 425, y: 0, z: 0 },
+      aim: { x: 1, y: 0, z: 0 },
+      shooterVelocity: { x: 0, y: 0, z: 0 },
+      ownerId: 'player',
+      teamId: 'home',
+    });
+    step(game, player);
+    return { game, mine };
+  }
+
+  const hostile = shot('raider', 'raiders');
+  assert.equal(hostile.mine.hp, 20);
+  assert.equal(hostile.game.throwables.includes(hostile.mine), true);
+  assert.equal(hostile.game.projectiles.length, 0);
+
+  const friend = shot('ally', 'home');
+  assert.equal(friend.mine.hp, 30);
+  assert.equal(friend.game.throwables.includes(friend.mine), true);
+  assert.equal(friend.game.projectiles.length, 0);
 });

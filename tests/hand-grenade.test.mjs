@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { SUITS, SURFACE_BIAS, THROWABLES } from '../public/weapons.js';
 import { capsuleOf } from '../public/combat.js';
 import { createGame, spawnPlayer } from '../public/game.js';
+import { layoutById } from '../public/world-layout.js';
 import { faceWall, grenadeBounce, quiet, step } from './fixtures/hand-grenade.mjs';
 
 function speed(v) {
@@ -312,4 +313,56 @@ test('owner cap of five live grenades', () => {
   assert.equal(rejected[0].reason, 'owner_cap');
   assert.equal(player.hand.handGrenade, 1);
   assert.equal(game.throwables.length, 5);
+});
+
+test('hand grenade bounces off a station wall and does not blast through it', () => {
+  const game = createGame();
+  const player = spawnPlayer('light');
+  const pier = layoutById('home').solids.find((solid) => solid.id === 'home-pier-west');
+  const midY = (pier.min.y + pier.max.y) / 2;
+  const yaw = quiet.yaw;
+  const pitch = 0;
+  player.position = { x: pier.min.x - 1.2, y: midY - SUITS.light.eyeHeight, z: -18 };
+  player.velocity = { x: 0, y: 0, z: 0 };
+  player.grounded = false;
+  game.targets = [];
+  const victim = {
+    id: 'raider',
+    armourId: 'light',
+    alive: true,
+    hp: 100,
+    maxHp: 100,
+    teamId: 'raiders',
+    velocity: { x: 0, y: 0, z: 0 },
+    position: { x: pier.max.x + 0.8, y: player.position.y, z: -18 },
+  };
+  game.actors = [victim];
+  const before = victim.hp;
+  step(game, player, { grenadePressed: true, grenadeReleased: true, grenadeHeld: false, yaw, pitch });
+  const thrown = thrownEvent(game);
+  let bounced = null;
+  let seen = false;
+  const watch = () => {
+    const grenade = game.throwables.find((item) => item.kind === 'handGrenade' && !item.destroyed);
+    if (!grenade) return;
+    seen = true;
+    assert.ok(
+      grenade.position.x < pier.min.x + 1e-4,
+      `centre ${grenade.position.x} crossed the near face ${pier.min.x}`,
+    );
+  };
+  watch();
+  while (game.tick < thrown.tick + THROWABLES.handGrenade.fuseTicks) {
+    step(game, player, { yaw, pitch });
+    watch();
+    if (!bounced) bounced = game.events.find((event) => event.type === 'throwable_bounced');
+  }
+  assert.equal(seen, true);
+  assert.ok(bounced, 'grenade reached the wall');
+  assert.ok(bounced.normal.x < 0, `normal ${bounced.normal.x}`);
+  const boom = game.events.find((event) => event.type === 'throwable_detonated');
+  assert.ok(boom);
+  assert.equal(boom.tick, thrown.tick + THROWABLES.handGrenade.fuseTicks);
+  assert.equal(victim.hp, before);
+  assert.equal(game.events.some((event) => event.type === 'damage_applied' && event.targetId === 'raider'), false);
 });
