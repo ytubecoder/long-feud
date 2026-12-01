@@ -94,15 +94,22 @@ Every level is described in these three bands. Generic code implements the bands
 | **Middle** | Yes | Open terrain shaped for long ski lines. Flush markings at most; no solid props by default | Ground material and landform only. |
 | **Backdrop** | No | Ridges, megastructures, sky | Highest silhouette and lighting fidelity; no collision, no interaction. Closely follows the level's paintings. |
 
-The middle band ends in a **rim**: the ground steepens into the backdrop's first ridge. The rim is a deterrent, not a barrier. A skier arriving at speed is carried up and turned back by the slope, but the current movement rules let a determined player walk or jet up anything, and this design adds **no new movement rule** (no slope limit, no jet ceiling). So the edge is finished in three parts (my call):
+The middle band ends at the **mission boundary**, modelled on the Tribes out-of-bounds grid. It is a line players can cross, not a wall:
 
-- The rim is tall and far enough that reaching its top takes deliberate effort, well away from any route.
-- The existing position clamp stays as the final stop, placed high on the rim's outer slope where the ground visibly ends in ridge, not in open ground.
-- In the last 100 m before the clamp the HUD shows a "leaving the mission area" notice, so the stop is announced instead of invisible.
+- **Grid:** a translucent curtain of hexagonal cells stands on the boundary. It is invisible from a distance and fades in as a player comes within about 150 m, brightest where they are heading. It is not solid: players and shots pass through.
+- **Countdown:** crossing it starts a visible countdown, 8 seconds to begin with, and a "return to the mission area" notice. Coming back inside stops it. The timer refills at the rate it drained, so hopping in and out does not reset it.
+- **Death:** at zero the player dies. Until health exists this is the existing reset to the spawn point; when the combat work lands it becomes a kill.
+- **Flag:** a carried flag goes back to its stand the moment its carrier crosses the boundary (Tribes 2 dropped it at the edge; with one player a dropped flag has no one to return it).
+- **Skirting:** short excursions are meant to work. A route may clip outside for a few seconds and come back.
+- **Ground beyond:** real, collidable terrain continues about 380 m past the grid and rises into the first backdrop ridge, so nothing visibly ends at the line. The old position clamp stays at the far edge of that ground purely as a numeric safety net; the countdown ends a run long before a player reaches it.
+
+The boundary shape, countdown length and flag rule are level-definition values. The timer runs in the fixed-step game code, with no renderer involvement.
+
+*Source and its limits:* Tribes 2 drew a green out-of-bounds grid at the mission-area edge that players could pass through, and a flag carrier who crossed it lost the flag there ([playt2.com guides](https://playt2.com/guides)); a later retrospective calls that grid "simply a suggestion" compared with Tribes: Vengeance's invisible wall ([Goldhaber](https://medium.com/@FishStix/tribes-the-most-influential-first-person-shooter-you-never-played-9be38258910e)). The hexagonal cells and the countdown-then-death rule are this project's choices, requested by the owner; I found no source confirming a death countdown in the original games.
 
 ```
             backdrop: ridges, relay megastructure, sky        (unreachable)
-   ┌───────────────────────── rim ─────────────────────────┐
+   ┌─────────────── mission boundary (grid) ───────────────┐
    │   middle band: open ski ground, outer loop routes      │
    │      ┌──────────────── core ────────────────┐          │
    │      │ [base]─flag   bowl  ridge  bowl  flag─[base]    │
@@ -130,12 +137,13 @@ These numbers are my proposal. They live in the level definition and are expecte
 
 | Quantity | Today | Proposed |
 |---|---|---|
-| Playable square | 1,024 m | 4,096 m (4× width, 16× area) |
+| Terrain square | 1,024 m | 4,096 m (4× width, 16× area) |
+| Mission area (inside the grid) | 1,014 m | about 3,330 m square, centred |
 | Collision grid | 4 m | 4 m, unchanged |
 | Base to base | 680 m | 1,800 m (bases at x = ±900, z = 0) |
-| Open ground behind each base | 172 m | about 900 m before the rim begins |
+| Open ground behind each base | 172 m | about 765 m to the grid, then about 380 m more |
 | Core band | whole map | roughly \|x\| ≤ 1,100, \|z\| ≤ 600 |
-| Rim | vertical clamp | last ~250 m rises steeply into the first backdrop ridge |
+| Edge | invisible clamp | hexagonal grid, countdown, then death; see section 4 |
 
 The landform keeps the valley's existing idea and the plates' rounded shapes, enlarged: base on a shoulder, long descent into a bowl, a central ridge with a saddle, a mirror bowl, the climb to the far base. Hills grow wider by more than they grow taller, so descents are longer rather than steeper.
 
@@ -158,7 +166,7 @@ The reference run (my definition) is a scripted, repeatable input sequence store
 - The view is drawn in square chunks at a level of detail chosen by distance. Within at least 150 m of the camera the drawn triangles are the collision triangles. Beyond that, coarser chunks may simplify.
 - **This narrows an existing rule.** `AGENTS.md` says visible mesh and contact use the same triangles. That now holds within the near ring only. The rule file is updated when this lands.
 - Seams between detail levels must not show cracks or pop visibly at ski speed.
-- The exterior ground and first backdrop ridge continue the rim's shape and material, so there is no visible edge to the playable ground.
+- The exterior ground and first backdrop ridge continue the outer terrain's shape and material, so there is no visible edge to the ground.
 - Camera range, haze and depth precision are re-set for a world about four times deeper. The builder chooses the method.
 
 **Budget, to be revised with measurements:** at most 350,000 terrain triangles in view; at most 150 draw calls for the whole scene.
@@ -184,11 +192,11 @@ A low warm sun from one side of the valley with a cooler, weaker fill, as in eve
 ### 7.3 Backdrop (plates 01, 06, 08)
 
 - **Sky:** peach-to-lilac gradient with soft horizontal cloud bands and a sun glow, drawn in a shader.
-- **Ridges:** two or three layers of rounded mineral ridges beyond the rim, each paler and hazier. They replace the cone ring.
+- **Ridges:** two or three layers of rounded mineral ridges beyond the terrain square, each paler and hazier. They replace the cone ring.
 - **The Quiet Works, east:** the dominant landmark. A great arch, a pair of tall tapered towers, a long viaduct at their feet, and a ring gantry around the main tower. Large clean masses first; warm gallery lights sparse.
 - **A minor works, west:** one smaller, clearly different silhouette, so each direction of travel has its own landmark.
 
-Budget: about 60,000 triangles for the whole backdrop. No backdrop piece has any part inside the rim.
+Budget: about 60,000 triangles for the whole backdrop. No backdrop piece has any part inside the terrain square.
 
 ## 8. Buildings
 
@@ -237,16 +245,16 @@ Each stage ends playable and could merge on its own.
 
 | Stage | Delivers | Main files |
 |---|---|---|
-| 1. Big valley | Level definition, 4,096 m heights, chunked drawing, rim, moved bases, updated tests and terrain analysis | `levels/relay-valley.js`, `terrain.js`, new terrain-view module, `main.js`, `physics.js` (bounds only), `game.js` (constants only), `tools/analyze-relay-valley.mjs` |
+| 1. Big valley | Level definition, 4,096 m heights, chunked drawing, mission boundary with grid and countdown, moved bases, updated tests and terrain analysis | `levels/relay-valley.js`, `terrain.js`, new terrain-view module, `main.js`, `physics.js` (bounds only), `game.js` (constants and boundary timer), HUD, `tools/analyze-relay-valley.mjs` |
 | 2. Ground and light | Ground material, grain texture and its generator, sun/fill/haze | new ground-material module, `world-art.js`, `tools/` |
 | 3. Backdrop | Sky, ridge layers, the two works | `world-art.js` or a new backdrop module |
 | 4. Buildings | Solid pieces, indoor movement, both bases, spawn inside, waystation, projectile blocking | `solids.js`, `physics.js`, `game.js`, new building-view module |
 
-**Coordination with the combat branch.** Combat has uncommitted edits to `physics.js` and `game.js`. Stages 1–3 touch those files only for map constants. Stage 4 changes the movement step itself, so it starts from a `main` that already contains the combat merge, or is rebased onto it before review.
+**Coordination with the combat branch.** Combat has uncommitted edits to `physics.js` and `game.js`. Stages 1–3 touch those files only for map constants and, in `game.js`, the boundary timer. Stage 4 changes the movement step itself, so it starts from a `main` that already contains the combat merge, or is rebased onto it before review.
 
 ## 10. Evidence required
 
-- `npm test` passes, with new tests for full-map height sampling, bounds and rim, and each solid-piece rule in 8.1 (support, wall slide, ceiling, step, no pass-through at guard speed, segment hits).
+- `npm test` passes, with new tests for full-map height sampling, the mission boundary (countdown start, stop, refill, death, flag return), and each solid-piece rule in 8.1 (support, wall slide, ceiling, step, no pass-through at guard speed, segment hits).
 - `docs/maps/terrain-review.json` and its figure are regenerated for the new map, including the reference run time against the 40–70 second target.
 - Real WebGL captures from saved poses: each base looking out, each bowl, the saddle, one outer loop, inside the bay hall looking out, and the roof. Each is paired with the plate it answers.
 - A skiing capture along one inner-flank run showing no cracks, popping or shimmer.
