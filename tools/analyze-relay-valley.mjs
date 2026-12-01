@@ -39,7 +39,10 @@ function recordTape() {
     const pos = player.position;
     const distFlag = Math.hypot(ENEMY_FLAG.x - pos.x, ENEMY_FLAG.z - pos.z);
     let yaw;
-    if (pos.x > 640) {
+    if (pos.x < -910) {
+      // The spawn is inside the hall. Walk east out the front opening, then the flank.
+      yaw = -Math.PI / 2;
+    } else if (pos.x > 640) {
       // The flank line arrives south of the stand if aimed straight at it.
       // A point just north of the flag lets the carve land on the 9 m touch.
       const aimZ = pos.x > ENEMY_FLAG.x + 12 ? ENEMY_FLAG.z : 26;

@@ -1,6 +1,6 @@
 /**
  * Shared bay blockout for both outposts. Collision, line of sight and the
- * untextured bay meshes all read these boxes. No renderer and no DOM.
+ * the building view reads these boxes. No renderer and no DOM.
  *
  * Each bay hangs off its base's bay anchor in the level definition: the
  * anchor is the centre of the open front edge. Footprint x = anchor.x ± 6,
@@ -10,7 +10,7 @@
  * in front of the terminal face and is not a solid.
  */
 import { heightAt } from './terrain.js';
-import { bases as levelBases } from './levels/relay-valley.js';
+import { bases as levelBases, solids as levelSolids } from './levels/relay-valley.js';
 
 export const BAY_HEIGHT = 5.8;
 export const ROOF_CLEARANCE = 4.6;
@@ -40,6 +40,7 @@ function depth(base, a, b) {
 function box(id, min, max, extra) {
   return {
     id,
+    kind: 'box',
     min: { x: min.x, y: min.y, z: min.z },
     max: { x: max.x, y: max.y, z: max.z },
     ...extra,
@@ -67,6 +68,9 @@ export function layoutFor(baseId) {
   const service = depth(base, 1, 3);
   const approach = depth(base, 1, 9);
   const visit = depth(base, 0, 4);
+  const yaw = base.id === 'enemy' ? Math.PI : 0;
+  const intoLane = base.open > 0 ? '+z' : '-z';
+  const mark = (extra) => ({ stationId: base.id, yaw, base: base.id, ...extra });
   const solids = [
     // Inner faces sit 0.5 m outside the service rectangle so a heavy capsule
     // centred on a service corner does not intersect a pier. The opening stays
@@ -74,23 +78,29 @@ export function layoutFor(baseId) {
     box(`${base.id}-pier-west`,
       { x: base.x - 6, y: support, z: hall.minZ },
       { x: base.x - 2.5, y: roof, z: hall.maxZ },
-      { stationId: base.id, role: 'pier' }),
+      mark({ role: 'pier', warmFace: '+x', accent: 'band' })),
     box(`${base.id}-pier-east`,
       { x: base.x + 2.5, y: support, z: hall.minZ },
       { x: base.x + 6, y: roof, z: hall.maxZ },
-      { stationId: base.id, role: 'pier' }),
-    box(`${base.id}-back`,
+      mark({ role: 'pier', warmFace: '-x', accent: 'band' })),
+    // 4.2 m doorway through the back wall. The roof slab stays continuous,
+    // so the head clearance is ROOF_CLEARANCE (4.6 m). The frame sits on the jamb.
+    box(`${base.id}-back-west`,
       { x: base.x - 6, y: support, z: back.minZ },
+      { x: base.x - 2.1, y: roof, z: back.maxZ },
+      mark({ role: 'back', warmFace: '+x', interiorFace: intoLane, accent: 'frame' })),
+    box(`${base.id}-back-east`,
+      { x: base.x + 2.1, y: support, z: back.minZ },
       { x: base.x + 6, y: roof, z: back.maxZ },
-      { stationId: base.id, role: 'back' }),
+      mark({ role: 'back', warmFace: '-x', interiorFace: intoLane, accent: 'frame' })),
     box(`${base.id}-roof`,
       { x: base.x - 6, y: support + ROOF_CLEARANCE, z: hall.minZ },
       { x: base.x + 6, y: roof, z: hall.maxZ },
-      { stationId: base.id, role: 'roof' }),
+      mark({ role: 'roof' })),
     box(`${base.id}-terminal`,
       { x: base.x - 0.7, y: faceY - 1.2, z: terminal.minZ },
       { x: base.x + 0.7, y: faceY + 1.2, z: terminal.maxZ },
-      { stationId: base.id, role: 'terminal', damageable: true }),
+      mark({ role: 'terminal', damageable: true })),
   ];
   return {
     id: base.id,
@@ -117,7 +127,7 @@ export function layoutFor(baseId) {
       ...visit,
     },
     solids,
-    damageBox: solids[4],
+    damageBox: solids.find((solid) => solid.role === 'terminal'),
   };
 }
 
@@ -131,7 +141,9 @@ export function allLayouts() {
 
 /** Shallow copy so a game can append a test solid without mutating the cache. */
 export function allSolids() {
-  if (!cachedSolids) cachedSolids = allLayouts().flatMap((layout) => layout.solids);
+  if (!cachedSolids) {
+    cachedSolids = allLayouts().flatMap((layout) => layout.solids).concat(levelSolids);
+  }
   return cachedSolids.slice();
 }
 

@@ -60,10 +60,12 @@ test('terminal LOS: inside the service volume with a clear view is eligible; a s
   const hidden = createPlayer('medium');
   stand(hidden);
   const spot = servicePositions('home')[4];
+  const face = layoutById('home').terminalFace;
+  const midZ = (spot.z + face.z) / 2;
   blocked.solids.push({
     id: 'los-screen',
-    min: { x: spot.x - 1, y: heightAt(spot.x, spot.z), z: -13.7 },
-    max: { x: spot.x + 1, y: heightAt(spot.x, spot.z) + 4, z: -13.3 },
+    min: { x: spot.x - 1, y: heightAt(spot.x, spot.z), z: midZ - 0.2 },
+    max: { x: spot.x + 1, y: heightAt(spot.x, spot.z) + 4, z: midZ + 0.2 },
   });
   blocked.player = hidden;
   const report = getStationEligibility(homeStation(blocked), hidden, blocked, still);
@@ -847,7 +849,7 @@ test('spawn start: initial home-bay preparation keeps phase \'ready\'; leaving t
   assert.equal(game.elapsed, 0);
 
   stand(player);
-  assert.equal(player.position.z, -12);
+  assert.equal(player.position.z, servicePositions('home')[4].z);
   step(game, player, {}, 20);
   assert.equal(game.phase, 'ready');
   assert.equal(game.elapsed, 0);

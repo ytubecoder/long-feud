@@ -218,8 +218,10 @@ test('equipment view matches each default loadout', () => {
 test('repair and medical report selection, energy funding and rejection', () => {
   const missed = fresh('medium');
   hold(missed.player, 'repair');
-  step(missed.game, missed.player, still({ fire: true, pitch: Math.PI / 2 }));
-  const repair = adaptState(missed.game, missed.player, still({ fire: true, pitch: Math.PI / 2 }));
+  // Spawn is inside the room. Aim out the east door; straight up hits the ceiling.
+  const outTheDoor = { fire: true, yaw: -Math.PI / 2, pitch: 0 };
+  step(missed.game, missed.player, still(outTheDoor));
+  const repair = adaptState(missed.game, missed.player, still(outTheDoor));
   assert.equal(repair.equipment.selected.id, 'repair');
   assert.equal(repair.equipment.selected.resource.kind, 'energy');
   assert.equal(repair.equipment.selected.resource.supported, true);
@@ -269,7 +271,7 @@ test('repair and medical report selection, energy funding and rejection', () => 
 
   const medical = fresh('medium');
   hold(medical.player, 'medical');
-  step(medical.game, medical.player, still({ fire: true, pitch: Math.PI / 2 }));
+  step(medical.game, medical.player, still({ fire: true, yaw: -Math.PI / 2, pitch: 0 }));
   const tool = adaptState(medical.game, medical.player, still({ fire: true }));
   assert.equal(tool.equipment.selected.id, 'medical');
   assert.equal(tool.equipment.selected.resource.kind, 'energy');
