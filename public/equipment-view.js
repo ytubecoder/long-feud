@@ -14,6 +14,7 @@
 import { aimFromAngles } from './combat.js';
 import { PACKS, packCapsuleCentre, packIdOf } from './packs.js';
 import { muzzleFromAim } from './targeting.js';
+import { reasonText } from './ui/reasons.js';
 import { SUITS, THROWABLES } from './weapons.js';
 
 /** Blockout colours. Cyan and amber stay with objectives and the two teams. */
@@ -58,17 +59,6 @@ const INSTANCE_CAPS = Object.freeze({
   pickups: 8,
   flashes: 16,
   veil: 4,
-});
-
-const BANNED_NOTICE = Object.freeze({
-  none_carried: 'none carried',
-  too_steep: 'surface too steep',
-  no_surface: 'no surface',
-  crowded: 'too crowded',
-  owner_cap: 'you are carrying the limit',
-  world_cap: 'the field is full',
-  blocked: 'blocked',
-  energy: 'not enough energy',
 });
 
 let screenSpace = null;
@@ -555,8 +545,9 @@ export function equipmentNoticeText(event) {
         : event.item === 'handGrenade'
           ? 'Hand grenade'
           : 'Item';
-  const reason = BANNED_NOTICE[event.reason] || event.reason || 'rejected';
-  return `${item}: ${reason}.`;
+  const sentence = reasonText(event.reason);
+  const phrase = sentence ? sentence.charAt(0).toLowerCase() + sentence.slice(1) : 'rejected';
+  return `${item}: ${phrase}.`;
 }
 
 function emptyDiagnostics() {

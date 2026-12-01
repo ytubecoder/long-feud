@@ -225,4 +225,16 @@ function integrate(state, direction, ski, jetHeld, jetFraction, armour, dt, mana
     setWalkingVelocity(v, direction, contact, armour);
   }
   resolvePlayerSolids(state, armour, solids, origin);
+  // A slope step can leave the feet a fraction above the skin while the
+  // contact band still treats them as supported. The strict snap then clears
+  // grounded, so a player at rest reads as airborne. Only a near-zero
+  // velocity takes this path. A moving miss keeps the recorded jump timing.
+  if (!state.grounded && length(v) <= SEPARATION_SPEED) {
+    const restSupport = supportUnder(p.x, p.z, p.y, armour.capsuleRadius, solids);
+    const restGround = restSupport == null ? heightAt(p.x, p.z) : restSupport.y;
+    const restNormal = restSupport == null ? normalAt(p.x, p.z) : restSupport.normal;
+    if (p.y - restGround <= SKIN + 0.025 && dot(v, restNormal) <= SEPARATION_SPEED) {
+      state.grounded = true;
+    }
+  }
 }
