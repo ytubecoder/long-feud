@@ -22,18 +22,18 @@
     <span id="objective-distance">Enemy outpost · 680 m</span>
   </section>
   <div id="objective-marker" aria-hidden="true"><span class="marker-diamond"></span><span id="marker-label">STANDARD</span></div>
-  <div id="crosshair" aria-hidden="true"><span></span><span></span></div>
+  <div id="crosshair" aria-hidden="true"><span></span><span></span><i id="spread-cone" hidden></i></div>
   <div id="hit-flash" aria-hidden="true">×</div>
   <div id="notice" role="status" aria-live="polite"></div>
   <section id="telemetry" aria-label="Suit telemetry">
     <div class="speed-block"><span id="speed">0</span><span class="unit">KM/H</span><span id="motion-state">STANDING BY</span></div>
-    <div class="energy-block"><div class="energy-label"><span>JET ENERGY</span><span id="energy-value">100%</span></div><div class="energy-track" role="progressbar" aria-label="Jet energy" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><div id="energy-bar"></div></div><span class="suit-label" id="suit-label">LIGHT / PATHFINDER</span></div>
+    <div class="vitals"><div class="energy-block"><div class="energy-label"><span>HEALTH</span><span id="hp-value">100 / 100</span></div><div id="hp-track" class="energy-track" role="progressbar" aria-label="Health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><div id="hp-bar"></div></div></div><div class="energy-block"><div class="energy-label"><span>JET ENERGY</span><span id="energy-value">100%</span></div><div id="energy-track" class="energy-track" role="progressbar" aria-label="Jet energy" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><div id="energy-bar"></div></div><span id="shield-state">Energy pack</span></div><div class="resource-row" aria-label="Selected item and medkit"><span id="weapon-label">DISC <strong id="weapon-ammo">15</strong></span><span>MEDKIT <strong id="medkit-count">1</strong><span id="medkit-progress"></span></span></div><div id="slot-strip" role="list" aria-label="Held items"><span role="listitem" aria-current="true">1</span><span role="listitem">2</span><span role="listitem">3</span><span role="listitem" data-empty="true">–</span><span role="listitem" data-empty="true">–</span></div><span class="suit-label" id="suit-label">LIGHT / PATHFINDER</span><span class="pack-label" id="pack-label">PACK · ENERGY</span></div>
   </section>
-  <section id="run-stats" aria-label="Exercise results"><div><span>RUN TIME</span><strong id="run-time">00:00.0</strong></div><div><span>TARGET HITS</span><strong id="hit-count">0</strong></div></section>
-  <div id="desktop-hint"><kbd>WASD</kbd> Move <kbd>Space</kbd> Ski <kbd>RMB / E</kbd> Jets <kbd>LMB</kbd> Fire <kbd>R</kbd> Reset</div>
+  <section id="run-stats" aria-label="Exercise results"><div><span>RUN TIME</span><strong id="run-time">00:00.0</strong></div><div><span>TARGETS DESTROYED</span><strong id="hit-count">0</strong></div></section>
+  <div id="desktop-hint"><kbd>WASD</kbd> Move <kbd>Space</kbd> Ski <kbd>RMB / E</kbd> Jets <kbd>LMB</kbd> Fire <kbd>1–5</kbd> Weapon <kbd>Q</kbd> Shield <kbd>H</kbd> Medkit <kbd>R</kbd> Reset</div>
   <div id="touch-controls" aria-label="Touch controls">
     <div id="move-pad" role="group" aria-label="Movement joystick"><span id="move-knob"></span><span class="pad-label">MOVE</span></div>
-    <div class="touch-actions"><button id="touch-ski" aria-pressed="false">Ski</button><button id="touch-jet">Jets</button><button id="touch-fire">Fire</button></div>
+    <div class="touch-actions"><button id="touch-ski" aria-pressed="false">Ski</button><button id="touch-jet">Jets</button><button id="touch-fire">Fire</button><button id="touch-cycle" type="button">Next</button><button id="touch-shield" type="button" aria-pressed="false">Shield</button><button id="touch-medkit" type="button">Medkit</button></div>
   </div>
   <section id="menu" aria-labelledby="menu-title">
     <img class="menu-art" src="./art/images/01-relay-valley-v1.png" width="1672" height="941" alt="" decoding="async" fetchpriority="high">
@@ -42,7 +42,7 @@
       <h1 id="menu-title">Own the<br><em>momentum.</em></h1>
       <p class="intro">Cross Relay Valley, recover the enemy standard, and bring it home.</p>
       <p class="subintro" id="menu-description">Ski the slopes. Pulse your jets over the ridges. Keep enough energy for the journey back.</p>
-      <fieldset class="suit-picker"><legend>Choose your suit</legend><div><button data-suit="light" aria-pressed="true"><strong>Light</strong><span>Agile runner</span><kbd>1</kbd></button><button data-suit="medium" aria-pressed="false"><strong>Medium</strong><span>Balanced handling</span><kbd>2</kbd></button><button data-suit="heavy" aria-pressed="false"><strong>Heavy</strong><span>Weighty momentum</span><kbd>3</kbd></button></div></fieldset>
+      <fieldset class="suit-picker"><legend>Choose your suit</legend><div><button data-suit="light" aria-pressed="true"><strong>Light</strong><span>Agile runner</span></button><button data-suit="medium" aria-pressed="false"><strong>Medium</strong><span>Balanced handling</span></button><button data-suit="heavy" aria-pressed="false"><strong>Heavy</strong><span>Weighty momentum</span></button></div></fieldset>
       <button id="start-button" class="primary-button">Enter the valley</button>
       <button id="restart-button" class="quiet-button" hidden>Restart exercise</button>
       <div class="sound-controls" aria-label="Sound settings">
@@ -52,14 +52,14 @@
       </div>
       <a class="quiet-button" data-site-link href="./audio/">Listen to the sound pack</a>
       <p id="sound-status" role="status" aria-live="polite"></p>
-      <div class="control-grid" id="control-grid"><span><kbd>W A S D</kbd> Move / release Ski to walk</span><span><kbd>Mouse</kbd> Look</span><span><kbd>Space</kbd> Jump / hold to ski</span><span><kbd>RMB / E</kbd> Hold for jets</span><span><kbd>LMB</kbd> Fire projectile</span><span><kbd>R</kbd> Reset run</span></div>
-      <p id="touch-instructions">Touch: left pad to move, drag the scene to look. Toggle Ski and hold Jets; tap Fire.</p>
+      <div class="control-grid" id="control-grid"><span><kbd>W A S D</kbd> Move / release Ski to walk</span><span><kbd>Mouse</kbd> Look and aim</span><span><kbd>Space</kbd> Jump / hold to ski</span><span><kbd>RMB / E</kbd> Hold for jets</span><span><kbd>LMB</kbd> Fire the selected item</span><span><kbd>1 2 3 4 5</kbd> Select that weapon slot</span><span><kbd>Wheel</kbd> Cycle the equipped weapon</span><span><kbd>Q</kbd> Toggle the shield pack</span><span><kbd>H</kbd> Use medkit</span><span><kbd>R</kbd> Restart the exercise</span></div>
+      <p id="touch-instructions">Touch: left pad to move, drag the scene to look. Toggle Ski, hold Jets, tap Fire, tap Next to cycle weapons, tap Shield, and tap Medkit.</p>
       <details class="equipment-study">
         <summary>Pressure armour · view the suit concept</summary>
         <img src="./art/images/05-three-suits-v1.png" width="1672" height="941" loading="lazy" decoding="async" alt="Light, medium and heavy pressure armour share pale protective shells, flexible dark joints and compact jet units.">
-        <p>Concept equipment study. Suit choice currently changes movement; these full-body models are planned assets.</p>
+        <p>Concept equipment study. Suit choice changes health, weight and jet handling. These full-body models are planned assets.</p>
       </details>
-      <p class="prototype-note">Solo movement and flag-return prototype. Skiing is a tunable approximation. Multiplayer comes later.</p>
+      <p class="prototype-note">Solo movement and flag-return prototype. A disc, grenade or mortar fired into the ground spends health and throws you outward. Keys 1 to 5 select the equipped weapon. Choose a suit in this menu; restart applies that suit's default loadout. Repair and medical tools can be selected, and using them is not in this build. Skiing is a tunable approximation. Multiplayer comes later.</p>
       <nav data-site-nav class="project-links" aria-label="Explore The Long Feud">
         <a data-site-link href="./lore/">Lore guide</a>
         <a data-site-link href="./art/">Concept art</a>

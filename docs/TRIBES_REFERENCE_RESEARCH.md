@@ -4,6 +4,12 @@ Research date: **2026-12-01**. Scope: the original 1998 game, subsequent first-g
 
 This is an evidence ledger for Long Feud's equipment, weapons, recovery and station design. It records what a source establishes, where sources disagree, and which decisions belong to Long Feud. It does not claim that these systems are implemented in the current movement demo. The implementation contracts belong in [WEAPONS_AND_COMBAT_SPEC.md](WEAPONS_AND_COMBAT_SPEC.md) and [STATIONS_AND_LOADOUTS_SPEC.md](STATIONS_AND_LOADOUTS_SPEC.md). Earlier official-site and lore research remains in [ORIGINAL_TRIBES_RESEARCH.md](ORIGINAL_TRIBES_RESEARCH.md).
 
+**Map research:** [map inspiration dossiers](inspiration-maps/README.md) preserve five map layouts, measured placements and future reconstruction briefs. They retain source-version caveats and do not expand the current implementation assignment.
+
+**Base-equipment research:** [map items](map-items/README.md) traces full and remote stations, power grouping, generators/solar panels, sensors/turrets, deployment, condition states and repair. It records meaningful differences between the B/E snapshots below rather than treating them as one interchangeable executable.
+
+**Full arsenal and support-item research:** [weapons](weapons/README.md) extends coverage to all eight ordinary weapons, thrown grenades, mines, beacons, laser designation/ballistic assistance, twelve packs and recovery items. Its source-value data is historical reference, and its expansion brief explicitly preserves the existing Long Feud combat contract.
+
 ## 1. Source provenance and confidence
 
 | Source | What was inspected | What it can establish | Limit |

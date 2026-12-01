@@ -1,0 +1,205 @@
+{
+  "schema_version": 1,
+  "researched_date": "2026-12-01",
+  "scope": "Starsiege: Tribes 1 original-named base CTF archive packages, not Tribes 2 or Ascend remakes",
+  "provenance": "The Exiled library labels these packages as Tribes 1.8. Archives provide inspectable historical artifacts, not authenticated pristine retail release checksums. Fingerprints pin the exact research inputs.",
+  "source_files_policy": "Original mission/game files and archive screenshots are not vendored; only derived factual measurements, original diagrams and analysis are committed.",
+  "maps": [
+    {
+      "slug": "broadside",
+      "title": "Broadside",
+      "landing_url": "https://library.theexiled.pwnageservers.com/file.php?id=2094",
+      "download_url": "https://library.theexiled.pwnageservers.com/download.php?id=2094",
+      "screenshot_url": "https://library.theexiled.pwnageservers.com/upload/Tribes/Maps/server/1.8/CaptureTheFlag/broadside.jpg",
+      "archive_bytes": 354212,
+      "archive_sha256": "2141a69aee59335e6390145240b349f77d490979bbe2bcb83e5da604d123d1d6",
+      "mission_file": "Broadside.MIS",
+      "mission_sha256": "438e73851083ea40ad1a0881c34dee13ab96362f41daada83573c59432614a8d",
+      "variant_caveat": "Archive includes custom team-base map labels; this is an identifiable archival variant, not a verified pristine retail mission.",
+      "files": [
+        {
+          "filename": "Broadside.MIS",
+          "bytes": 45494,
+          "sha256": "438e73851083ea40ad1a0881c34dee13ab96362f41daada83573c59432614a8d"
+        },
+        {
+          "filename": "Broadside.dsc",
+          "bytes": 602,
+          "sha256": "0b89daf4c177605a13ad0db22e98035bb3e2bce534e38fa15b3a42cecc6a338a"
+        },
+        {
+          "filename": "Broadside.ted",
+          "bytes": 263684,
+          "sha256": "ca4e028c3657abf5210ec057db7c4d5570a0d5435610a102ac7cfcc0bc4888f1"
+        },
+        {
+          "filename": "Broadside.vol",
+          "bytes": 217871,
+          "sha256": "7550683cff18e144f4928c8b1a351af14aaadb034d00b1e49a308919018dfb82"
+        }
+      ]
+    },
+    {
+      "slug": "dangerous-crossing",
+      "title": "Dangerous Crossing",
+      "landing_url": "https://library.theexiled.pwnageservers.com/file.php?id=2054",
+      "download_url": "https://library.theexiled.pwnageservers.com/download.php?id=2054",
+      "screenshot_url": "https://library.theexiled.pwnageservers.com/upload/Tribes/Maps/server/1.8/CaptureTheFlag/dangerouscrossing.jpg",
+      "archive_bytes": 366747,
+      "archive_sha256": "13a58edaa08704097b9dc437e3628e81fadf7ea0faa3b38833523f653c14869a",
+      "mission_file": "DangerousCrossing.mis",
+      "mission_sha256": "f280583c80b487f7a70ec550be584bd58c1a829d6d4a41adde7318bd6ce33c40",
+      "variant_caveat": "Original-named base-style archive; retail checksum and exact patch lineage unverified.",
+      "files": [
+        {
+          "filename": "DangerousCrossing.dsc",
+          "bytes": 480,
+          "sha256": "25a99fdf2191c1d7691ff52bf088c227fb6ff3f333adc22977a838bbe34c9b46"
+        },
+        {
+          "filename": "DangerousCrossing.mis",
+          "bytes": 24245,
+          "sha256": "f280583c80b487f7a70ec550be584bd58c1a829d6d4a41adde7318bd6ce33c40"
+        },
+        {
+          "filename": "DangerousCrossing.ted",
+          "bytes": 357824,
+          "sha256": "45b260dac2a1896743c9a698f7d5985fe5e4b26c22ab2871f4ae315d2c560df8"
+        },
+        {
+          "filename": "DangerousCrossing.vol",
+          "bytes": 64896,
+          "sha256": "ec40b46dedd51460d5cf569e145799f5911326f32957007bf5ff005cbcaba061"
+        }
+      ]
+    },
+    {
+      "slug": "snowblind",
+      "title": "Snowblind",
+      "landing_url": "https://library.theexiled.pwnageservers.com/file.php?id=1902",
+      "download_url": "https://library.theexiled.pwnageservers.com/download.php?id=1902",
+      "screenshot_url": "https://library.theexiled.pwnageservers.com/upload/Tribes/Maps/server/1.8/CaptureTheFlag/snowblind.jpg",
+      "archive_bytes": 251277,
+      "archive_sha256": "8b730f3b3d478e4c977d4f2d5c7732f2cb2c25342193d6290a38f2619cb6a818",
+      "mission_file": "Snowblind.mis",
+      "mission_sha256": "166021e02650c4df7448d7280e6fcedd3eae4c3a17724bd760664428a527e398",
+      "variant_caveat": "Original-named base-style archive; retail checksum and exact patch lineage unverified.",
+      "files": [
+        {
+          "filename": "Snowblind.dsc",
+          "bytes": 678,
+          "sha256": "5ac19206383059536ba6dffa91f260d44f0bfb866f2e061127082ecc97bbb57a"
+        },
+        {
+          "filename": "Snowblind.mis",
+          "bytes": 22391,
+          "sha256": "166021e02650c4df7448d7280e6fcedd3eae4c3a17724bd760664428a527e398"
+        },
+        {
+          "filename": "Snowblind.ted",
+          "bytes": 219980,
+          "sha256": "68778b61329b6d9aad18833a06b0755c114ff940fae2911cffdeaeedeaa18b56"
+        },
+        {
+          "filename": "Snowblind.vol",
+          "bytes": 97238,
+          "sha256": "06d66eb440d0742676da29dfd39e2c5348911b10320de58efc94a0c5218b3044"
+        }
+      ]
+    },
+    {
+      "slug": "raindance",
+      "title": "Raindance",
+      "landing_url": "https://library.theexiled.pwnageservers.com/file.php?id=2018",
+      "download_url": "https://library.theexiled.pwnageservers.com/download.php?id=2018",
+      "screenshot_url": "https://library.theexiled.pwnageservers.com/upload/Tribes/Maps/server/1.8/CaptureTheFlag/raindance.jpg",
+      "archive_bytes": 289698,
+      "archive_sha256": "9cfe9527fb3f0c06c7122dd8bc0076ecbd473c631a7ec4b616c3f8be51edaae1",
+      "mission_file": "Raindance.MIS",
+      "mission_sha256": "6979c42f66c533c9710d761b44dbf4871593a330a8ffd55cf3d87335613920ae",
+      "variant_caveat": "Original-named base-style archive; retail checksum and exact patch lineage unverified. DSC lore metadata is internally inconsistent.",
+      "files": [
+        {
+          "filename": "Raindance.MIS",
+          "bytes": 31048,
+          "sha256": "6979c42f66c533c9710d761b44dbf4871593a330a8ffd55cf3d87335613920ae"
+        },
+        {
+          "filename": "Raindance.ted",
+          "bytes": 231556,
+          "sha256": "2fbf5b8ff048f6951905d2386191410f16217a2805b474f5aa6f5dd6418ce31f"
+        },
+        {
+          "filename": "Raindance.vol",
+          "bytes": 206027,
+          "sha256": "7929e9b5d5e6057358a51607678b4425a53d3f391bb86a1e8fda426661f6afe2"
+        },
+        {
+          "filename": "raindance.dsc",
+          "bytes": 711,
+          "sha256": "afff8f32ead83ee091900a0d5b9a82c3ca9e24ddc9f292d7811b7897bec94189"
+        }
+      ]
+    },
+    {
+      "slug": "stonehenge",
+      "title": "Stonehenge",
+      "landing_url": "https://library.theexiled.pwnageservers.com/file.php?id=1914",
+      "download_url": "https://library.theexiled.pwnageservers.com/download.php?id=1914",
+      "screenshot_url": "https://library.theexiled.pwnageservers.com/upload/Tribes/Maps/server/1.8/CaptureTheFlag/stonehenge.jpg",
+      "archive_bytes": 197073,
+      "archive_sha256": "7c7251486c27f64a612dcef1d65b0efb9b6c0194dcdcf085044b03651cae83cb",
+      "mission_file": "Stonehenge.mis",
+      "mission_sha256": "0fa08daf290b1bf6a0cfb1b17d0cd2994f4491155ba02160fd0f35ad39c15479",
+      "variant_caveat": "Original-named base-style archive includes serialized live/saved flag state; retail checksum and exact patch lineage unverified.",
+      "files": [
+        {
+          "filename": "Stonehenge.dsc",
+          "bytes": 592,
+          "sha256": "58c562e1c0c6684b0c565d4b747fd735dbe25d52118301e552830f25a6ca0398"
+        },
+        {
+          "filename": "Stonehenge.mis",
+          "bytes": 21771,
+          "sha256": "0fa08daf290b1bf6a0cfb1b17d0cd2994f4491155ba02160fd0f35ad39c15479"
+        },
+        {
+          "filename": "Stonehenge.ted",
+          "bytes": 156186,
+          "sha256": "5d0cdf8439aa534d888223534791e8a2ac7bba4ca526fba8b923523eba04d1a5"
+        },
+        {
+          "filename": "Stonehenge.vol",
+          "bytes": 100657,
+          "sha256": "7eb3dc8483830af8a58eff2453264553c89cea3b0fb02bf5717ee449e98eb93e"
+        }
+      ]
+    }
+  ],
+  "additional_sources": [
+    {
+      "id": "patch-1-2",
+      "url": "https://tribesarchive.org/t1/patches/1-2/",
+      "type": "Preserved official patch notes",
+      "use": "Map version caveat: Broadside spawns and Dangerous Crossing mission bounds/objects changed in version 1.2."
+    },
+    {
+      "id": "dynamix-interview",
+      "url": "https://tribaloutpost.com/dynamix/interview",
+      "type": "Original developer interview, September 2001",
+      "use": "Broadside interior authorship, original Raindance one-room service-bunker description, iterative layout process."
+    },
+    {
+      "id": "community-heightmaps",
+      "url": "https://github.com/levizoesch/tribes.mapping/tree/4ca392c73b210d52b77572f5f66571291bc8a4f7",
+      "type": "Community UE5 conversion repository",
+      "use": "Possible future terrain cross-check only; converted heights/orientation/scale not calibrated against these mission archives."
+    },
+    {
+      "id": "prima-guide",
+      "url": "https://oldgamesdownload.com/manual/starsiege-tribes-windows-strategy-guide-english/",
+      "type": "1999 official strategy guide archive",
+      "use": "Limited qualitative corroboration in individual dossiers; geometry measurements come from mission files."
+    }
+  ]
+}

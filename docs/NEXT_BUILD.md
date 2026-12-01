@@ -13,9 +13,24 @@
 | [WEAPONS_AND_COMBAT_SPEC.md](WEAPONS_AND_COMBAT_SPEC.md) | HP, weapons, tools, one equipment pack, Medkit, shared energy, deterministic blast movement and death; owns numeric combat defaults |
 | [TRIBES_REFERENCE_RESEARCH.md](TRIBES_REFERENCE_RESEARCH.md) | Primary-source evidence, historical version differences and the boundary between original T1 behavior and Long Feud choices |
 | [AUDIO_SPEC.md](AUDIO_SPEC.md) | Implemented eleven-cue baseline, future weapon/station cues and remaining listening checks |
+| [HUD_AND_UI_SPEC.md](HUD_AND_UI_SPEC.md) | Presentation, persistent status, event channels, menus and feature gates; does not change gameplay ownership |
 | [HANDOFF.md](HANDOFF.md) | Current source boundaries, verified behavior and device limitations |
 
 Read `AGENTS.md` before editing. These contracts supersede the original demo brief wherever it permits instant class changes, omits HP or makes blast impulse optional. Preserve other fixed-step, input, terrain and objective invariants.
+
+## Additional research for later work
+
+The new [map inspiration archive](inspiration-maps/README.md) documents **Broadside, Snowblind, Stonehenge, Dangerous Crossing and Raindance**, with pinned mission data, measured placement diagrams, gameplay analysis and future reconstruction briefs. The user has explicitly deferred building these maps.
+
+Historical values and later map proposals in this archive do not override the current contracts or automatically become milestones A–F below.
+
+[Map items and base systems](map-items/README.md) extends the evidence for inventory/class-change stations, generators, solar panels, defenses, deployables and their damage, repair and interaction models. This is preparation for later equipment milestones; the current station build still uses its explicit simpler rules.
+
+[Weapons and equipment](weapons/README.md) covers the full original arsenal and support items, including hand grenades, mines, beacons and targeting lasers, and audits what the current game/specs already contain. It also records the user's requested Haddaway cue for a future laser finder. Historical values and later expansion proposals do not override this build's chosen slot counts, packs, HP, weapon set or milestones A–F.
+
+## HUD and GUI track
+
+The [four-game interface research](hud-ui/README.md), [HUD/UI contract](HUD_AND_UI_SPEC.md) and [implementation plan](plans/PLAN_HUD_AND_UI.md) are ready for a coding agent. UI-0–UI-3 can start against the current A/B exercise; station, Repair drill, arsenal and later multiplayer views follow real feature dependencies. This parallel presentation track does not change A–F gameplay scope. Coordinate edits to shared input, HUD and audio modules. The mockup is a design review, not an implemented match.
 
 ## Required player experience
 

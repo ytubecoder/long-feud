@@ -83,22 +83,24 @@ test('a fired projectile hits a visible nearby target and starts its respawn tim
   const game = createGame();
   const player = createPlayer();
   const target = game.targets[0];
+  // One disc is 75 HP. A fresh practice target has 100, so this shot is the killing blow.
+  target.hp = 70;
   // The eight-metre firing position is above the local slope, with a clear shot.
   const firingPosition = { x: target.position.x - 8, y: target.position.y - eyeHeight + 0.08, z: target.position.z };
   stepAt(game, player, firingPosition, firingPosition, { ...still, fire: true });
-  for (let tick = 0; tick < 12 && game.hits === 0; tick++) {
+  for (let tick = 0; tick < 20 && game.hits === 0; tick++) {
     stepAt(game, player, firingPosition);
   }
   assert.equal(game.hits, 1);
   assert.ok(target.respawn > 0);
   assert.equal(game.projectiles.length, 0);
-  assert.ok(game.events.some(event => event.type === 'hit'));
+  assert.ok(game.events.some(event => event.type === 'damage_applied' && event.kind === 'practice'));
 });
 
 test('projectiles expire after their maximum lifetime', () => {
   const game = createGame();
   const player = createPlayer();
-  game.projectiles.push({ id: 0, age: 5.999, position: { x: 0, y: 500, z: 0 }, velocity: { x: 1, y: 0, z: 0 } });
+  game.projectiles.push({ id: 0, age: 6.499, position: { x: 0, y: 500, z: 0 }, velocity: { x: 1, y: 0, z: 0 } });
   stepAt(game, player, player.position);
   assert.equal(game.projectiles.length, 0);
   assert.equal(game.hits, 0);

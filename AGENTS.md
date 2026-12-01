@@ -1,8 +1,10 @@
 # Project guidance
 
-Read `README.md`, `docs/DEMO_SPEC.md` and `docs/HANDOFF.md` before changing the game. Read `docs/SETTING.md` before introducing lore. The setting is provisional original fiction; historical Tribes material belongs in `docs/ORIGINAL_TRIBES_RESEARCH.md` and `docs/TRIBES_REFERENCE_RESEARCH.md`.
+Read `README.md`, `docs/DEMO_SPEC.md` and `docs/HANDOFF.md` before changing the game. Read `docs/SETTING.md` before introducing lore. The setting is provisional original fiction; historical Tribes material belongs in `docs/ORIGINAL_TRIBES_RESEARCH.md`, `docs/TRIBES_REFERENCE_RESEARCH.md` and the topic archives `docs/inspiration-maps/`, `docs/map-items/`, `docs/weapons/` and `docs/hud-ui/`. The five inspiration maps and expanded equipment reference are research for later work, not automatic additions to the current build scope. Preserve source provenance and the distinction between historical facts and Long Feud choices.
 
 For the next gameplay/level build, read `docs/NEXT_BUILD.md` and its linked map, station/loadout and weapon/combat specifications. They supersede the prototype's anywhere class-switch and optional-explosion rules. These are implementation assignments, not claims that the systems already exist.
+
+For HUD, GUI, menus or notification work, read `docs/HUD_AND_UI_SPEC.md`, `docs/hud-ui/CURRENT_UI_AUDIT.md` and `docs/plans/PLAN_HUD_AND_UI.md`. The audit is a pinned snapshot; inspect the merged runtime. The design preview is documentation, and multiplayer/chat/scoreboard surfaces require real supporting systems. Preserve equipped versus queued loadouts, absolute HP on refit, consumed Medkits and solo versus match-clock semantics.
 
 For visual, asset or presentation changes, read `docs/ART_DIRECTION.md` and `docs/ART_PIPELINE.md`, then the relevant plate in `docs/ART_CATALOG.md`. Treat the paintings as composition and material references; they do not establish measured geometry, new gameplay or final faction insignia.
 

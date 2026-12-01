@@ -1,12 +1,12 @@
 import { HOME, WORLD_SIZE, heightAt, normalAt } from './terrain.js';
+import { SUITS, SEPARATION_SPEED } from './weapons.js';
+import { createEquippedLoadout } from './loadouts.js';
+import { rechargeRate } from './resources.js';
 
 export const FIXED_DT = 1 / 120;
 export const GRAVITY = 20;
-export const ARMOURS = Object.freeze({
-  light: Object.freeze({ name: 'Light', eyeHeight: 1.7, walkSpeed: 11, jumpImpulse: 8.5, jetUp: 33, jetSide: 14, drain: 22, recharge: 21, skiSteer: 10, skiPush: 12 }),
-  medium: Object.freeze({ name: 'Medium', eyeHeight: 1.85, walkSpeed: 9, jumpImpulse: 7.8, jetUp: 30, jetSide: 11, drain: 25, recharge: 20, skiSteer: 8, skiPush: 10 }),
-  heavy: Object.freeze({ name: 'Heavy', eyeHeight: 2.05, walkSpeed: 7, jumpImpulse: 7, jetUp: 27, jetSide: 8, drain: 29, recharge: 19, skiSteer: 5, skiPush: 8 }),
-});
+/** Suit records live in weapons.js. Movement code keeps this name. */
+export const ARMOURS = SUITS;
 
 const SKIN = 0.035;
 const SKI_DRAG = 0.028;
@@ -33,11 +33,19 @@ export function createPlayer(armourId = 'light', spawn = HOME) {
   const id = ARMOURS[armourId] ? armourId : 'light';
   const x = clamp(Number.isFinite(spawn?.x) ? spawn.x : HOME.x, -LIMIT, LIMIT);
   const z = clamp(Number.isFinite(spawn?.z) ? spawn.z : HOME.z, -LIMIT, LIMIT);
+  const loadout = createEquippedLoadout(id);
   return {
     position: { x, y: heightAt(x, z) + SKIN, z },
     velocity: { x: 0, y: 0, z: 0 },
-    energy: 100, grounded: true, armourId: id, jetting: false,
+    // Canonical pool is a fraction. Display percent is 100 * energy.
+    energy: 1, grounded: true, armourId: id, jetting: false,
     recovering: false, resetCount: 0,
+    hp: ARMOURS[id].maxHp, maxHp: ARMOURS[id].maxHp, alive: true, teamId: 'home',
+    pack: loadout.pack, medkits: loadout.medkits, medkit: null, ammo: loadout.ammo,
+    slots: loadout.slots, selectedIndex: loadout.selectedIndex, selected: loadout.selected,
+    itemState: loadout.itemState, spin: 0, equipDelay: 0,
+    shieldActive: false, shieldLockout: 0, shieldDepleted: false,
+    lastDamageTick: -1, blastDetached: false,
   };
 }
 
@@ -55,13 +63,13 @@ function invalid(state) {
 }
 
 /** Advance player state; the caller supplies edge-triggered jumpPressed once only. */
-export function stepPlayer(state, input = {}, dt = FIXED_DT) {
+export function stepPlayer(state, input = {}, dt = FIXED_DT, options = {}) {
   if (invalid(state)) { recover(state); return state; }
   if (!(dt > 0) || !Number.isFinite(dt)) return state;
   dt = Math.min(dt, 0.1);
   if (!ARMOURS[state.armourId]) state.armourId = 'light';
   const armour = ARMOURS[state.armourId];
-  state.energy = clamp(state.energy, 0, 100);
+  state.energy = clamp(state.energy, 0, 1);
   state.recovering = false;
   let forward = clamp(Number.isFinite(input.forward) ? input.forward : 0, -1, 1);
   let right = clamp(Number.isFinite(input.right) ? input.right : 0, -1, 1);
@@ -71,6 +79,10 @@ export function stepPlayer(state, input = {}, dt = FIXED_DT) {
   const direction = { x: -Math.sin(yaw) * forward + Math.cos(yaw) * right, y: 0, z: -Math.cos(yaw) * forward - Math.sin(yaw) * right };
   const ski = Boolean(input.ski);
   const jetHeld = Boolean(input.jet);
+  // Combat debits the shared pool once per tick and passes the paid fraction.
+  // An unmanaged step drains inside each substep, matching the pre-combat controller.
+  const manageEnergy = options.energyManaged === true;
+  const jetFraction = manageEnergy && jetHeld && Number.isFinite(options.jetFraction) ? Math.max(0, options.jetFraction) : 0;
   if (input.jumpPressed && state.grounded) {
     state.velocity.y += armour.jumpImpulse;
     state.grounded = false;
@@ -78,16 +90,18 @@ export function stepPlayer(state, input = {}, dt = FIXED_DT) {
   // Time and distance limits jointly prevent tunnelling across terrain ridges.
   const substeps = Math.max(1, Math.ceil(dt / FIXED_DT), Math.ceil((length(state.velocity) + 65 * dt) * dt / 0.65));
   const h = dt / Math.min(substeps, 128);
-  for (let i = 0; i < Math.min(substeps, 128); i++) integrate(state, direction, ski, jetHeld, armour, h);
+  for (let i = 0; i < Math.min(substeps, 128); i++) integrate(state, direction, ski, jetHeld, jetFraction, armour, h, manageEnergy);
   if (invalid(state)) recover(state);
   return state;
 }
 
-function integrate(state, direction, ski, jetHeld, armour, dt) {
+function integrate(state, direction, ski, jetHeld, jetFraction, armour, dt, manageEnergy) {
   const p = state.position, v = state.velocity;
   const ground = heightAt(p.x, p.z), n = normalAt(p.x, p.z);
   const separation = dot(v, n);
-  const onGround = p.y - ground <= SKIN + 0.025 && separation <= 0.02;
+  // Above SEPARATION_SPEED the boots are airborne, so a blast launch is not
+  // overwritten by the ski-off walking assignment on this contact.
+  const onGround = p.y - ground <= SKIN + 0.025 && separation <= SEPARATION_SPEED;
   state.grounded = onGround;
   let ax = 0, ay = -GRAVITY, az = 0;
 
@@ -130,17 +144,29 @@ function integrate(state, direction, ski, jetHeld, armour, dt) {
     }
   }
 
-  // Energy only recharges when the pilot releases the jet input, including at zero.
-  state.jetting = jetHeld && state.energy > 0;
-  if (jetHeld) {
-    const consumed = Math.min(state.energy, armour.drain * dt);
-    const fraction = consumed / (armour.drain * dt);
-    ax += direction.x * armour.jetSide * fraction;
-    ay += armour.jetUp * fraction;
-    az += direction.z * armour.jetSide * fraction;
+  if (manageEnergy) {
+    state.jetting = jetHeld && jetFraction > 0;
+    if (state.jetting) {
+      ax += direction.x * armour.jetSide * jetFraction;
+      ay += armour.jetUp * jetFraction;
+      az += direction.z * armour.jetSide * jetFraction;
+    }
+  } else if (jetHeld) {
+    // Same order as the pre-combat controller: the flag sees energy before the debit,
+    // and a tick that exhausts the pool mid-substep stops thrusting on the next one.
+    const demand = armour.drain * dt;
+    const consumed = Math.min(state.energy, demand);
+    const fraction = consumed / demand;
+    state.jetting = state.energy > 0;
+    if (fraction > 0) {
+      ax += direction.x * armour.jetSide * fraction;
+      ay += armour.jetUp * fraction;
+      az += direction.z * armour.jetSide * fraction;
+    }
     state.energy = Math.max(0, state.energy - consumed);
   } else {
-    state.energy = Math.min(100, state.energy + armour.recharge * dt);
+    state.jetting = false;
+    state.energy = Math.min(1, state.energy + rechargeRate(armour, state.pack) * dt);
   }
 
   v.x += ax * dt; v.y += ay * dt; v.z += az * dt;
@@ -166,8 +192,18 @@ function integrate(state, direction, ski, jetHeld, armour, dt) {
     const contact = normalAt(p.x, p.z);
     const inward = dot(v, contact);
     if (inward < 0) { v.x -= contact.x * inward; v.y -= contact.y * inward; v.z -= contact.z * inward; }
-    state.grounded = dot(v, contact) <= 0.02;
+    state.grounded = dot(v, contact) <= SEPARATION_SPEED;
+    state.blastDetached = false;
     // Apply walking on the landing substep, rather than coasting until the next tick.
     if (!ski && state.grounded) setWalkingVelocity(v, direction, contact, armour);
+  } else if (state.blastDetached && onGround && !ski && dot(v, normalAt(p.x, p.z)) <= SEPARATION_SPEED) {
+    // A blast can leave ski-off boots in the contact band with the descent
+    // already cancelled by walking. Only that pending landing may snap to the
+    // skin. Ordinary crests and jumps never set the flag.
+    p.y = floor;
+    const contact = normalAt(p.x, p.z);
+    state.grounded = true;
+    state.blastDetached = false;
+    setWalkingVelocity(v, direction, contact, armour);
   }
 }
