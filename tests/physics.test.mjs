@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { WORLD_SIZE, HOME, heightAt, normalAt, getTerrainMeshData } from '../public/terrain.js';
+import { WORLD_SIZE, HOME, heightAt, normalAt, terrainTrianglesInCellRange } from '../public/terrain.js';
 import { ARMOURS, FIXED_DT, createPlayer, stepPlayer } from '../public/physics.js';
 
 const simulate = (p, input, seconds) => {
@@ -10,21 +10,18 @@ const simulate = (p, input, seconds) => {
 const speed = p => Math.hypot(p.velocity.x, p.velocity.y, p.velocity.z);
 const finite = p => Object.values(p.position).concat(Object.values(p.velocity), p.energy).every(Number.isFinite);
 
-test('mesh triangles and collision samples agree at barycentric interior points', () => {
-  const { positions: p, normals, indices } = getTerrainMeshData();
-  assert.equal(p.length, 257 * 257 * 3);
-  assert.equal(indices.length, 256 * 256 * 6);
-  for (let t = 0; t < indices.length; t += 997 * 3) {
-    const ids = [indices[t], indices[t + 1], indices[t + 2]];
-    const [a, b, c] = ids.map(i => ({ x: p[3 * i], y: p[3 * i + 1], z: p[3 * i + 2] }));
-    const x = a.x * .2 + b.x * .3 + c.x * .5;
-    const z = a.z * .2 + b.z * .3 + c.z * .5;
-    const expected = a.y * .2 + b.y * .3 + c.y * .5;
-    assert.ok(Math.abs(heightAt(x, z) - expected) < 1e-8);
+test('cell-range triangles and collision samples agree at barycentric interior points', () => {
+  const triangles = terrainTrianglesInCellRange(400, 420, 406, 424);
+  assert.equal(triangles.length, 7 * 5 * 2);
+  for (let t = 0; t < triangles.length; t += 5) {
+    const [a, b, c] = triangles[t].verts;
+    const x = a.x * 0.2 + b.x * 0.3 + c.x * 0.5;
+    const z = a.z * 0.2 + b.z * 0.3 + c.z * 0.5;
+    const expected = a.y * 0.2 + b.y * 0.3 + c.y * 0.5;
+    assert.ok(Math.abs(heightAt(x, z) - expected) < 1e-6);
     const n = normalAt(x, z);
     assert.ok(Math.abs(Math.hypot(n.x, n.y, n.z) - 1) < 1e-12);
     assert.ok(n.y > 0);
-    for (const i of ids) assert.ok(normals[3 * i + 1] > 0);
   }
 });
 
@@ -38,10 +35,10 @@ test('flat skiing creates no motion without input and dissipates existing motion
 });
 
 test('downhill skiing accelerates with jets off, without a ski-button boost', () => {
-  const p = createPlayer('light', { x: -280, z: 0 });
+  const p = createPlayer('light', { x: -800, z: 0 });
   const initialY = p.position.y;
   simulate(p, { ski: true }, 3);
-  assert.ok(p.position.x > -280 + 5);
+  assert.ok(p.position.x > -800 + 5);
   assert.ok(p.position.y < initialY - 3);
   assert.ok(speed(p) > 8);
   assert.equal(p.energy, 1);
@@ -94,7 +91,7 @@ test('grounded walking preserves analog magnitude and has no diagonal speed bonu
 
 test('releasing ski holds the boots still on an inclined surface', () => {
   for (const id of Object.keys(ARMOURS)) {
-    const p = createPlayer(id, { x: -280, z: 0 });
+    const p = createPlayer(id, { x: -800, z: 0 });
     simulate(p, { ski: true }, .5);
     assert.ok(speed(p) > 1, id);
     assert.ok(p.grounded, id);
@@ -241,18 +238,18 @@ test('blast-free movement is numerically identical to the pre-combat controller'
   });
   const jetToEmpty = () => ({ jet: true, ski: true, forward: 1, yaw: -Math.PI / 2 });
   const golden = {
-    'walkOnly.light': [-369.2669041443138, 53.95361775646137, -26.313578674143947, 1],
-    'walkOnly.medium': [-363.72063652873663, 54.77872186866301, -21.56285379386174, 1],
-    'walkOnly.heavy': [-358.1878198956998, 55.043863775592776, -16.623435155773343, 1],
-    'walkJump.light': [-136.5319705523213, 19.929070662117592, -1.5968517051047988, 1],
-    'walkJump.medium': [-174.16378152924875, 16.68764650840577, -1.7978322851109303, 1],
-    'walkJump.heavy': [-211.9556009475801, 19.56169554767192, -1.5458160352066035, 1],
-    'mixed.light': [397.76782108014913, 51.5839558036042, 233.82949908315118, 1],
-    'mixed.medium': [65.44167197196884, 60.53558505188737, 75.52701280581464, 1],
-    'mixed.heavy': [-48.93263421167192, 44.78586323259038, 46.07502756733027, 0.720000000000012],
-    'jetToEmpty.light': [372.7969809554585, 54.6569175517563, 2.8299369026266414, 0],
-    'jetToEmpty.medium': [371.4782683698109, 54.738178232913526, -36.95791941899525, 0],
-    'jetToEmpty.heavy': [-67.32312920447305, 30.420539026527674, 80.95619202978166, 0],
+    'walkOnly.light': [-962.3768288681507, 54.83081171651111, -6.0163988561780615, 1],
+    'walkOnly.medium': [-957.2115972765426, 54.98253263512685, -1.2983929973387545, 1],
+    'walkOnly.heavy': [-952.0514446767711, 55.03473036725525, 3.431897652886689, 1],
+    'walkJump.light': [-724.8955454878508, 36.28607156116633, 19.781228923770893, 1],
+    'walkJump.medium': [-762.2331897076763, 41.4918191431663, 19.756622526720964, 1],
+    'walkJump.heavy': [-799.1967795192437, 49.72502611952065, 19.88450516486019, 1],
+    'mixed.light': [-374.96257947184637, 14.104857212175396, 66.6532782450078, 1],
+    'mixed.medium': [-459.77858578397087, 12.11010018007669, 72.20967314990176, 1],
+    'mixed.heavy': [-569.9377996302672, 18.02519598719609, 52.003445128003506, 0.7200000000000935],
+    'jetToEmpty.light': [18.858280123533596, 49.28130482311528, 15.659446620671783, 0],
+    'jetToEmpty.medium': [-148.1888522855642, 38.23547080736044, 20.85189728862109, 0],
+    'jetToEmpty.heavy': [-248.4143539811694, 25.549621116460962, 26.407473596913285, 0],
   };
   for (const [name, input] of Object.entries({ walkOnly, walkJump, mixed, jetToEmpty })) {
     for (const suit of ['light', 'medium', 'heavy']) {

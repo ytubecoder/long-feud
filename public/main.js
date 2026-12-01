@@ -1,11 +1,13 @@
 import * as THREE from './vendor/three.module.js';
 import { ARMOURS, FIXED_DT, createPlayer } from './physics.js';
-import { WORLD_SIZE, HOME, ENEMY, heightAt, normalAt, getTerrainMeshData } from './terrain.js';
+import { WORLD_SIZE, HOME_FLAG, ENEMY_FLAG, HOME_FACING, heightAt, normalAt } from './terrain.js';
+import { routeMarkers, boundary as boundaryRules } from './levels/relay-valley.js';
 import { createInput } from './input.js';
 import { createGame, stepSimulation, resetGame, formatTime, flagPosition } from './game.js';
 import { discVelocity } from './combat.js';
 import { WEAPONS } from './weapons.js';
 import { WORLD_ART, addWorldArt, createLauncher } from './world-art.js';
+import { createTerrainView } from './terrain-view.js';
 import { createGameAudio } from './audio.js';
 
 const $=id=>document.getElementById(id);
@@ -24,7 +26,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)sound.pause
 window.addEventListener('pagehide',()=>sound.pause());
 let renderer;
 try {
-  renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
+  renderer=new THREE.WebGLRenderer({canvas,antialias:true,logarithmicDepthBuffer:true,powerPreference:'high-performance'});
 } catch(error) {
   $('failure').hidden=false;
   $('failure-message').textContent='This demo needs WebGL 2. Try a current browser with hardware acceleration enabled.';
@@ -36,22 +38,9 @@ renderer.outputColorSpace=THREE.SRGBColorSpace;
 renderer.toneMapping=THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure=1.05;
 const scene=new THREE.Scene();
-const camera=new THREE.PerspectiveCamera(80,innerWidth/innerHeight,.08,5500);camera.rotation.order='YXZ';
-addWorldArt(scene,{worldSize:WORLD_SIZE,heightAt});
-
-// Shared terrain data is the collision surface; vertices receive readable slope/altitude colour.
-const data=getTerrainMeshData();
-const terrainGeometry=new THREE.BufferGeometry();terrainGeometry.setAttribute('position',new THREE.BufferAttribute(data.positions,3));
-terrainGeometry.setAttribute('normal',new THREE.BufferAttribute(data.normals,3));terrainGeometry.setIndex(new THREE.BufferAttribute(data.indices,1));
-const colors=new Float32Array(data.positions.length),low=new THREE.Color(WORLD_ART.terrainLow),high=new THREE.Color(WORLD_ART.terrainHigh),rock=new THREE.Color(WORLD_ART.terrainRock);
-for(let i=0;i<data.positions.length;i+=3){
-  const h=data.positions[i+1],slope=1-data.normals[i+1];
-  const variation=.035*Math.sin(data.positions[i]*.14)*Math.cos(data.positions[i+2]*.12);
-  const c=low.clone().lerp(high,THREE.MathUtils.clamp((h+12)/110+variation,0,1)).lerp(rock,Math.min(1,slope*2.7));
-  colors[i]=c.r;colors[i+1]=c.g;colors[i+2]=c.b;
-}
-terrainGeometry.setAttribute('color',new THREE.BufferAttribute(colors,3));
-scene.add(new THREE.Mesh(terrainGeometry,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,metalness:0})));
+const camera=new THREE.PerspectiveCamera(80,innerWidth/innerHeight,.08,40000);camera.rotation.order='YXZ';
+const world=addWorldArt(scene,{worldSize:WORLD_SIZE,heightAt});
+const terrainView=createTerrainView(scene);
 
 const cyan=WORLD_ART.home,amber=WORLD_ART.enemy;
 function makeOutpost(point,color,label) {
@@ -73,14 +62,25 @@ function makeOutpost(point,color,label) {
   }
   scene.add(group);return {group,banner,beam,crown};
 }
-const homeStand=makeOutpost(HOME,cyan,'Home'),enemyStand=makeOutpost(ENEMY,amber,'Enemy');
-// Translucent route projections are non-solid cues; the skiing lines stay open.
-const routeGeometry=new THREE.CylinderGeometry(.1,.22,1.5,6,1,true);
-const routeMaterials=[cyan,amber].map(color=>new THREE.MeshBasicMaterial({color,transparent:true,opacity:.4,depthWrite:false,side:THREE.DoubleSide}));
-for(let i=0;i<20;i++){
-  const x=-300+i*31,z=(i%2===0?1:-1)*(16+Math.sin(i*.5)*5);
-  const marker=new THREE.Mesh(routeGeometry,routeMaterials[i<10?0:1]);marker.name='Non-solid route projection';marker.position.set(x,heightAt(x,z)+.7,z);scene.add(marker);
-}
+const homeStand=makeOutpost(HOME_FLAG,cyan,'Home'),enemyStand=makeOutpost(ENEMY_FLAG,amber,'Enemy');
+// One merged ground mark for the north-flank cues. Flush with the ground, non-solid.
+const routePositions=[],routeNormals=[],routeColors=[],routeIndices=[];
+const routeCyan=new THREE.Color(cyan),routeAmber=new THREE.Color(amber);
+routeMarkers.forEach((mark,i)=>{
+  const y=heightAt(mark.x,mark.z)+.04,color=i<routeMarkers.length/2?routeCyan:routeAmber;
+  const base=routePositions.length/3,hx=1.4,hz=.45;
+  for(const [ox,oz] of [[-hx,-hz],[hx,-hz],[-hx,hz],[hx,hz]]){
+    routePositions.push(mark.x+ox,y,mark.z+oz);routeNormals.push(0,1,0);routeColors.push(color.r,color.g,color.b);
+  }
+  routeIndices.push(base,base+2,base+1,base+1,base+2,base+3);
+});
+const routeGeometry=new THREE.BufferGeometry();
+routeGeometry.setAttribute('position',new THREE.Float32BufferAttribute(routePositions,3));
+routeGeometry.setAttribute('normal',new THREE.Float32BufferAttribute(routeNormals,3));
+routeGeometry.setAttribute('color',new THREE.Float32BufferAttribute(routeColors,3));
+routeGeometry.setIndex(routeIndices);
+const routeMarks=new THREE.Mesh(routeGeometry,new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:.85,depthWrite:false,side:THREE.DoubleSide}));
+routeMarks.name='Non-solid route marks';scene.add(routeMarks);
 
 let player=createPlayer('light'),game=createGame(),previous={...player.position},accumulator=0,lastTime=0,started=false,noticeTimer=0,hitTimer=0;
 const projectileMeshes=new Map(),targetMeshes=new Map(),effects=[];
@@ -114,7 +114,7 @@ function failAttempt(){
 }
 function reset(suit=player.armourId){
   sound.reset();
-  player=createPlayer(suit);previous={...player.position};resetGame(game);input.clear();input.setOrientation(-Math.PI/2);accumulator=0;
+  player=createPlayer(suit);previous={...player.position};resetGame(game);input.clear();input.setOrientation(HOME_FACING);accumulator=0;
   for(const view of projectileMeshes.values()){scene.remove(view.mesh);scene.remove(view.trail);view.trail.geometry.dispose();}projectileMeshes.clear();
   for(const effect of effects){scene.remove(effect.mesh);effect.mesh.material.dispose();}effects.length=0;
   for(const button of document.querySelectorAll('[data-suit]'))button.setAttribute('aria-pressed',String(button.dataset.suit===suit));
@@ -123,6 +123,7 @@ function reset(suit=player.armourId){
   notify(`${ARMOURS[suit].name||suit} suit ready. Recover the amber standard.`,2.5);
 }
 const input=createInput(canvas,{onPause:pause,onReset:()=>reset(),onNotice:notify});
+input.setOrientation(HOME_FACING);
 $('start-button').addEventListener('click',()=>{if(game.phase==='failed'||player.alive===false)reset();void sound.start();started=true;document.body.classList.add('playing');input.start();accumulator=0;lastTime=performance.now();});
 $('pause-button').addEventListener('click',pause);
 $('restart-button').addEventListener('click',()=>{reset();$('menu-title').innerHTML='Own the<br><em>momentum.</em>';$('start-button').textContent='Enter the valley';});
@@ -229,7 +230,18 @@ function hud(){
   $('medkit-progress').textContent=player.medkit?` ${Math.min(100,Math.round(100*player.medkit.delivered/35))}%`:'';
   $('motion-state').textContent=input.state.jet&&player.energy>0?'JETS ACTIVE':!player.grounded?'AIRBORNE':input.state.ski?'SKIING':'ON FOOT';
   $('run-time').textContent=formatTime(game.elapsed);$('hit-count').textContent=String(game.hits);
-  const home=game.phase==='carrying'||game.phase==='complete',point=home?HOME:ENEMY;
+  const home=game.phase==='carrying'||game.phase==='complete',point=home?HOME_FLAG:ENEMY_FLAG;
+  const boundaryWarning=$('boundary-warning');
+  const showBoundary=input.state.active&&game.phase!=='failed'&&game.phase!=='complete'&&(game.outsideMission||game.boundaryTime<boundaryRules.countdownSeconds);
+  if(boundaryWarning.hidden===showBoundary){
+    boundaryWarning.hidden=!showBoundary;
+    if(showBoundary) $('boundary-message').textContent='Return to the mission area';
+  }
+  if(showBoundary){
+    const timeText=game.boundaryTime.toFixed(1);
+    const timeNode=$('boundary-time');
+    if(timeNode.textContent!==timeText) timeNode.textContent=timeText;
+  }
   const distance=Math.round(Math.hypot(point.x-player.position.x,point.z-player.position.z));
   $('objective-title').textContent=game.phase==='complete'?'Standard secured — exercise complete':home?'Return the standard home':'Recover the enemy standard';
   $('objective-distance').textContent=game.phase==='complete'?`${formatTime(game.elapsed)} · R to restart`:`${home?'Home':'Enemy'} outpost · ${distance} m`;
@@ -260,8 +272,14 @@ function frame(timeMs){
     }
   }else{accumulator=0;previous={...player.position};}
   const alpha=input.state.active?accumulator/FIXED_DT:1;
-  camera.position.set(previous.x+(player.position.x-previous.x)*alpha,previous.y+(player.position.y-previous.y)*alpha+(ARMOURS[player.armourId].eyeHeight||1.8),previous.z+(player.position.z-previous.z)*alpha);
+  const eye=ARMOURS[player.armourId].eyeHeight||1.8;
+  const camX=previous.x+(player.position.x-previous.x)*alpha;
+  const camY=previous.y+(player.position.y-previous.y)*alpha+eye;
+  const camZ=previous.z+(player.position.z-previous.z)*alpha;
+  camera.position.set(camX,camY,camZ);
+  world.sky.position.set(camX,camY,camZ);
   camera.rotation.set(input.state.pitch,input.state.yaw,0,'YXZ');
+  terrainView.update(camX,camZ,input.state.yaw);
   sound.update(player,input.state,normalAt(player.position.x,player.position.z));
   renderObjects(input.state.active?frameDt:0);
   if(noticeTimer>0){noticeTimer-=frameDt;if(noticeTimer<=0)$('notice').style.opacity='0';}
@@ -272,4 +290,4 @@ window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camer
 canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();pause();$('failure').hidden=false;$('failure-message').textContent='The graphics context was lost. Reload the page to restart the demo.';});
 renderer.setAnimationLoop(frame);
 // Read-only diagnostics are intentionally exposed for manual QA, without a gameplay bypass.
-window.longFeudDiagnostics=()=>({phase:game.phase,position:{...player.position},velocity:{...player.velocity},energy:player.energy,hp:player.hp,disc:player.ammo?.disc??0,ammo:{...player.ammo},selected:player.selected,slots:[...(player.slots||[])],shield:player.shieldActive,pack:player.pack,medkits:player.medkits,alive:player.alive,suit:player.armourId,hits:game.hits,elapsed:game.elapsed,renderer:renderer.info.render,audio:sound.getStatus()});
+window.longFeudDiagnostics=()=>({phase:game.phase,position:{...player.position},velocity:{...player.velocity},energy:player.energy,hp:player.hp,disc:player.ammo?.disc??0,ammo:{...player.ammo},selected:player.selected,slots:[...(player.slots||[])],shield:player.shieldActive,pack:player.pack,medkits:player.medkits,alive:player.alive,suit:player.armourId,hits:game.hits,elapsed:game.elapsed,boundaryTime:game.boundaryTime,outsideMission:game.outsideMission,terrain:terrainView.stats(),renderer:renderer.info.render,audio:sound.getStatus()});

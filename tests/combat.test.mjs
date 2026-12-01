@@ -6,7 +6,7 @@ import {
   aimFromAngles, blastPolicy, cameraRight, capsuleOf, discAxialDistance, discAxialSpeed,
   discEndPosition, discVelocity, explodeDisc,
 } from '../public/combat.js';
-import { HOME, heightAt } from '../public/terrain.js';
+import { HOME, HOME_FLAG, heightAt } from '../public/terrain.js';
 import { SUITS } from '../public/weapons.js';
 
 const DT = FIXED_DT;
@@ -507,7 +507,7 @@ test('medkit heals once, stops on damage, and does not overheal', () => {
 test('a lethal self-blast fails the attempt once and reset clears combat state', () => {
   const game = createGame();
   const player = createPlayer();
-  const flag = flagPosition(HOME);
+  const flag = flagPosition(HOME_FLAG);
   const previous = { ...flag, x: flag.x - 20 };
   player.position = { ...flag };
   player.hp = 20;
