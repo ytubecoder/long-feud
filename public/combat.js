@@ -9,6 +9,7 @@ import {
 } from './weapons.js';
 import { takeContinuous } from './resources.js';
 import { cycleSlot, selectSlot } from './loadouts.js';
+import { advanceHandGrenades, resolveHandGrenade } from './throwables.js';
 
 const DISC = WEAPONS.disc;
 const HALF = WORLD_SIZE / 2;
@@ -846,6 +847,7 @@ export function beginCombatTick(game, player, input = {}, dt = 1 / 120, eyeHeigh
   if (held?.id === 'chaingun' && input.fire && !(player.equipDelay > 0)) player.spin = (player.spin || 0) + dt;
   else player.spin = 0;
   tryFire(game, player, input, dt, eyeHeight);
+  resolveHandGrenade(game, player, input, eyeHeight);
   return game;
 }
 
@@ -1125,6 +1127,7 @@ export function endCombatTick(game, player, dt = 1 / 120, motion = null) {
     detonateShell(game, player, impact.projectile, impact.hit, { start, end, t: impact.hit?.t ?? 1 }, impact.weapon);
   }
   game.projectiles = kept;
+  advanceHandGrenades(game, player, dt, { start, end });
   if (player.alive !== false && !game.events.some((event) => event.type === 'damage_applied' && event.kind === 'player' && event.rawDamage > 0)) {
     advanceMedkit(game, player, dt);
   }

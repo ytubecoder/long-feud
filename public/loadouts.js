@@ -3,7 +3,7 @@
  * Pure data. Stations, refit and the preset editor are a later milestone.
  */
 import {
-  AMMO_CAPACITY, DEFAULT_PRESETS, EQUIP_DELAY, SUITS, WEAPONS,
+  AMMO_CAPACITY, DEFAULT_PRESETS, EQUIP_DELAY, SUITS, THROWABLES, WEAPONS,
 } from './weapons.js';
 
 export const PACKS = Object.freeze({
@@ -132,6 +132,80 @@ export function selectSlot(player, slotNumber) {
   if (!player.itemState) player.itemState = {};
   if (!player.itemState[itemId]) player.itemState[itemId] = { cooldown: 0, shotIndex: 0 };
   return { ok: true, reason: '', changed: true, itemId };
+}
+
+const HAND_KEYS = ['handGrenade', 'mine', 'beacon'];
+
+/** Full carried counts for one suit. Missing or unknown suits use light. */
+export function handPoolsFor(suitId) {
+  const id = SUITS[suitId] ? suitId : 'light';
+  const pools = {};
+  for (const key of HAND_KEYS) pools[key] = THROWABLES.pools[key][id];
+  return pools;
+}
+
+/** Serialisable throwable fields from section 2.2. Pools start full. */
+export function freshThrowableActor(suitId) {
+  const hand = handPoolsFor(suitId);
+  return {
+    hand,
+    handSupply: { handGrenade: 0, mine: 0, beacon: 0 },
+    throwReadyTick: 0,
+    throwCharge: null,
+    throwLatch: false,
+    finder: {
+      active: false,
+      startTick: null,
+      needsRelease: false,
+      point: null,
+      normal: null,
+      hitKind: null,
+      range: null,
+    },
+    finderCueReadyTick: 0,
+    rejectNoticeTick: {},
+  };
+}
+
+/** Spawn and Restart grant. Replaces any previous throwable actor fields. */
+export function grantSpawnHand(player) {
+  Object.assign(player, freshThrowableActor(player?.armourId || 'light'));
+  return player;
+}
+
+/**
+ * First tick of an actor that physics created without hand fields.
+ * Does nothing once `hand` exists, so a spent pool is not refilled.
+ */
+export function ensureHandState(player) {
+  if (!player || player.hand) return player;
+  return grantSpawnHand(player);
+}
+
+/**
+ * Refit clamp. Counts fall to the new suit's capacity. Nothing is granted.
+ * Throw lock and the finder cue cooldown stay. A charge is canceled because
+ * a throw would already have stopped service. Supply fractions are dropped.
+ */
+export function refitHandPools(player, suitId, game = null) {
+  if (player.throwCharge) {
+    player.throwCharge = null;
+    player.throwLatch = false;
+    if (game) {
+      game.events = game.events || [];
+      game.events.push({
+        type: 'hand_grenade_charge_canceled', tick: game.tick || 0, reason: 'refit',
+      });
+    }
+  }
+  const cap = handPoolsFor(suitId);
+  if (!player.hand) player.hand = { handGrenade: 0, mine: 0, beacon: 0 };
+  for (const key of HAND_KEYS) {
+    const carried = Number.isFinite(player.hand[key]) ? player.hand[key] : 0;
+    player.hand[key] = Math.min(carried, cap[key]);
+  }
+  player.handSupply = { handGrenade: 0, mine: 0, beacon: 0 };
+  return player;
 }
 
 /** Move to the next occupied slot. Direction is +1 or -1. Empty loadouts reject. */
