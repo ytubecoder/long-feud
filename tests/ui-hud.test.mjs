@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createHud, crosshairExclusion, hintRows, HUD_METRICS, layoutBands, placeMarker, projectHud, rectsOverlap } from '../public/ui/hud.js';
 import { adaptState } from '../public/ui/state.js';
 import { fresh, leavePad, step, still } from './fixtures/ui-fixtures.mjs';
@@ -305,6 +306,149 @@ test('a result hides movement and readiness and keeps critical health', () => {
   assert.equal(hud.nodes.readiness.hidden, true);
   assert.equal(hud.nodes.critical.hidden, false);
   assert.equal(hud.nodes.hpValue.textContent, '0 / 100');
+});
+
+function assertGroupsClear(viewport, coarse, label) {
+  const bands = layoutBands(viewport, { coarse });
+  const keys = ['wordmark', 'menu', 'clock', 'objective', 'resource', 'equipment', 'hint', 'joystick', 'actions'];
+  const named = keys.filter((key) => bands[key]);
+  const crosshair = crosshairExclusion(viewport);
+  for (let i = 0; i < named.length; i += 1) {
+    assert.equal(rectsOverlap(bands[named[i]], crosshair), false, `${label} ${named[i]} crosses the crosshair`);
+    for (let j = i + 1; j < named.length; j += 1) {
+      assert.equal(
+        rectsOverlap(bands[named[i]], bands[named[j]]),
+        false,
+        `${label} ${named[i]} overlaps ${named[j]}`,
+      );
+    }
+  }
+  if (!coarse && bands.hint) {
+    assert.equal(bands.hint.height, hintRows(viewport.width) * HUD_METRICS.hintRowHeight);
+    assert.ok(bands.bottomReserve >= bands.hint.height);
+    assert.ok(bands.resource.y + bands.resource.height <= bands.hint.y);
+  }
+  if (coarse) {
+    assert.ok(bands.joystick);
+    assert.ok(bands.actions);
+    assert.equal(bands.hint, null);
+  }
+  if (viewport.height <= HUD_METRICS.shortHeight) {
+    assert.equal(rectsOverlap(bands.notice, bands.clock), false, `${label} notice overlaps the clock`);
+    assert.equal(rectsOverlap(bands.notice, bands.objective), false, `${label} notice overlaps the objective`);
+  }
+  return bands;
+}
+
+test('layout metrics stay on the same numbers as styles.css', () => {
+  const css = readFileSync(new URL('../public/styles.css', import.meta.url), 'utf8');
+  const needles = [
+    'font-size:16px',
+    '--hud-safe:24px',
+    '--hud-resource-width:304px',
+    '--hud-equipment-width:300px',
+    '--hud-bottom-reserve:40px',
+    '--hud-bottom-reserve:176px',
+    '#move-pad{position:absolute;left:1.5rem;bottom:calc(1.1rem + env(safe-area-inset-bottom));width:112px;height:112px;',
+    '.touch-actions{position:absolute;bottom:calc(1.4rem + env(safe-area-inset-bottom));right:1rem;display:flex;gap:.55rem}',
+    '.touch-actions button{min-width:60px;min-height:55px;',
+    '.touch-actions button{min-width:52px}',
+    'max-width:calc(100vw - 9.5rem)',
+    '#desktop-hint{line-height:28px}',
+    '#desktop-hint kbd{display:inline-block;vertical-align:baseline;line-height:1;padding:0 .35rem;border-width:1px}',
+    'top:var(--hud-notice-top,22%)',
+    'top:var(--hud-notice-top,24%)',
+    'body.hud-corner #hud-resources{top:var(--hud-corner-resource-top)',
+    'body.hud-corner #hud-equipment{top:var(--hud-corner-equipment-top)',
+    'body.hud-corner .hud-objective{left:var(--hud-corner-objective-left);transform:none}',
+  ];
+  for (const needle of needles) assert.ok(css.includes(needle), needle);
+  assert.equal(HUD_METRICS.rootFont, 16);
+  assert.equal(HUD_METRICS.safe, 24);
+  assert.equal(HUD_METRICS.resourceWidth, 304);
+  assert.equal(HUD_METRICS.equipmentWidth, 300);
+  assert.equal(HUD_METRICS.desktopReserveFloor, 40);
+  assert.equal(HUD_METRICS.touchReserve, 176);
+  assert.equal(HUD_METRICS.joystickSize, 112);
+  assert.equal(HUD_METRICS.joystickLeftRem, 1.5);
+  assert.equal(HUD_METRICS.joystickBottomRem, 1.1);
+  assert.equal(HUD_METRICS.touchButtonMinWidth, 60);
+  assert.equal(HUD_METRICS.touchButtonMinWidthNarrow, 52);
+  assert.equal(HUD_METRICS.touchButtonMinHeight, 55);
+  assert.equal(HUD_METRICS.touchButtonGapRem, 0.55);
+  assert.equal(HUD_METRICS.touchActionsRightRem, 1);
+  assert.equal(HUD_METRICS.touchActionsBottomRem, 1.4);
+  assert.equal(HUD_METRICS.touchActionsInsetRem, 9.5);
+  assert.equal(HUD_METRICS.hintRowHeight, 28);
+  assert.equal(HUD_METRICS.noticeTop, 0.22);
+  assert.equal(HUD_METRICS.noticeTopNarrow, 0.24);
+  assert.equal(remPixels(1.5), 24);
+  assert.equal(remPixels(1.1), 17.6);
+  assert.equal(remPixels(0.55), 8.8);
+  assert.equal(remPixels(9.5), 152);
+});
+
+function remPixels(value) {
+  return value * HUD_METRICS.rootFont;
+}
+
+test('touch landscapes and the narrow desktop hint stay apart', () => {
+  const touch = [
+    { width: 844, height: 390 },
+    { width: 667, height: 375 },
+    { width: 568, height: 320 },
+    { width: 932, height: 430 },
+    { width: 390, height: 780 },
+    { width: 360, height: 640 },
+  ];
+  for (const viewport of touch) {
+    const bands = assertGroupsClear(viewport, true, `touch ${viewport.width}x${viewport.height}`);
+    if (viewport.width >= 568 && viewport.height <= 430) assert.equal(bands.corner, true);
+  }
+  for (let width = 568; width <= 932; width += 32) {
+    for (let height = 320; height <= 430; height += 20) {
+      assertGroupsClear({ width, height }, true, `touch sweep ${width}x${height}`);
+    }
+  }
+  const narrow = assertGroupsClear({ width: 390, height: 780 }, false, 'desktop 390x780');
+  assert.ok(narrow.hint);
+  assert.equal(narrow.hint.height, 3 * HUD_METRICS.hintRowHeight);
+  assert.equal(narrow.corner, false);
+});
+
+test('accepted round-1 desktop and portrait rectangles stay put', () => {
+  const wide = layoutBands({ width: 1280, height: 720 }, { coarse: false });
+  assert.equal(wide.corner, false);
+  assert.equal(wide.sideBySide, true);
+  assert.equal(wide.bottomReserve, 40);
+  assert.equal(wide.clock.y, 24);
+  assert.equal(wide.clock.height, 90);
+  assert.equal(wide.resource.y, 408);
+  assert.equal(wide.resource.height, 248);
+  assert.equal(wide.equipment.y, 420);
+  assert.equal(wide.equipment.height, 236);
+  const fullHd = layoutBands({ width: 1920, height: 1080 }, { coarse: false });
+  assert.equal(fullHd.corner, false);
+  assert.equal(fullHd.sideBySide, true);
+  assert.equal(fullHd.bottomReserve, 40);
+  assert.equal(fullHd.resource.y, 768);
+  const short = layoutBands({ width: 667, height: 375 }, { coarse: false });
+  assert.equal(short.corner, false);
+  assert.equal(short.tight, true);
+  assert.equal(short.slim, true);
+  assert.equal(short.hint, null);
+  assert.equal(short.bottomReserve, 0);
+  assert.equal(short.resource.y, 291);
+  assert.equal(short.equipment.y, 247);
+  const portrait = layoutBands({ width: 390, height: 780 }, { coarse: true });
+  assert.equal(portrait.corner, false);
+  assert.equal(portrait.tight, false);
+  assert.equal(portrait.slim, true);
+  assert.equal(portrait.bottomReserve, 176);
+  assert.equal(portrait.resource.y, 492);
+  assert.equal(portrait.resource.height, 88);
+  assert.equal(portrait.equipment.y, 448);
+  assert.equal(portrait.equipment.height, 40);
 });
 
 test('run clock does not overlap key hints at 390px desktop width', () => {

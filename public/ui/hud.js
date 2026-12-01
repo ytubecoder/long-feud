@@ -36,14 +36,50 @@ export const HUD_METRICS = Object.freeze({
   markerGap: 6,
   /* Sum of the #desktop-hint chips at 12px, including kbd padding, borders and margins. */
   hintContentWidth: 750,
+  /* #desktop-hint line-height. The kbd chips use line-height 1 and no vertical padding so a row stays this tall. */
   hintRowHeight: 28,
   hintInsetWide: 64,
   hintInsetNarrow: 48,
   hintBottom: 24,
+  /* Extra space between a bottom group and the hint, so the energy bar does not sit on the first row. */
+  hintGap: 8,
   desktopReserveFloor: 40,
   touchReserve: 176,
+  /* Gap between a bottom group and the touch controls when the 176px reserve does not fit. */
+  controlGap: 8,
   stackGap: 8,
   crosshair: 96,
+  /* :root font-size. Touch offsets below are the rem values in styles.css times this. */
+  rootFont: 16,
+  joystickSize: 112,
+  joystickLeftRem: 1.5,
+  joystickBottomRem: 1.1,
+  touchButtonMinWidth: 60,
+  touchButtonMinWidthNarrow: 52,
+  touchButtonNarrowWidth: 440,
+  touchButtonMinHeight: 55,
+  touchButtonGapRem: 0.55,
+  touchActionsRightRem: 1,
+  touchActionsBottomRem: 1.4,
+  touchActionsInsetRem: 9.5,
+  touchButtonCount: 6,
+  /* Safe-area inset is 0 in the layout model. styles.css adds env(safe-area-inset-bottom) on top. */
+  safeAreaBottom: 0,
+  noticeTop: 0.22,
+  noticeTopNarrow: 0.24,
+  noticeNarrowWidth: 440,
+  noticeMaxWidth: 0.85,
+  noticePadYRem: 0.7,
+  noticePadXRem: 1.1,
+  noticeFontRem: 0.93,
+  /* Longest #notice string, "STANDARD SECURED · 00:00.0 · Press R for another run.", at .93rem. */
+  noticeTextWidth: 388,
+  shortHeight: 430,
+  clockShortHeight: 30,
+  clockShortWidth: 148,
+  /* Name row 20 + gap 2 + slot key/name/underline 27, used when the side column is under 300px. */
+  cornerSplitHeight: 52,
+  cornerSplitMinWidth: 196,
   /* Playing top bar. Widths are measured SF text plus a few pixels. */
   menuWidth: 124,
   menuHeight: 41,
@@ -200,6 +236,10 @@ export function rectsOverlap(a, b) {
   return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
 }
 
+function rem(value) {
+  return value * HUD_METRICS.rootFont;
+}
+
 function hintInset(width) {
   return width <= 800 ? HUD_METRICS.hintInsetNarrow : HUD_METRICS.hintInsetWide;
 }
@@ -208,6 +248,51 @@ function hintInset(width) {
 export function hintRows(width) {
   const available = Math.max(1, width - hintInset(width));
   return Math.max(1, Math.ceil(HUD_METRICS.hintContentWidth / available));
+}
+
+/**
+ * Joystick and touch action buttons while `pointer: coarse`.
+ * Sizes are the rules in styles.css. The safe-area inset is 0 here.
+ */
+export function touchControlRects(viewport) {
+  const width = Math.max(0, viewport.width || 0);
+  const height = Math.max(0, viewport.height || 0);
+  const m = HUD_METRICS;
+  const buttonWidth = width <= m.touchButtonNarrowWidth ? m.touchButtonMinWidthNarrow : m.touchButtonMinWidth;
+  const gap = rem(m.touchButtonGapRem);
+  const maxWidth = Math.max(buttonWidth, width - rem(m.touchActionsInsetRem));
+  let perRow = 1;
+  for (let count = 1; count <= m.touchButtonCount; count += 1) {
+    const rowWidth = count * buttonWidth + (count - 1) * gap;
+    if (rowWidth <= maxWidth + 0.01) perRow = count;
+  }
+  const rows = Math.ceil(m.touchButtonCount / perRow);
+  const usedWidth = perRow * buttonWidth + (perRow - 1) * gap;
+  const actionsHeight = rows * m.touchButtonMinHeight + (rows - 1) * gap;
+  const actionsBottom = rem(m.touchActionsBottomRem) + m.safeAreaBottom;
+  const joystickBottom = rem(m.joystickBottomRem) + m.safeAreaBottom;
+  return {
+    joystick: {
+      x: rem(m.joystickLeftRem),
+      y: height - joystickBottom - m.joystickSize,
+      width: m.joystickSize,
+      height: m.joystickSize,
+    },
+    actions: {
+      x: width - rem(m.touchActionsRightRem) - usedWidth,
+      y: height - actionsBottom - actionsHeight,
+      width: usedWidth,
+      height: actionsHeight,
+    },
+  };
+}
+
+function noticeSize(width) {
+  const m = HUD_METRICS;
+  const textWidth = m.noticeTextWidth + (2 * rem(m.noticePadXRem));
+  const boxWidth = Math.min(width * m.noticeMaxWidth, textWidth);
+  const height = (2 * rem(m.noticePadYRem)) + (m.noticeFontRem * m.rootFont * 1.2);
+  return { width: boxWidth, height };
 }
 
 /** 96×96 box centred on the view. Status groups stay outside it. */
@@ -223,7 +308,7 @@ export function crosshairExclusion(viewport) {
   };
 }
 
-function topChrome(width) {
+function topChrome(width, options = {}) {
   const padX = width <= 440 ? 19.2 : width <= 800 ? 24 : 32;
   const padTop = width <= 800 ? 19.2 : 24;
   const padBottom = 16;
@@ -233,7 +318,7 @@ function topChrome(width) {
       ? HUD_METRICS.titleWidthMid
       : HUD_METRICS.titleWidthWide;
   const titleHeight = width <= 520 ? 17.28 : width <= 800 ? 18.24 : 21.504;
-  const showSubtitle = width > 800;
+  const showSubtitle = options.hideSubtitle ? false : width > 800;
   const wordmark = {
     x: padX,
     y: padTop,
@@ -285,9 +370,232 @@ function placeObjective(width, clock, crosshair, chrome) {
   return { x: (width - boxW) / 2, y, width: boxW, height };
 }
 
+function stackAttempts() {
+  const m = HUD_METRICS;
+  return [
+    {
+      tight: false, slim: false, hintOff: false, resourceH: m.compactResourceHeight, equipmentH: m.compactEquipmentHeight, gap: m.stackGap,
+    },
+    {
+      tight: false, slim: true, hintOff: false, resourceH: m.compactResourceHeight, equipmentH: m.tightEquipmentHeight, gap: 4,
+    },
+    {
+      tight: false, slim: false, hintOff: true, resourceH: m.compactResourceHeight, equipmentH: m.compactEquipmentHeight, gap: m.stackGap,
+    },
+    {
+      tight: false, slim: true, hintOff: true, resourceH: m.compactResourceHeight, equipmentH: m.tightEquipmentHeight, gap: 4,
+    },
+    {
+      tight: true, slim: true, hintOff: true, resourceH: m.tightResourceHeight, equipmentH: m.tightEquipmentHeight, gap: 4,
+    },
+  ];
+}
+
+function sideAttempt() {
+  const m = HUD_METRICS;
+  return [{
+    tight: false, slim: false, hintOff: false, resourceH: m.resourceHeight, equipmentH: m.equipmentHeight, gap: m.stackGap,
+  }];
+}
+
+function hintReserveFor(width, hintShown) {
+  if (!hintShown) return 0;
+  const hintH = hintRows(width) * HUD_METRICS.hintRowHeight;
+  const clearance = hintH + HUD_METRICS.hintBottom + HUD_METRICS.hintGap - HUD_METRICS.safe;
+  if (width > 800) return Math.max(clearance, HUD_METRICS.desktopReserveFloor);
+  return clearance;
+}
+
+function placeBottom(width, height, sideBySide, attempt, reserve, hintShown) {
+  const safe = HUD_METRICS.safe;
+  const coreWidth = Math.min(HUD_METRICS.coreMax, Math.max(0, width - safe * 2));
+  const coreLeft = (width - coreWidth) / 2;
+  const resource = {
+    x: coreLeft,
+    y: height - safe - reserve - attempt.resourceH,
+    width: sideBySide ? Math.min(HUD_METRICS.resourceWidth, coreWidth) : coreWidth,
+    height: attempt.resourceH,
+  };
+  const equipmentWidth = sideBySide ? Math.min(HUD_METRICS.equipmentWidth, coreWidth) : coreWidth;
+  const equipment = {
+    x: sideBySide ? coreLeft + coreWidth - equipmentWidth : coreLeft,
+    y: sideBySide
+      ? height - safe - reserve - attempt.equipmentH
+      : resource.y - attempt.gap - attempt.equipmentH,
+    width: equipmentWidth,
+    height: attempt.equipmentH,
+  };
+  const hintH = hintRows(width) * HUD_METRICS.hintRowHeight;
+  const hint = hintShown
+    ? {
+      x: hintInset(width) / 2,
+      y: height - HUD_METRICS.hintBottom - hintH,
+      width: Math.max(0, width - hintInset(width)),
+      height: hintH,
+    }
+    : null;
+  return {
+    resource,
+    equipment,
+    hint,
+    bottomReserve: reserve,
+    tight: attempt.tight,
+    slim: attempt.slim,
+    hintOff: !hintShown,
+    stackGap: attempt.gap,
+    sideBySide,
+    corner: false,
+    clockShort: false,
+    cornerSplit: false,
+  };
+}
+
+function bottomClears(placed, obstacles) {
+  const blocks = placed.hint ? obstacles.concat(placed.hint) : obstacles;
+  const hit = (rect) => blocks.some((obstacle) => rectsOverlap(rect, obstacle));
+  return !hit(placed.resource) && !hit(placed.equipment) && !rectsOverlap(placed.resource, placed.equipment);
+}
+
+function placeNoticeRect(width, height, clock, objective, groups, controls, crosshair, adjust) {
+  const size = noticeSize(width);
+  const fallback = width <= HUD_METRICS.noticeNarrowWidth
+    ? height * HUD_METRICS.noticeTopNarrow
+    : height * HUD_METRICS.noticeTop;
+  const at = (y) => ({
+    x: (width - size.width) / 2,
+    y,
+    width: size.width,
+    height: size.height,
+  });
+  if (!adjust) return at(fallback);
+  const onScreen = (rect) => rect.y >= 0 && rect.y + rect.height <= height + 0.5;
+  const misses = (rect, list) => !list.filter(Boolean).some((item) => rectsOverlap(rect, item));
+  const groupBottom = Math.max(
+    groups.resource.y + groups.resource.height,
+    groups.equipment.y + groups.equipment.height,
+  );
+  const controlTop = controls ? Math.min(controls.joystick.y, controls.actions.y) : null;
+  const candidates = [fallback, objective.y + objective.height + 8];
+  if (controlTop != null) candidates.push(controlTop - size.height);
+  candidates.push(groupBottom + 8);
+  const required = [clock, objective];
+  const preferred = required.concat([
+    groups.resource, groups.equipment,
+    controls && controls.joystick, controls && controls.actions, crosshair,
+  ]);
+  for (const y of candidates) {
+    const rect = at(y);
+    if (onScreen(rect) && misses(rect, preferred)) return rect;
+  }
+  for (const y of candidates) {
+    const rect = at(y);
+    if (onScreen(rect) && misses(rect, required.concat([groups.resource, groups.equipment]))) return rect;
+  }
+  for (const y of candidates) {
+    const rect = at(y);
+    if (onScreen(rect) && misses(rect, required)) return rect;
+  }
+  return at(objective.y + objective.height + 8);
+}
+
+/**
+ * Short landscape: readouts in the side columns, beside the crosshair and
+ * under a one-line clock and objective. The subtitle stays hidden.
+ */
+function placeCorner(width, height, crosshair, controls) {
+  const m = HUD_METRICS;
+  const chrome = topChrome(width, { hideSubtitle: true });
+  const gap = 8;
+  let clock = null;
+  for (let clockW = m.clockShortWidth; clockW >= 108; clockW -= 2) {
+    const rect = {
+      x: (width - clockW) / 2,
+      y: chrome.wordmark.y,
+      width: clockW,
+      height: m.clockShortHeight,
+    };
+    if (!rectsOverlap(rect, chrome.wordmark) && !rectsOverlap(rect, chrome.menu) && !rectsOverlap(rect, crosshair)) {
+      clock = rect;
+      break;
+    }
+  }
+  if (!clock) return null;
+  const available = Math.max(0, width - m.safe * 2);
+  const oneLine = m.carrierTextWidth <= available;
+  const objectiveWidth = oneLine ? m.carrierTextWidth : available;
+  const objectiveHeight = (oneLine ? 1 : 2) * m.objectiveLine;
+  const inset = chrome.wordmark.x;
+  const rightEdge = width - inset;
+  const resourceW = Math.min(m.resourceWidth, crosshair.x - gap - inset);
+  const equipW = Math.min(m.equipmentWidth, rightEdge - (crosshair.x + crosshair.width + gap));
+  const equipX = rightEdge - equipW;
+  const bottomLimit = Math.min(controls.joystick.y, controls.actions.y) - gap;
+  const noticeH = noticeSize(width).height;
+  const heights = [
+    { resourceH: m.compactResourceHeight, equipH: m.compactEquipmentHeight, tight: false, slim: false, split: false, minW: m.equipmentWidth },
+    { resourceH: m.compactResourceHeight, equipH: m.tightEquipmentHeight, tight: false, slim: true, split: false, minW: m.equipmentWidth },
+    { resourceH: m.compactResourceHeight, equipH: m.cornerSplitHeight, tight: false, slim: true, split: true, minW: m.cornerSplitMinWidth },
+    { resourceH: m.tightResourceHeight, equipH: m.cornerSplitHeight, tight: true, slim: true, split: true, minW: m.cornerSplitMinWidth },
+  ];
+  const origins = [
+    {
+      x: (width - objectiveWidth) / 2,
+      y: Math.max(clock.y + clock.height, chrome.wordmark.y + chrome.wordmark.height, chrome.menu.y + chrome.menu.height) + gap,
+    },
+    { x: inset, y: clock.y + clock.height + gap },
+  ];
+  let best = null;
+  let bestScore = -1;
+  for (const origin of origins) {
+    const objective = { x: origin.x, y: origin.y, width: objectiveWidth, height: objectiveHeight };
+    if (objective.x < 0 || objective.x + objective.width > width + 0.5) continue;
+    if ([chrome.wordmark, chrome.menu, clock, crosshair].some((blocker) => rectsOverlap(objective, blocker))) continue;
+    const groupObstacles = [chrome.wordmark, chrome.menu, clock, objective, crosshair, controls.joystick, controls.actions];
+    for (const lane of [noticeH + gap, 0]) {
+      const topLimit = objective.y + objective.height + gap + lane;
+      for (const size of heights) {
+        if (resourceW < 160 || equipW < size.minW) continue;
+        if (topLimit + Math.max(size.resourceH, size.equipH) > bottomLimit) continue;
+        const resource = { x: inset, y: topLimit, width: resourceW, height: size.resourceH };
+        const equipment = { x: equipX, y: topLimit, width: equipW, height: size.equipH };
+        if (groupObstacles.some((obstacle) => rectsOverlap(resource, obstacle) || rectsOverlap(equipment, obstacle))) continue;
+        if (rectsOverlap(resource, equipment)) continue;
+        const placed = {
+          resource,
+          equipment,
+          hint: null,
+          bottomReserve: 0,
+          tight: size.tight,
+          slim: size.slim,
+          hintOff: true,
+          stackGap: gap,
+          sideBySide: false,
+          corner: true,
+          clockShort: true,
+          cornerSplit: size.split,
+        };
+        const notice = placeNoticeRect(width, height, clock, objective, placed, controls, crosshair, true);
+        if (rectsOverlap(notice, clock) || rectsOverlap(notice, objective)) continue;
+        if (rectsOverlap(notice, resource) || rectsOverlap(notice, equipment)) continue;
+        let score = 0;
+        if (!rectsOverlap(notice, controls.joystick) && !rectsOverlap(notice, controls.actions)) score += 4;
+        if (!rectsOverlap(notice, crosshair)) score += 2;
+        if (!placed.tight) score += 1;
+        if (Math.abs((objective.x + objective.width / 2) - (width / 2)) < 2) score += 0.5;
+        if (score > bestScore) {
+          bestScore = score;
+          best = { chrome, clock, objective, placed, notice };
+        }
+      }
+    }
+  }
+  return best;
+}
+
 /**
  * Reserved rectangles for the live groups. Marker labels stay outside them.
- * Stacked groups sit on the bottom. The hint height is the wrapped row count.
+ * Stacked groups sit on the bottom. A short coarse viewport uses the corner
+ * arrangement when the bottom groups would meet the top bar or the crosshair.
  */
 export function layoutBands(viewport, options = {}) {
   const width = Math.max(0, viewport.width || 0);
@@ -296,112 +604,63 @@ export function layoutBands(viewport, options = {}) {
   const safe = HUD_METRICS.safe;
   const coreWidth = Math.min(HUD_METRICS.coreMax, Math.max(0, width - safe * 2));
   const coreLeft = (width - coreWidth) / 2;
-  const chrome = topChrome(width);
+  let chrome = topChrome(width);
   const crosshair = crosshairExclusion({ width, height });
-  const clock = placeClock(width, chrome, crosshair);
-  const objective = placeObjective(width, clock, crosshair, chrome);
-  const sideBySide = width >= safe * 2 + HUD_METRICS.resourceWidth + HUD_METRICS.equipmentWidth + 16;
-  const rows = hintRows(width);
-  const hintH = rows * HUD_METRICS.hintRowHeight;
-
-  const attempts = sideBySide
-    ? [{
-      tight: false,
-      slim: false,
-      hintOff: false,
-      resourceH: HUD_METRICS.resourceHeight,
-      equipmentH: HUD_METRICS.equipmentHeight,
-      gap: HUD_METRICS.stackGap,
-    }]
-    : [
-      {
-        tight: false,
-        slim: false,
-        hintOff: false,
-        resourceH: HUD_METRICS.compactResourceHeight,
-        equipmentH: HUD_METRICS.compactEquipmentHeight,
-        gap: HUD_METRICS.stackGap,
-      },
-      {
-        tight: false,
-        slim: true,
-        hintOff: false,
-        resourceH: HUD_METRICS.compactResourceHeight,
-        equipmentH: HUD_METRICS.tightEquipmentHeight,
-        gap: 4,
-      },
-      {
-        tight: false,
-        slim: false,
-        hintOff: true,
-        resourceH: HUD_METRICS.compactResourceHeight,
-        equipmentH: HUD_METRICS.compactEquipmentHeight,
-        gap: HUD_METRICS.stackGap,
-      },
-      {
-        tight: false,
-        slim: true,
-        hintOff: true,
-        resourceH: HUD_METRICS.compactResourceHeight,
-        equipmentH: HUD_METRICS.tightEquipmentHeight,
-        gap: 4,
-      },
-      {
-        tight: true,
-        slim: true,
-        hintOff: true,
-        resourceH: HUD_METRICS.tightResourceHeight,
-        equipmentH: HUD_METRICS.tightEquipmentHeight,
-        gap: 4,
-      },
-    ];
-
-  const blockersFor = (hintRect) => [crosshair, clock, objective, chrome.wordmark, chrome.menu, hintRect].filter(Boolean);
+  let clock = placeClock(width, chrome, crosshair);
+  let objective = placeObjective(width, clock, crosshair, chrome);
+  const wide = width >= safe * 2 + HUD_METRICS.resourceWidth + HUD_METRICS.equipmentWidth + 16;
+  const controls = coarse ? touchControlRects({ width, height }) : null;
+  const obstacles = [crosshair, clock, objective, chrome.wordmark, chrome.menu];
+  if (controls) obstacles.push(controls.joystick, controls.actions);
+  const attempts = wide ? sideAttempt() : stackAttempts();
   let chosen = null;
+  let clear = false;
   for (const attempt of attempts) {
     const hintShown = !coarse && !attempt.hintOff;
-    const reserve = coarse
-      ? HUD_METRICS.touchReserve
-      : hintShown
-        ? Math.max(hintH, width > 800 ? HUD_METRICS.desktopReserveFloor : 0)
-        : 0;
-    const resource = {
-      x: coreLeft,
-      y: height - safe - reserve - attempt.resourceH,
-      width: sideBySide ? Math.min(HUD_METRICS.resourceWidth, coreWidth) : coreWidth,
-      height: attempt.resourceH,
-    };
-    const equipmentWidth = sideBySide ? Math.min(HUD_METRICS.equipmentWidth, coreWidth) : coreWidth;
-    const equipment = {
-      x: sideBySide ? coreLeft + coreWidth - equipmentWidth : coreLeft,
-      y: sideBySide
-        ? height - safe - reserve - attempt.equipmentH
-        : resource.y - attempt.gap - attempt.equipmentH,
-      width: equipmentWidth,
-      height: attempt.equipmentH,
-    };
-    const hint = hintShown
-      ? {
-        x: hintInset(width) / 2,
-        y: height - HUD_METRICS.hintBottom - hintH,
-        width: Math.max(0, width - hintInset(width)),
-        height: hintH,
+    const reserve = coarse ? HUD_METRICS.touchReserve : hintReserveFor(width, hintShown);
+    chosen = placeBottom(width, height, wide, attempt, reserve, hintShown);
+    if (bottomClears(chosen, obstacles)) {
+      clear = true;
+      break;
+    }
+  }
+  if (!clear && coarse && controls) {
+    const controlTop = Math.min(controls.joystick.y, controls.actions.y);
+    const reserve = Math.max(0, height - controlTop + HUD_METRICS.controlGap - safe);
+    const second = wide
+      ? sideAttempt().map((attempt) => ({ attempt, side: true })).concat(stackAttempts().map((attempt) => ({ attempt, side: false })))
+      : stackAttempts().map((attempt) => ({ attempt, side: false }));
+    for (const entry of second) {
+      chosen = placeBottom(width, height, entry.side, entry.attempt, reserve, false);
+      if (bottomClears(chosen, obstacles)) {
+        clear = true;
+        break;
       }
-      : null;
-    const obstacles = blockersFor(hint);
-    const clear = !obstacles.some((obstacle) => rectsOverlap(resource, obstacle) || rectsOverlap(equipment, obstacle))
-      && !rectsOverlap(resource, equipment);
-    chosen = {
-      resource,
-      equipment,
-      hint,
-      bottomReserve: reserve,
-      tight: attempt.tight,
-      slim: attempt.slim,
-      hintOff: !hintShown,
-      stackGap: attempt.gap,
-    };
-    if (clear) break;
+    }
+  }
+  let notice = null;
+  if (!clear && coarse && controls) {
+    const corner = placeCorner(width, height, crosshair, controls);
+    if (corner) {
+      chosen = corner.placed;
+      clock = corner.clock;
+      objective = corner.objective;
+      chrome = corner.chrome;
+      notice = corner.notice;
+      clear = true;
+    }
+  }
+  if (!notice) {
+    notice = placeNoticeRect(
+      width,
+      height,
+      clock,
+      objective,
+      chosen,
+      controls,
+      crosshair,
+      height <= HUD_METRICS.shortHeight,
+    );
   }
 
   return {
@@ -413,13 +672,19 @@ export function layoutBands(viewport, options = {}) {
     equipment: chosen.equipment,
     hint: chosen.hint,
     crosshair,
+    joystick: controls ? controls.joystick : null,
+    actions: controls ? controls.actions : null,
+    notice,
     coreLeft,
     coreWidth,
     bottomReserve: chosen.bottomReserve,
-    sideBySide,
+    sideBySide: chosen.sideBySide,
     tight: chosen.tight,
     slim: chosen.slim,
     hintOff: chosen.hintOff,
+    corner: chosen.corner,
+    clockShort: chosen.clockShort,
+    cornerSplit: chosen.cornerSplit,
     titleCompact: !chrome.showSubtitle,
     stackGap: chosen.stackGap,
     safe,
@@ -448,6 +713,8 @@ export function placeMarker(desired, viewport, options = {}) {
     bands.hint,
     bands.wordmark,
     bands.menu,
+    bands.joystick,
+    bands.actions,
   ].filter(Boolean);
   const margin = 8;
   const minX = margin;
@@ -585,12 +852,25 @@ export function projectHud(view, frame = {}) {
     tight: bands.tight,
     slim: bands.slim,
     hintOff: bands.hintOff,
+    corner: bands.corner,
+    clockShort: bands.clockShort,
+    cornerSplit: bands.cornerSplit,
     titleCompact: bands.titleCompact,
     clockTop: bands.clock.y,
     clockWidth: bands.clock.width,
     objectiveTop: bands.objective.y,
+    objectiveWidth: bands.objective.width,
+    objectiveLeft: bands.objective.x,
     compactResource: bands.resource.height,
     stackGap: bands.stackGap,
+    noticeTop: bands.notice.y,
+    resourceTop: bands.resource.y,
+    resourceLeft: bands.resource.x,
+    resourceWidth: bands.resource.width,
+    equipmentTop: bands.equipment.y,
+    equipmentLeft: bands.equipment.x,
+    equipmentWidth: bands.equipment.width,
+    equipmentBlock: bands.equipment.height,
   };
 }
 
@@ -902,12 +1182,26 @@ export function createHud(doc, options = {}) {
     writeCssVar(doc, '--hud-clock-top', `${projected.clockTop}px`);
     writeCssVar(doc, '--hud-clock-width', `${projected.clockWidth}px`);
     writeCssVar(doc, '--hud-objective-top', `${projected.objectiveTop}px`);
+    writeCssVar(doc, '--hud-objective-width', `${projected.objectiveWidth}px`);
+    writeCssVar(doc, '--hud-corner-objective-left', `${projected.objectiveLeft}px`);
     writeCssVar(doc, '--hud-compact-resource', `${projected.compactResource}px`);
     writeCssVar(doc, '--hud-stack-gap', `${projected.stackGap}px`);
-    writeClass(doc.body, 'hud-stacked', !projected.sideBySide);
+    writeCssVar(doc, '--hud-notice-top', `${projected.noticeTop}px`);
+    writeCssVar(doc, '--hud-corner-resource-top', `${projected.resourceTop}px`);
+    writeCssVar(doc, '--hud-corner-resource-left', `${projected.resourceLeft}px`);
+    writeCssVar(doc, '--hud-corner-resource-width', `${projected.resourceWidth}px`);
+    writeCssVar(doc, '--hud-corner-equipment-top', `${projected.equipmentTop}px`);
+    writeCssVar(doc, '--hud-corner-equipment-left', `${projected.equipmentLeft}px`);
+    writeCssVar(doc, '--hud-corner-equipment-width', `${projected.equipmentWidth}px`);
+    writeCssVar(doc, '--hud-corner-equipment-height', `${projected.equipmentBlock}px`);
+    writeClass(doc.body, 'hud-stacked', !projected.sideBySide && !projected.corner);
     writeClass(doc.body, 'hud-stack-slim', projected.slim);
     writeClass(doc.body, 'hud-tight', projected.tight);
     writeClass(doc.body, 'hud-hint-off', projected.hintOff);
+    writeClass(doc.body, 'hud-corner', projected.corner);
+    writeClass(doc.body, 'hud-clock-short', projected.clockShort);
+    writeClass(doc.body, 'hud-corner-split', projected.cornerSplit);
+    writeClass(doc.body, 'hud-title-compact', projected.titleCompact);
     writeHidden(nodes.clockGroup, projected.exerciseHidden || projected.clockHidden);
     writeText(nodes.clockValue, projected.clockText);
     writeText(nodes.hits, projected.hitsText === '—' ? '' : `TARGETS DESTROYED ${projected.hitsText}`);
