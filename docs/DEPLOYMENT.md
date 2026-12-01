@@ -1,6 +1,6 @@
 # Public site deployment
 
-## Intended routes
+## Hosted routes
 
 | Repository path | Hosted route |
 |---|---|
@@ -14,13 +14,17 @@
 
 ## Deployment status
 
-The complete project was uploaded to `main` in commit `a3bb45c4aab46a59ed588bb53b7dddba4b7e26da` on 1 December 2026. All 29 tracked file paths and sizes were verified against the prepared project.
+**Live and verified on 1 December 2026.** Commit [`c3a8b6b`](https://github.com/ytubecoder/long-feud/commit/c3a8b6bd5db25f66ac36683ea454c1f758f1656c) integrates the five concept paintings into the game briefing, procedural art direction, illustrated lore guide, gallery and production workflow. The original art assets were added in [`fb352a4`](https://github.com/ytubecoder/long-feud/commit/fb352a4670ecb846562f5938ec9ab534deb158b8).
 
-[The first GitHub Actions run](https://github.com/ytubecoder/long-feud/actions/runs/46601668927) passed the simulation tests and public entry-point checks. Deployment stopped at **Configure Pages** with `Get Pages site failed` / `Not Found`; the site needs its one-time Pages configuration. The connected GitHub toolset does not expose Pages-settings changes, and the available browser is signed out.
+[GitHub Actions run 46629926590](https://github.com/ytubecoder/long-feud/actions/runs/46629926590) completed successfully for the integration commit. Both the **test** and **deploy** jobs passed, including **Configure Pages**, **Upload public site only** and **Deploy to GitHub Pages**.
 
-The intended addresses above are **not yet confirmed live**. Enable Pages using GitHub Actions, then rerun the failed deployment or run the workflow manually. Keep the repository private.
+Live browser checks confirmed that the game entry point loads, its WebGL fallback links open the illustrated lore and art pages, and all five gallery PNGs load at their expected 1,672 × 941 dimensions. The 18 simulation tests also passed again locally. This confirms deployment and artwork delivery; it does not establish a successful 3D playtest. The checking browser reports a disabled graphics driver, so rendering, mouse capture, frame rate and movement feel still require a device with WebGL 2.
+
+[The initial deployment](https://github.com/ytubecoder/long-feud/actions/runs/46601668927) stopped at **Configure Pages** with `Get Pages site failed` / `Not Found`. That setup failure is resolved by the successful deployment above; the site no longer awaits Pages activation.
 
 ## One-time GitHub Pages setup
+
+The current site is already configured. These steps are retained for a new repository or deployment recovery.
 
 1. Open [repository Pages settings](https://github.com/ytubecoder/long-feud/settings/pages).
 2. Under **Build and deployment → Source**, select **GitHub Actions**.

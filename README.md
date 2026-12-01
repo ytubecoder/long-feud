@@ -8,7 +8,7 @@ An original browser FPS prototype inspired by the outdoor scale, jump jets and m
 
 ## Play in your browser
 
-**Site target:** <https://ytubecoder.github.io/long-feud/>
+**Play the demo:** <https://ytubecoder.github.io/long-feud/>
 
 **Battlefield concept:** <https://ytubecoder.github.io/long-feud/battlefield/>
 
@@ -16,7 +16,7 @@ An original browser FPS prototype inspired by the outdoor scale, jump jets and m
 
 **Illustrated lore guide:** <https://ytubecoder.github.io/long-feud/lore/>
 
-These addresses are the intended GitHub Pages routes. The site becomes live after Pages is enabled and the **Test and deploy public site** workflow completes successfully. See [deployment instructions and status](docs/DEPLOYMENT.md).
+The site is live on GitHub Pages. The [art-integration deployment](https://github.com/ytubecoder/long-feud/actions/runs/46629926590) passed both test and deploy jobs on 1 December 2026. The hosted lore guide and all five gallery images were checked in the browser; the game entry point also loads its WebGL fallback when graphics acceleration is unavailable. See [deployment status and verification limits](docs/DEPLOYMENT.md).
 
 The repository's **`public/` directory is the complete public site**. GitHub Pages publishes its contents at the site root; `/public` does not appear in the browser URL. The workflow uploads only that directory. Design documents, tests and developer tools stay outside the published site.
 

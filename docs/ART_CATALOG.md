@@ -6,7 +6,7 @@ The five paintings establish a visual direction for the lore guide and future ga
 
 The first integration now uses these paintings in the game briefing, armour study, illustrated lore guide and battlefield page. The procedural valley adopts the mineral palette, warm sky, pale remote infrastructure and ceramic launcher. See the [asset production process](ART_PIPELINE.md) for the current mapping and the remaining model work.
 
-**View the illustrated fieldbook:** `public/art/index.html`. Its intended hosted route is <https://ytubecoder.github.io/long-feud/art/>; see [deployment status](DEPLOYMENT.md) before treating that address as live. The full-size images below can be viewed directly in this repository.
+**View the illustrated fieldbook:** <https://ytubecoder.github.io/long-feud/art/>. The live gallery and all five full-size images were verified on 1 December 2026; see [deployment status](DEPLOYMENT.md). Its source is `public/art/index.html`, and the full-size images below can also be viewed directly in this repository.
 
 ## 01 — Relay Valley: The Quiet Works
 
