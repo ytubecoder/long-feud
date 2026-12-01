@@ -4,9 +4,11 @@ import { WORLD_SIZE, HOME, ENEMY, heightAt, normalAt, getTerrainMeshData } from 
 import { createInput } from './input.js';
 import { createBindingMap, renderControlGrid, renderDesktopHint } from './ui/controller.js';
 import { applyPreferences, createPreferences, loadPreferences } from './ui/preferences.js';
-import { createGame, stepSimulation, resetGame, flagPosition } from './game.js';
+import { createGame, stepSimulation, flagPosition } from './game.js';
 import { allLayouts } from './world-layout.js';
-import { pauseStations, resumeStations } from './stations.js';
+import { pauseStations, queuePreset, restartExercise, resumeStations } from './stations.js';
+import { createPresetBook } from './presets.js';
+import { editorView, queueMenuSuit, stationPrompt } from './ui/loadouts.js';
 import { discVelocity } from './combat.js';
 import { WORLD_ART, addWorldArt, createLauncher } from './world-art.js';
 import { createGameAudio } from './audio.js';
@@ -120,6 +122,26 @@ for(let i=0;i<20;i++){
 let player=createPlayer('light'),game=createGame(),previous={...player.position},accumulator=0,lastTime=0,started=false;
 const presentationLog=createEventLog();
 startSession(presentationLog);
+function presetStorage(){
+  try {
+    const store=localStorage;
+    return {getItem(key){return store.getItem(key);},setItem(key,value){store.setItem(key,value);}};
+  } catch {
+    return null;
+  }
+}
+const book=createPresetBook(presetStorage());
+queuePreset(player,book.selected());
+player.autoRefit=book.autoRefit();
+function syncSuitButtons(suitId){
+  for(const button of document.querySelectorAll('[data-suit]'))button.setAttribute('aria-pressed',String(button.dataset.suit===suitId));
+}
+syncSuitButtons(book.selected().armourId);
+for(const notice of book.notices()){
+  presentNotice(presentationLog,{channel:'refusal',type:notice.type,text:`Saved loadouts were recovered (${notice.reason}).`,life:4});
+}
+let editorDraft=null;
+let editorFrom='menu';
 let presentationView=null;
 for(const layout of allLayouts()){
   const tint=stationTint(game.stations.find(station=>station.id===layout.id));
@@ -173,22 +195,103 @@ function failAttempt(){
   sound.reset();
   openResult();
 }
-function reset(suit=player.armourId){
+function restart(){
   sound.reset();
-  player=createPlayer(suit);previous={...player.position};resetGame(game);input.clear();input.setOrientation(-Math.PI/2);accumulator=0;
+  player.autoRefit=book.autoRefit();
+  restartExercise(player,game,book.selected());
+  previous={...player.position};
+  input.clear();
+  input.setOrientation(-Math.PI/2);
+  accumulator=0;
   for(const view of projectileMeshes.values()){scene.remove(view.mesh);scene.remove(view.trail);view.trail.geometry.dispose();}projectileMeshes.clear();
   for(const effect of effects){scene.remove(effect.mesh);effect.mesh.material.dispose();}effects.length=0;
-  for(const button of document.querySelectorAll('[data-suit]'))button.setAttribute('aria-pressed',String(button.dataset.suit===suit));
+  syncSuitButtons(book.selected().armourId);
   $('menu-description').textContent='Ski the slopes. Pulse your jets over the ridges. Keep enough energy for the journey back.';
   startSession(presentationLog);
 }
 const input=createInput(canvas,{
   onPause:showPauseMenu,
   onStopLoops:()=>sound.stopLoops(),
-  onReset:()=>{reset();if(document.body.classList.contains('result-open'))restoreBriefing();},
+  onReset:()=>{restart();if(document.body.classList.contains('result-open'))restoreBriefing();},
   onNotice:(message)=>presentNotice(presentationLog,{channel:'refusal',type:'input.notice',text:message,life:2.5}),
-}, {bindings});
-const hudView=createHud(document,{onRestart(){reset();restoreBriefing();}});
+  onLoadout:()=>openLoadout(),
+  onEditorClose:(event)=>closeLoadout(event),
+}, {bindings,loadoutSource(){
+  const preset=book.selected();
+  return {autoRefit:book.autoRefit(),presetId:preset.id,pendingPreset:preset};
+}});
+const hudView=createHud(document,{
+  onRestart(){restart();restoreBriefing();},
+  onEditorClose:(event)=>closeLoadout(event),
+  onEditorCommand:(action,payload)=>applyEditorCommand(action,payload),
+});
+function setEditorChromeInert(on){
+  for(const id of ['menu','hud','touch-controls','topbar','world','game']){
+    const node=$(id);
+    if(node)node.inert=on;
+  }
+}
+function openLoadout(){
+  const mode=input.controller.mode();
+  if(mode==='error'||mode==='editor')return;
+  editorFrom=mode;
+  const effect=input.enterEditor();
+  if(!effect.accepted||!effect.changed)return;
+  if(mode==='gameplay')pauseStations(game,[player]);
+  setEditorChromeInert(true);
+  editorDraft=null;
+  hudView.openEditor(editorView(player,book));
+}
+function closeLoadout(event){
+  if(input.controller.mode()!=='editor')return;
+  setEditorChromeInert(false);
+  hudView.closeEditor();
+  const back=editorFrom;
+  editorDraft=null;
+  if(back==='gameplay'){
+    resumeStations(game);
+    document.body.classList.add('playing');
+    input.start(event);
+    accumulator=0;
+    lastTime=performance.now();
+  }else if(back==='dead'){
+    input.enterDead();
+  }else{
+    input.enterMenu();
+  }
+}
+function applyEditorCommand(action,payload={}){
+  editorDraft=null;
+  let deleteIssue=null;
+  if(action==='select'&&payload.id){
+    book.select(payload.id);
+    queuePreset(player,book.selected());
+  }else if(action==='edit'){
+    const result=book.edit(payload.id||book.selectedId(),{armourId:payload.armourId,items:payload.items,packId:payload.packId,name:payload.name});
+    if(result.saved)queuePreset(player,book.selected());
+    else editorDraft={id:book.selectedId(),armourId:payload.armourId,items:payload.items,packId:payload.packId,name:payload.name};
+  }else if(action==='create'){
+    book.create();
+    queuePreset(player,book.selected());
+  }else if(action==='duplicate'){
+    book.duplicate(book.selectedId());
+    queuePreset(player,book.selected());
+  }else if(action==='delete'){
+    const result=book.delete(payload.id||book.selectedId());
+    if(result.ok)queuePreset(player,book.selected());
+    else deleteIssue={reason:result.reason||'minimum_presets',message:'minimum_presets: At least three presets are required.',control:'delete',itemId:null};
+  }else if(action==='reset'){
+    book.reset();
+    player.autoRefit=false;
+    queuePreset(player,book.selected());
+  }else if(action==='autoRefit'){
+    book.setAutoRefit(payload.value===true);
+  }
+  syncSuitButtons(book.selected().armourId);
+  const view=editorView(player,book,editorDraft);
+  if(deleteIssue)view.issue=deleteIssue;
+  hudView.syncEditor(view);
+}
 function syncSettingsForm(values){
   $('hud-scale').value=String(Math.round(values.hudScale*100));
   $('hud-scale-value').textContent=`${Math.round(values.hudScale*100)}%`;
@@ -270,10 +373,11 @@ window.addEventListener('keydown',(event)=>{
   event.stopPropagation();
   closeSettings();
 },true);
-$('start-button').addEventListener('click',(event)=>{closeSettings({focus:false});if(game.phase==='failed'||player.alive===false)reset();resumeStations(game);void sound.start();started=true;document.body.classList.add('playing');input.start(event);accumulator=0;lastTime=performance.now();});
+$('start-button').addEventListener('click',(event)=>{closeSettings({focus:false});if(!started||game.phase==='failed'||player.alive===false)restart();resumeStations(game);void sound.start();started=true;document.body.classList.add('playing');input.start(event);accumulator=0;lastTime=performance.now();});
 $('pause-button').addEventListener('click',pause);
-$('restart-button').addEventListener('click',()=>{reset();$('menu-title').innerHTML='Own the<br><em>momentum.</em>';$('start-button').textContent='Enter the valley';});
-for(const button of document.querySelectorAll('[data-suit]'))button.addEventListener('click',()=>reset(button.dataset.suit));
+$('restart-button').addEventListener('click',()=>{restart();$('menu-title').innerHTML='Own the<br><em>momentum.</em>';$('start-button').textContent='Enter the valley';});
+if($('open-loadout'))$('open-loadout').addEventListener('click',()=>openLoadout());
+for(const button of document.querySelectorAll('[data-suit]'))button.addEventListener('click',()=>{queueMenuSuit(player,book,button.dataset.suit);syncSuitButtons(book.selected().armourId);});
 
 function impact(position,hit=false,blastRadius=7.5){
   const material=new THREE.MeshBasicMaterial({color:hit?amber:cyan,transparent:true,opacity:.8,wireframe:true,depthWrite:false});
@@ -362,7 +466,7 @@ function frame(timeMs){
       const wasGrounded=player.grounded,incomingVelocity={...player.velocity};
       const control=input.sample();
       stepSimulation(game,player,control,FIXED_DT);
-      if(player.recovering){reset(player.armourId);presentNotice(presentationLog,{channel:'objective',type:'position.recovered',text:'Position recovered. A fresh exercise is ready.',life:2.5});break;}
+      if(player.recovering){restart();presentNotice(presentationLog,{channel:'objective',type:'position.recovered',text:'Position recovered. A fresh exercise is ready.',life:2.5});break;}
       if(!wasGrounded&&player.grounded)sound.landing(incomingVelocity,normalAt(player.position.x,player.position.z));
       events();
       ingestSimulationTick(presentationLog,game,player);
@@ -395,6 +499,7 @@ function frame(timeMs){
   const display=preferences.get();
   $('hit-flash').style.opacity=display.reducedFlash?'0':(notifications.hit?'1':'0');
   aimCone();
+  const station=stationPrompt(game,player,input.state,{next:book.selected(),bindingLabel:input.bindings.refit.label});
   hudView.render(presentationView,{
     markerScreen:projectMarker(presentationView),
     exclusive:!input.state.active||document.body.classList.contains('result-open'),
@@ -404,6 +509,7 @@ function frame(timeMs){
     hudScale:display.hudScale,
     textScale:display.textScale,
     safeInset:display.safeInset,
+    station,
   });
   renderer.render(scene,camera);
 }

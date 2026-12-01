@@ -320,3 +320,48 @@ UI-3 was not opened in a browser. Playwright did not connect, and no local brows
 - Reticle glyphs, the night ink, reduced flash, and high-contrast paint.
 - HUD scale, text size and safe inset as painted pixels. The rectangle test uses `layoutBands`, not a screenshot.
 - `public/standalone.html`. `esbuild` is not installed (`node_modules/esbuild` is absent, and `import('esbuild')` throws `ERR_MODULE_NOT_FOUND`). The file was not regenerated and was not hand-edited.
+
+## UI-4 station prompt, saved presets and the loadout editor
+
+Built. Not opened in a browser. Playwright did not connect, and no local browser window was opened. `npm test` passed in this worktree: 188 tests, 0 failures (the previous 160 plus 9 preset tests, 17 station-interface tests and 2 layout tests). `node_modules/esbuild` is absent. `import('esbuild')` throws `ERR_MODULE_NOT_FOUND`. `npm run export` was not run. `public/standalone.html` was not regenerated and was not hand-edited. UI-5 and UI-6 were not started. `public/stations.js` and `public/loadouts.js` were not modified. No export was added to either module.
+
+### Saved presets
+
+`public/presets.js` is pure. It has no DOM. `createPresetBook(storage)` keeps the preset list, the selected id and the automatic-refit preference under `longFeud.loadouts.v1` at version 1. Every load goes through `validateLoadout`. Malformed JSON, a version other than 1, an illegal preset and a store that throws each recover to a usable book and emit exactly one `presets.recovered` notice. Missing storage stays in memory, emits no notice and does not throw. The stored record is `version`, `selectedId`, `autoRefit` and presets of `id`, `name`, `armourId`, `items`, `packId`, `revision`. HP, energy, ammo, cooldown, the carried flag and station state are not written. Delete refuses to go below three presets. `edit` validates before save and does not call `normalisePreset`, so an illegal combination is not replaced. `reset` restores the three suit defaults, selects `light` and sets automatic refit off.
+
+### Station prompt
+
+`stationPrompt` in `public/ui/loadouts.js` is the view. `public/ui/hud.js` paints it. The group is `#hud-station` inside `#hud`, with `#hud-station-line` and three meters: `#hud-supply-meter`, `#hud-refit-meter`, `#hud-repair-meter`. The group contains no buttons. It uses `--hud-station-backing` (0.50). High contrast sets that token to 0.95. The backing rule is `#hud-station .hud-backing`, so it does not follow the live HUD slider. There is no power-grid sentence.
+
+The one line comes from `getStationEligibility` and, when that report is ok, from `player.denial`. Eligible and a different kit: `F — Refit: <suit> / <preset name>`. Already equipped: `Already equipped — Supplying`. A committed refit shows `Committed: <suit> · <item names>` once. A cancel shows the refusal sentence for that tick's `refit_cancelled` reason once. Supply, refit preparation and station repair are separate meters. Refit preparation is 42 ticks. `WAIT_TICKS` is not exported. On the commit tick `player.refit` is already null, so tick 42 is taken from the `refit_committed` event. A disabled station shows `Repairing: <hp> / 150 to restore service` using `STATION_REENABLE_HP`. An operational station shows `Station <hp> / <maxHp>` using `STATION_MAX_HP`.
+
+### Loadout editor
+
+`#hud-loadout` and `#hud-loadout-panel` are appended to `document.body`, not inside `#hud`, so the HUD still has one button (`#hud-restart`). The dialog uses `--hud-dialog-backing` (0.90) and `--hud-dialog-scrim` (0.12). There is no backdrop blur and no parent opacity on the text. z-index is 7. Columns are EQUIPPED (live kit, read-only) and NEXT AT STATION. Controls cover suit, each held slot including an empty choice, pack, the preset list, create, duplicate, rename, delete, reset and the Automatic refit checkbox. The checkbox is off by default. The view writes only the book. It does not set `player.autoArmed`. An illegal edit stays on the draft, shows `<reason>: <validator text>` beside the control and is not saved. Focus is trapped in the panel. Opening the editor focuses the first control and sets `inert` on the menu, the HUD, the touch controls, the top bar and the canvas. Closing clears that `inert` before focus returns. Escape closes the editor even when a control is focused. Back is the Back button. Backspace is left for the name field. An illegal field is `aria-invalid` and points at its reason. The station line is a polite live region. The three meters publish `aria-valuenow`.
+
+`editor` is in `SHIPPED_MODES`. Opening it from play calls `pauseStations` and keeps `body.playing`, so the briefing stays hidden. Opening it from the menu returns to the menu. Entering a bay does not open it. `stationPrompt().opensEditor` is always false.
+
+### Input
+
+`sample()` sends `refitPressed`, `autoRefit`, `presetId` and the full `pendingPreset` from `options.loadoutSource`. Preset id alone would rebuild the suit default and drop a saved edit. F sets one refit edge in gameplay. Repeat does not set another. I opens the editor only in gameplay. I does nothing while the menu, the editor or an editable element owns input. The menu Loadout button (`#open-loadout`) opens the same editor. `#touch-refit` is hidden until a station prompt is active. It is `position: absolute`, so the six-button touch row is unchanged. A cancelled pointer does not raise the edge.
+
+Menu suit buttons call `queueMenuSuit` only. Enter the valley, Restart and R call `restartExercise` with the selected preset. `restart` does not replace the player object.
+
+### Layout
+
+`layoutBands` places the station prompt so it misses the existing HUD rectangles and the crosshair box. The three meters are stamped from the tuned station rectangle. They may sit inside that rectangle. They do not overlap each other or the other HUD keys. The identity tune at 1280×720 still has `resource.y === 408`. `editorLayout` models a scrollable dialog whose controls are at least 44 px at 390×780 and 568×320. `hintContentWidth` is 910 so the longer F/I hint still fits its row count.
+
+### Edited assertions
+
+`tests/ui-state.test.mjs` renamed `online, roster, chat and station presentation stay disabled` to `online, roster and chat stay disabled while station presentation is on`. Four values flipped from false to true: `listed.stations`, `view.capabilities.stations`, `view.stations.presented`, `view.loadout.editor`. No older suit-reset assertion was present to edit. No assertion in `tests/ui-hud.test.mjs` was rewritten. The two layout tests there are new.
+
+### Not verified in a browser
+
+These were not watched on a painted page:
+
+- The 50% station backing, the 90% editor surface and the 12% scrim.
+- Focus trap, focus return and Escape while a select or the name field is focused.
+- Touch Refit show, press and cancel on a device.
+- Whether the prompt collides with painted HUD pixels rather than the layout rectangles.
+- Keyboard-only travel into a bay, the 42-tick refit and the committed equipment row.
+- `public/standalone.html`, because `esbuild` is absent.

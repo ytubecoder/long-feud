@@ -8,7 +8,7 @@ import { SUITS, WEAPONS, MEDKIT } from '../weapons.js';
 import { PACKS } from '../loadouts.js';
 import { energyPercent } from '../resources.js';
 
-/** Presentation flags for this increment. Station rows stay data-only. */
+/** Presentation flags. Station facts stay read-only; the prompt is drawn elsewhere. */
 export const CAPABILITIES = Object.freeze({
   exercise: true,
   health: true,
@@ -22,14 +22,14 @@ export const CAPABILITIES = Object.freeze({
   online: false,
   roster: false,
   chat: false,
-  stations: false,
+  stations: true,
   match: false,
   voice: false,
   handGrenade: false,
   mine: false,
   beacon: false,
   damageBearing: false,
-  loadoutEditor: false,
+  loadoutEditor: true,
 });
 
 const TOOL_REASONS = new Set(['no_target', 'wrong_target', 'full', 'blocked', 'self', 'dead', 'equipping']);

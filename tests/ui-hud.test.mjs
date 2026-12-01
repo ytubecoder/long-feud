@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createHud, crosshairExclusion, hintRows, HUD_METRICS, layoutBands, MEDIUM_SLOT_LABELS, placeMarker, projectHud, rectsOverlap, slotRowWidth } from '../public/ui/hud.js';
+import { createHud, crosshairExclusion, editorLayout, hintRows, HUD_METRICS, layoutBands, MEDIUM_SLOT_LABELS, placeMarker, projectHud, rectsOverlap, slotRowWidth } from '../public/ui/hud.js';
 import { PREFERENCE_RANGES } from '../public/ui/preferences.js';
 import { adaptState } from '../public/ui/state.js';
 import { fresh, leavePad, step, still } from './fixtures/ui-fixtures.mjs';
@@ -741,4 +741,60 @@ test('HUD scale and text size extremes do not intersect at the mandated viewport
   const full = projectHud(null, { viewport: { width: 1280, height: 720 }, coarse: false });
   assert.ok(shrunk.resourceWidth < full.resourceWidth);
   assert.equal(full.resourceWidth, 304);
+});
+
+test('station prompt and its meters miss the HUD and the crosshair', () => {
+  const cases = [
+    [{ width: 1280, height: 720 }, false],
+    [{ width: 1920, height: 1080 }, false],
+    [{ width: 1024, height: 768 }, false],
+    [{ width: 667, height: 375 }, false],
+    [{ width: 390, height: 780 }, false],
+    [{ width: 390, height: 780 }, true],
+    [{ width: 844, height: 390 }, true],
+    [{ width: 932, height: 430 }, true],
+    [{ width: 667, height: 375 }, true],
+    [{ width: 568, height: 320 }, true],
+  ];
+  const keys = ['wordmark', 'menu', 'clock', 'objective', 'resource', 'equipment', 'hint', 'joystick', 'actions', 'crosshair', 'notice', 'objectiveNote', 'localResults', 'refusal'];
+  const extremes = [
+    { hudScale: 1, textScale: 1, safeInset: 0 },
+    { hudScale: PREFERENCE_RANGES.hudScale.min, textScale: PREFERENCE_RANGES.textScale.min, safeInset: 0 },
+    { hudScale: PREFERENCE_RANGES.hudScale.max, textScale: PREFERENCE_RANGES.textScale.max, safeInset: PREFERENCE_RANGES.safeInset.max },
+    { hudScale: PREFERENCE_RANGES.hudScale.min, textScale: PREFERENCE_RANGES.textScale.max, safeInset: PREFERENCE_RANGES.safeInset.max },
+    { hudScale: PREFERENCE_RANGES.hudScale.max, textScale: PREFERENCE_RANGES.textScale.min, safeInset: PREFERENCE_RANGES.safeInset.min },
+  ];
+  const meters = ['supplyMeter', 'refitMeter', 'repairMeter'];
+  for (const [viewport, coarse] of cases) {
+    for (const extreme of extremes) {
+      const bands = layoutBands(viewport, { coarse, ...extreme });
+      const label = `${coarse ? 'touch' : 'desktop'} ${viewport.width}x${viewport.height} scale ${extreme.hudScale} text ${extreme.textScale} inset ${extreme.safeInset}`;
+      assert.ok(bands.station, label);
+      for (const key of keys) {
+        if (!bands[key]) continue;
+        assert.equal(rectsOverlap(bands.station, bands[key]), false, `${label} station ${key}`);
+        for (const meter of meters) {
+          assert.equal(rectsOverlap(bands[meter], bands[key]), false, `${label} ${meter} ${key}`);
+        }
+      }
+      assert.equal(rectsOverlap(bands.supplyMeter, bands.refitMeter), false, label);
+      assert.equal(rectsOverlap(bands.supplyMeter, bands.repairMeter), false, label);
+      assert.equal(rectsOverlap(bands.refitMeter, bands.repairMeter), false, label);
+    }
+  }
+  assert.equal(layoutBands({ width: 1280, height: 720 }).resource.y, 408);
+});
+
+test('loadout editor controls stay at least 44px and scroll instead of clipping', () => {
+  for (const viewport of [{ width: 390, height: 780 }, { width: 568, height: 320 }]) {
+    const layout = editorLayout(viewport);
+    assert.equal(layout.scrollable, true, `${viewport.width} scrolls`);
+    assert.ok(layout.controls.length >= 8);
+    for (const control of layout.controls) {
+      assert.ok(control.height >= 44, control.id);
+      assert.ok(control.width >= 44, control.id);
+      assert.ok(control.x >= 0, control.id);
+      assert.ok(control.x + control.width <= layout.width + 0.01, `${control.id} clips`);
+    }
+  }
 });

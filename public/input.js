@@ -15,7 +15,7 @@ export function createInput(canvas, callbacks = {}, options = {}) {
   let jumpPending = false, medkitPending = false, rightMouse = false, leftMouse = false, wasLocked = false;
   let movePointer = null;
   let drag = null, touchMove = { forward: 0, right: 0 }, touchJet = false, touchSki = false, touchFire = false;
-  let slotPending = 0, cyclePending = 0, shieldPending = false;
+  let slotPending = 0, cyclePending = 0, shieldPending = false, refitPending = false;
   let consumePointerId = null;
   let activePointerId = null;
   const coarse = root.matchMedia('(pointer: coarse)').matches;
@@ -43,6 +43,7 @@ export function createInput(canvas, callbacks = {}, options = {}) {
     slotPending = 0;
     cyclePending = 0;
     shieldPending = false;
+    refitPending = false;
     touchMove = { forward: 0, right: 0 };
     state.forward = state.right = 0;
     state.ski = state.jet = state.fire = false;
@@ -66,6 +67,7 @@ export function createInput(canvas, callbacks = {}, options = {}) {
     if (effect.releasePointerLock) releaseLock();
     if (effect.stopLoops) callbacks.onStopLoops?.(effect);
     if (next === 'menu') callbacks.onPause?.(effect);
+    if (next === 'editor') callbacks.onEditor?.(effect);
     return effect;
   }
 
@@ -150,6 +152,13 @@ export function createInput(canvas, callbacks = {}, options = {}) {
     if (browserShortcut(event)) return;
     if (focusOwnsGameplay(doc.activeElement)) return;
     if (!state.active || controller.mode() !== 'gameplay') {
+      if (controller.mode() === 'editor') {
+        if (bindingHas(bindings, 'menu', event.code)) {
+          event.preventDefault();
+          callbacks.onEditorClose?.();
+        }
+        return;
+      }
       if (bindingHas(bindings, 'reset', event.code) && !event.repeat && controller.mode() !== 'gameplay') {
         event.preventDefault();
         callbacks.onReset?.();
@@ -157,9 +166,14 @@ export function createInput(canvas, callbacks = {}, options = {}) {
       return;
     }
     if (suppressed.has(event.code)) return;
-    const gameplayCode = ['move', 'ski', 'jets', 'medkit', 'shield', 'reset', 'weapon', 'menu'].some((action) => bindingHas(bindings, action, event.code));
+    const gameplayCode = ['move', 'ski', 'jets', 'medkit', 'shield', 'reset', 'weapon', 'menu', 'refit', 'loadout'].some((action) => bindingHas(bindings, action, event.code));
     if (gameplayCode) event.preventDefault();
     if (bindingHas(bindings, 'menu', event.code)) { enterExclusive('menu'); return; }
+    if (bindingHas(bindings, 'loadout', event.code)) {
+      if (event.repeat) return;
+      callbacks.onLoadout?.();
+      return;
+    }
     if (bindingHas(bindings, 'reset', event.code)) {
       if (event.repeat) return;
       clearHeld();
@@ -167,6 +181,7 @@ export function createInput(canvas, callbacks = {}, options = {}) {
       return;
     }
     if (event.repeat) return;
+    if (bindingHas(bindings, 'refit', event.code)) { refitPending = true; return; }
     if (bindingHas(bindings, 'weapon', event.code)) { slotPending = Number(event.code.slice(5)); return; }
     if (bindingHas(bindings, 'shield', event.code)) { shieldPending = true; return; }
     if (bindingHas(bindings, 'ski', event.code) && !keys.has(event.code)) jumpPending = true;
@@ -247,6 +262,30 @@ export function createInput(canvas, callbacks = {}, options = {}) {
     event.preventDefault();
     shieldPending = true;
   });
+  const refitButton = doc.getElementById('touch-refit');
+  if (refitButton) {
+    let refitPointer = null;
+    let refitCancelled = false;
+    refitButton.addEventListener('pointerdown', (event) => {
+      if (!state.active || controller.mode() !== 'gameplay') return;
+      if (options.refitAvailable && !options.refitAvailable()) return;
+      event.preventDefault();
+      refitPointer = event.pointerId;
+      refitCancelled = false;
+      refitButton.setPointerCapture?.(event.pointerId);
+    });
+    refitButton.addEventListener('pointerup', (event) => {
+      if (event.pointerId !== refitPointer) return;
+      refitPointer = null;
+      if (refitCancelled) return;
+      if (!state.active || controller.mode() !== 'gameplay') return;
+      refitPending = true;
+    });
+    refitButton.addEventListener('pointercancel', () => {
+      refitCancelled = true;
+      refitPointer = null;
+    });
+  }
   win.addEventListener('wheel', (event) => {
     if (!state.active || controller.mode() !== 'gameplay') return;
     if (focusOwnsGameplay(doc.activeElement)) return;
@@ -282,6 +321,7 @@ export function createInput(canvas, callbacks = {}, options = {}) {
       slotPending = 0;
       cyclePending = 0;
       shieldPending = false;
+      refitPending = false;
       return emptySample();
     }
     const moveCodes = bindings.move.codes || [];
@@ -294,6 +334,10 @@ export function createInput(canvas, callbacks = {}, options = {}) {
     state.ski = skiDown || touchSki;
     state.jet = jetDown || rightMouse || touchJet;
     state.fire = leftMouse || touchFire;
+    const source = typeof options.loadoutSource === 'function' ? (options.loadoutSource() || {}) : {};
+    const pendingPreset = source.pendingPreset
+      ? { ...source.pendingPreset, items: Array.isArray(source.pendingPreset.items) ? source.pendingPreset.items.slice() : [] }
+      : null;
     const sampled = {
       forward: state.forward,
       right: state.right,
@@ -307,16 +351,17 @@ export function createInput(canvas, callbacks = {}, options = {}) {
       slotPressed: slotPending,
       cycle: cyclePending,
       shieldPressed: shieldPending,
-      refitPressed: false,
-      autoRefit: false,
-      presetId: null,
-      pendingPreset: null,
+      refitPressed: refitPending,
+      autoRefit: source.autoRefit === true,
+      presetId: source.presetId ?? null,
+      pendingPreset,
     };
     jumpPending = false;
     medkitPending = false;
     slotPending = 0;
     cyclePending = 0;
     shieldPending = false;
+    refitPending = false;
     return sampled;
   }
 
@@ -330,6 +375,7 @@ export function createInput(canvas, callbacks = {}, options = {}) {
     bindings,
     controller,
     enterMenu() { return enterExclusive('menu'); },
+    enterEditor() { return enterExclusive('editor'); },
     enterDead() { return enterExclusive('dead'); },
     enterError() { return enterExclusive('error'); },
     setOrientation(yaw, pitch = -0.035) { state.yaw = yaw; state.pitch = pitch; },

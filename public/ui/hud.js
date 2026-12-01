@@ -3,9 +3,9 @@
  * It does not import the simulation and it does not change gameplay.
  *
  * Layout numbers in HUD_METRICS are the same quantities as the CSS variables
- * on :root. Preferences drive --hud-backing. This file does not build the
- * slider or a station prompt. Objective, local-result and refusal notes
- * are the UI-2 channels.
+ * on :root. Preferences drive --hud-backing. The station prompt uses
+ * --hud-station-backing and the loadout editor uses the dialog tokens.
+ * Objective, local-result and refusal notes are the UI-2 channels.
  *
  * hudScale, textScale and safeInset on layoutBands shrink the instrument
  * boxes. Scale 1, text 1 and inset 0 return the same rectangles. The allowed
@@ -46,8 +46,8 @@ export const HUD_METRICS = Object.freeze({
   markerLabelHeight: 28,
   markerShape: 16,
   markerGap: 6,
-  /* Sum of the #desktop-hint chips at 12px, including kbd padding, borders and margins. */
-  hintContentWidth: 750,
+  /* Sum of the #desktop-hint chips, including F Refit and I Loadout. */
+  hintContentWidth: 910,
   /* #desktop-hint line-height. The kbd chips use line-height 1 and no vertical padding so a row stays this tall. */
   hintRowHeight: 28,
   hintInsetWide: 64,
@@ -269,6 +269,43 @@ function causeText(cause) {
 export function rectsOverlap(a, b) {
   if (!a || !b) return false;
   return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
+}
+
+/**
+ * Loadout editor panel. Controls are at least 44px and stay inside the panel.
+ * A short viewport scrolls instead of clipping a control.
+ */
+export function editorLayout(viewport) {
+  const margin = 8;
+  const width = Math.min(640, Math.max(0, (viewport.width || 0) - margin * 2));
+  const height = Math.max(0, (viewport.height || 0) - margin * 2);
+  const target = 44;
+  const pad = 16;
+  const inner = Math.max(target, width - pad * 2);
+  const rows = [
+    'title', 'equipped', 'suit', 'slot-1', 'slot-2', 'slot-3', 'slot-4', 'slot-5',
+    'pack', 'issue', 'preset-1', 'preset-2', 'preset-3', 'name', 'create', 'rename',
+    'delete', 'reset', 'auto', 'back',
+  ];
+  const gap = 8;
+  const controls = rows.map((id, index) => ({
+    id,
+    x: pad,
+    y: pad + index * (target + gap),
+    width: inner,
+    height: target,
+  }));
+  const contentHeight = pad + rows.length * (target + gap);
+  return {
+    x: Math.max(0, ((viewport.width || 0) - width) / 2),
+    y: margin,
+    width,
+    height,
+    scrollable: contentHeight > height,
+    contentHeight,
+    minTarget: target,
+    controls,
+  };
 }
 
 /** Label row width: each label is `characters × advance`, plus the gap between cells. */
@@ -751,6 +788,97 @@ function placeLandscape(width, height, crosshair, controls) {
   return { chrome, clock, objective, placed, notice };
 }
 
+function inflateActions(actions) {
+  if (!actions) return null;
+  const extra = HUD_METRICS.touchButtonMinHeight + rem(HUD_METRICS.touchButtonGapRem);
+  return {
+    x: actions.x,
+    y: actions.y - extra,
+    width: actions.width,
+    height: actions.height + extra,
+  };
+}
+
+/**
+ * A free rectangle for the station prompt. Larger sizes are tried first.
+ * Each size prefers a lower centred slot, then a slot beside the crosshair,
+ * then a full grid. The last resort is the largest box that still misses
+ * every obstacle. Meters are split from the chosen box after tuning.
+ */
+function placeStation(viewport, obstacles) {
+  const margin = 8;
+  const sizes = [
+    [260, 84], [220, 72], [180, 64], [168, 64],
+    [220, 64], [168, 56], [140, 72], [140, 56],
+    [120, 84], [120, 64], [100, 72], [88, 72],
+    [80, 72], [72, 72], [64, 72], [56, 64], [56, 48],
+  ];
+  const cross = obstacles.find((item) => item && item.width === 96 && item.height === 96) || null;
+  function fits(rect) {
+    if (rect.width < 44 || rect.height < 44) return false;
+    if (rect.x < margin - 0.01 || rect.y < margin - 0.01) return false;
+    if (rect.x + rect.width > viewport.width - margin + 0.01) return false;
+    if (rect.y + rect.height > viewport.height - margin + 0.01) return false;
+    return !obstacles.some((obstacle) => rectsOverlap(rect, obstacle));
+  }
+  for (const [rawWidth, height] of sizes) {
+    const width = Math.min(rawWidth, Math.max(0, viewport.width - margin * 2));
+    if (width < 44 || height < 44) continue;
+    const cx = (viewport.width - width) / 2;
+    const maxX = viewport.width - margin - width;
+    const maxY = viewport.height - margin - height;
+    for (let y = maxY; y >= margin; y -= 4) {
+      if (fits({ x: cx, y, width, height })) return { x: cx, y, width, height };
+    }
+    if (cross) {
+      const around = [
+        { x: cross.x - width - 4, y: cross.y },
+        { x: cross.x + cross.width + 4, y: cross.y },
+        { x: cross.x + (cross.width - width) / 2, y: cross.y - height - 4 },
+        { x: cross.x + (cross.width - width) / 2, y: cross.y + cross.height + 4 },
+        { x: margin, y: Math.min(maxY, cross.y) },
+        { x: maxX, y: Math.min(maxY, cross.y) },
+      ];
+      for (const candidate of around) {
+        const rect = { x: candidate.x, y: candidate.y, width, height };
+        if (fits(rect)) return rect;
+      }
+    }
+    for (let y = maxY; y >= margin; y -= 4) {
+      for (let delta = 0; delta <= maxX + 4; delta += 4) {
+        const xs = delta === 0 ? [cx] : [cx - delta, cx + delta];
+        for (const rawX of xs) {
+          if (rawX < margin - 0.01 || rawX > maxX + 0.01) continue;
+          const x = Math.max(margin, Math.min(maxX, rawX));
+          if (fits({ x, y, width, height })) return { x, y, width, height };
+        }
+      }
+    }
+  }
+  return { x: margin, y: margin, width: 44, height: 44 };
+}
+
+function splitMeters(station) {
+  const pad = 4;
+  const gap = 2;
+  const top = 22;
+  const inner = Math.max(0, station.width - pad * 2);
+  const meterW = (inner - gap * 2) / 3;
+  const meterH = Math.max(0, station.height - top - pad);
+  return [0, 1, 2].map((index) => ({
+    x: station.x + pad + index * (meterW + gap),
+    y: station.y + top,
+    width: Math.max(0, meterW),
+    height: meterH,
+  }));
+}
+
+function stampStationMeters(bands) {
+  if (!bands.station) return bands;
+  const [supplyMeter, refitMeter, repairMeter] = splitMeters(bands.station);
+  return { ...bands, supplyMeter, refitMeter, repairMeter };
+}
+
 /**
  * Reserved rectangles for the live groups. Marker labels stay outside them.
  * Desktop and phone portrait keep the bottom stack. Touch landscape
@@ -836,7 +964,23 @@ export function layoutBands(viewport, options = {}) {
     actions: controls ? controls.actions : null,
   });
 
-  return applyLayoutTune({
+  const station = placeStation({ width, height }, [
+    chrome.wordmark,
+    chrome.menu,
+    clock,
+    objective,
+    chosen.resource,
+    chosen.equipment,
+    chosen.hint,
+    controls ? controls.joystick : null,
+    controls ? inflateActions(controls.actions) : null,
+    crosshair,
+    notice,
+    notes.objectiveNote,
+    notes.localResults,
+    notes.refusal,
+  ].filter(Boolean));
+  return stampStationMeters(applyLayoutTune({
     clock,
     objective,
     wordmark: chrome.wordmark,
@@ -851,6 +995,7 @@ export function layoutBands(viewport, options = {}) {
     objectiveNote: notes.objectiveNote,
     localResults: notes.localResults,
     refusal: notes.refusal,
+    station,
     coreLeft,
     coreWidth,
     bottomReserve: chosen.bottomReserve,
@@ -866,10 +1011,10 @@ export function layoutBands(viewport, options = {}) {
     titleCompact: !chrome.showSubtitle,
     stackGap: chosen.stackGap,
     safe,
-  }, { width, height }, options);
+  }, { width, height }, options));
 }
 
-const TUNE_BOXES = ['clock', 'objective', 'resource', 'equipment', 'hint', 'notice', 'objectiveNote', 'localResults', 'refusal'];
+const TUNE_BOXES = ['clock', 'objective', 'resource', 'equipment', 'hint', 'notice', 'objectiveNote', 'localResults', 'refusal', 'station'];
 
 function scaleAboutCenter(rect, sx, sy) {
   const width = rect.width * sx;
@@ -956,6 +1101,7 @@ export function placeMarker(desired, viewport, options = {}) {
     bands.joystick,
     bands.actions,
     bands.notice,
+    bands.station,
   ].filter(Boolean);
   const margin = 8;
   const minX = margin;
@@ -1073,6 +1219,8 @@ export function projectHud(view, frame = {}) {
     ? (distance ? `${objective.marker.label} · ${distance}` : objective.marker.label)
     : '';
   const bands = layoutBands(viewport, layout);
+  const station = frame.station || null;
+  const stationVisible = Boolean(station && station.visible && !exclusive);
   const movementHidden = Boolean(result);
   return {
     exerciseHidden: objective.mode != null && objective.mode !== 'exercise',
@@ -1151,6 +1299,19 @@ export function projectHud(view, frame = {}) {
     equipmentBlock: bands.equipment.height,
     slotFontSize: bands.slotFontSize,
     slotAdvance: bands.slotAdvance,
+    stationHidden: !stationVisible,
+    stationLine: stationVisible && station ? station.line : '',
+    stationReason: stationVisible && station ? station.reason : '',
+    supplyText: stationVisible && station && station.supply ? station.supply.text : '',
+    supplyScale: stationVisible && station && station.supply ? station.supply.fraction : 0,
+    refitText: stationVisible && station && station.refit ? station.refit.text : '',
+    refitScale: stationVisible && station && station.refit ? station.refit.fraction : 0,
+    repairText: stationVisible && station && station.repair ? station.repair.text : '',
+    repairScale: stationVisible && station && station.repair ? station.repair.fraction : 0,
+    stationTop: bands.station ? bands.station.y : 0,
+    stationLeft: bands.station ? bands.station.x : 0,
+    stationWidth: bands.station ? bands.station.width : 0,
+    stationHeight: bands.station ? bands.station.height : 0,
   };
 }
 
@@ -1438,6 +1599,27 @@ export function createHud(doc, options = {}) {
   const localResults = noteGroup('hud-local-results', ['hud-local-result-0', 'hud-local-result-1']);
   const refusal = noteGroup('hud-refusal', ['hud-refusal-text', 'hud-recovery']);
 
+  const stationGroup = group(doc, 'hud-station', 'hud-group hud-station');
+  if (stationGroup.root.children[0]) stationGroup.root.children[0].classList.add('hud-station-backing');
+  const stationLine = element(doc, 'p', 'hud-station-line');
+  stationLine.id = 'hud-station-line';
+  stationLine.setAttribute('aria-live', 'polite');
+  function stationMeter(id, label) {
+    const wrap = element(doc, 'div', 'hud-station-meter');
+    wrap.id = id;
+    const name = element(doc, 'span', 'hud-station-meter-label');
+    const track = meter(doc, label);
+    wrap.append(name, track.track);
+    return { wrap, name, fill: track.fill, track: track.track };
+  }
+  const supplyMeterNode = stationMeter('hud-supply-meter', 'Supply');
+  const refitMeterNode = stationMeter('hud-refit-meter', 'Refit');
+  const repairMeterNode = stationMeter('hud-repair-meter', 'Station repair');
+  const stationMeters = element(doc, 'div', 'hud-station-meters');
+  stationMeters.append(supplyMeterNode.wrap, refitMeterNode.wrap, repairMeterNode.wrap);
+  stationGroup.fore.append(stationLine, stationMeters);
+  stationGroup.root.hidden = true;
+
   mount.replaceChildren(
     clockGroup.root,
     objective.root,
@@ -1446,9 +1628,267 @@ export function createHud(doc, options = {}) {
     objectiveNote.root,
     localResults.root,
     refusal.root,
+    stationGroup.root,
     marker,
     result,
   );
+
+  const editor = element(doc, 'div', 'hud-loadout');
+  editor.id = 'hud-loadout';
+  editor.hidden = true;
+  const panel = element(doc, 'div', 'hud-loadout-panel');
+  panel.id = 'hud-loadout-panel';
+  panel.setAttribute('role', 'dialog');
+  panel.setAttribute('aria-modal', 'true');
+  panel.setAttribute('aria-labelledby', 'hud-loadout-title');
+  panel.tabIndex = -1;
+  const editorTitle = element(doc, 'h2', '');
+  editorTitle.id = 'hud-loadout-title';
+  editorTitle.textContent = 'Loadout';
+  const columns = element(doc, 'div', 'loadout-columns');
+  const equippedCol = element(doc, 'section', 'loadout-column');
+  equippedCol.setAttribute('aria-label', 'EQUIPPED');
+  const equippedHeading = element(doc, 'h3', '');
+  equippedHeading.textContent = 'EQUIPPED';
+  const equippedBody = element(doc, 'p', 'loadout-equipped');
+  equippedBody.id = 'loadout-equipped';
+  equippedCol.append(equippedHeading, equippedBody);
+  const nextCol = element(doc, 'section', 'loadout-column');
+  nextCol.setAttribute('aria-label', 'NEXT AT STATION');
+  const nextHeading = element(doc, 'h3', '');
+  nextHeading.textContent = 'NEXT AT STATION';
+  const suitLabel = element(doc, 'label', 'loadout-field');
+  suitLabel.textContent = 'Suit';
+  const suitSelect = element(doc, 'select', '');
+  suitSelect.id = 'loadout-suit';
+  const suitIssue = element(doc, 'span', 'loadout-issue');
+  suitIssue.id = 'loadout-suit-issue';
+  suitLabel.append(suitSelect);
+  const slotHost = element(doc, 'div', 'loadout-slots');
+  slotHost.id = 'loadout-slots';
+  const packLabel = element(doc, 'label', 'loadout-field');
+  packLabel.textContent = 'Pack';
+  const packSelect = element(doc, 'select', '');
+  packSelect.id = 'loadout-pack';
+  const packIssue = element(doc, 'span', 'loadout-issue');
+  packIssue.id = 'loadout-pack-issue';
+  packLabel.append(packSelect);
+  const slotIssue = element(doc, 'p', 'loadout-issue');
+  slotIssue.id = 'loadout-slot-issue';
+  nextCol.append(nextHeading, suitLabel, suitIssue, slotHost, slotIssue, packLabel, packIssue);
+  columns.append(equippedCol, nextCol);
+  const presetHost = element(doc, 'div', 'loadout-presets');
+  presetHost.id = 'loadout-presets';
+  const nameLabel = element(doc, 'label', 'loadout-field');
+  nameLabel.textContent = 'Preset name';
+  const nameInput = element(doc, 'input', '');
+  nameInput.id = 'loadout-name';
+  nameInput.type = 'text';
+  nameInput.maxLength = 32;
+  nameLabel.append(nameInput);
+  const autoLabel = element(doc, 'label', 'loadout-field loadout-auto');
+  const autoInput = element(doc, 'input', '');
+  autoInput.id = 'loadout-auto';
+  autoInput.type = 'checkbox';
+  const autoText = doc.createTextNode ? doc.createTextNode(' Automatic refit') : element(doc, 'span', '');
+  if (!doc.createTextNode) autoText.textContent = ' Automatic refit';
+  autoLabel.append(autoInput, autoText);
+  const createButton = element(doc, 'button', '');
+  createButton.id = 'loadout-create';
+  createButton.type = 'button';
+  createButton.textContent = 'Create preset';
+  const duplicateButton = element(doc, 'button', '');
+  duplicateButton.id = 'loadout-duplicate';
+  duplicateButton.type = 'button';
+  duplicateButton.textContent = 'Duplicate';
+  const deleteButton = element(doc, 'button', '');
+  deleteButton.id = 'loadout-delete';
+  deleteButton.type = 'button';
+  deleteButton.textContent = 'Delete';
+  const deleteIssue = element(doc, 'span', 'loadout-issue');
+  deleteIssue.id = 'loadout-delete-issue';
+  const resetButton = element(doc, 'button', '');
+  resetButton.id = 'loadout-reset';
+  resetButton.type = 'button';
+  resetButton.textContent = 'Reset to defaults';
+  const closeButton = element(doc, 'button', '');
+  closeButton.id = 'loadout-close';
+  closeButton.type = 'button';
+  closeButton.textContent = 'Back';
+  panel.append(editorTitle, columns, presetHost, nameLabel, autoLabel, createButton, duplicateButton, deleteButton, deleteIssue, resetButton, closeButton);
+  editor.append(panel);
+  if (doc.body) doc.body.append(editor);
+
+  let editorViewModel = null;
+  let focusReturn = null;
+  const onEditorCommand = options.onEditorCommand;
+  const onEditorClose = options.onEditorClose;
+
+  function optionNode(value, label) {
+    const node = element(doc, 'option', '');
+    node.value = value;
+    node.textContent = label;
+    return node;
+  }
+
+  function fillSelect(select, optionsList, value) {
+    const signature = optionsList.map((row) => row.id).join('|');
+    if (select.dataset.signature !== signature) {
+      select.dataset.signature = signature;
+      select.replaceChildren(...optionsList.map((row) => optionNode(row.id, row.name)));
+    }
+    if (select.value !== value) select.value = value == null ? '' : String(value);
+  }
+
+  function bindIssue(controlNode, issueNode, on, message) {
+    writeText(issueNode, on ? message : '');
+    writeAttr(controlNode, 'aria-invalid', on ? 'true' : null);
+    writeAttr(controlNode, 'aria-describedby', on ? issueNode.id : null);
+  }
+
+  function showEditorIssue(issue) {
+    const message = issue && issue.message ? issue.message : '';
+    const control = issue && issue.control ? issue.control : '';
+    bindIssue(suitSelect, suitIssue, control === 'suit' && message !== '', message);
+    bindIssue(packSelect, packIssue, control === 'pack' && message !== '', message);
+    const slotOn = message !== '' && (control === 'slots' || String(control).startsWith('slot:'));
+    writeText(slotIssue, slotOn ? message : '');
+    const slotSelects = slotHost.querySelectorAll ? [...slotHost.querySelectorAll('select')] : [];
+    for (const select of slotSelects) {
+      const match = control === 'slots' || control === `slot:${select.value}`;
+      writeAttr(select, 'aria-invalid', slotOn && match ? 'true' : null);
+      writeAttr(select, 'aria-describedby', slotOn && match ? slotIssue.id : null);
+    }
+    writeText(deleteIssue, control === 'delete' ? message : '');
+    writeAttr(deleteButton, 'aria-describedby', control === 'delete' && message ? deleteIssue.id : null);
+  }
+
+  function draftFromControls() {
+    const slots = [];
+    const selects = slotHost.children || [];
+    for (const child of selects) {
+      const pick = child.querySelector ? child.querySelector('select') : child._select;
+      if (pick && pick.value) slots.push(pick.value);
+    }
+    return {
+      id: editorViewModel && editorViewModel.next ? editorViewModel.next.id : '',
+      armourId: suitSelect.value,
+      items: slots,
+      packId: packSelect.value,
+      name: nameInput.value,
+    };
+  }
+
+  function paintEditor(view) {
+    editorViewModel = view;
+    if (!view) return;
+    const equipped = view.equipped;
+    const equippedSlots = (equipped.slots || []).map((slot) => (slot.empty ? `${slot.slot} Empty` : `${slot.slot} ${slot.name}`)).join(', ');
+    writeText(equippedBody, `${equipped.suitName} · ${equipped.packName} · ${equippedSlots}`);
+    fillSelect(suitSelect, view.suits || [], view.next.armourId);
+    fillSelect(packSelect, view.packs || [], view.next.packId);
+    const slotSignature = `${view.next.capacity}:${(view.next.slots || []).map((slot) => slot.id).join('|')}`;
+    if (slotHost.dataset.signature !== slotSignature) {
+      slotHost.dataset.signature = slotSignature;
+      slotHost.replaceChildren();
+      for (const slot of view.next.slots || []) {
+        const label = element(doc, 'label', 'loadout-field');
+        label.textContent = `Slot ${slot.slot}`;
+        const select = element(doc, 'select', '');
+        select.id = `loadout-slot-${slot.slot}`;
+        select._empty = true;
+        const choices = [{ id: '', name: 'Empty' }, ...(view.items || [])];
+        select.replaceChildren(...choices.map((row) => optionNode(row.id, row.name)));
+        select.value = slot.id || '';
+        select.addEventListener('change', () => submitEdit());
+        label.append(select);
+        label._select = select;
+        slotHost.append(label);
+      }
+    } else {
+      const labels = slotHost.children || [];
+      for (let index = 0; index < (view.next.slots || []).length; index += 1) {
+        const select = labels[index] && (labels[index]._select || null);
+        const slot = view.next.slots[index];
+        if (select && slot && select.value !== (slot.id || '')) select.value = slot.id || '';
+      }
+    }
+    if (doc.activeElement !== nameInput && nameInput.value !== view.next.name) nameInput.value = view.next.name;
+    autoInput.checked = view.autoRefit === true;
+    const presetSignature = (view.presets || []).map((preset) => `${preset.id}:${preset.name}:${preset.selected}`).join('|');
+    if (presetHost.dataset.signature !== presetSignature) {
+      presetHost.dataset.signature = presetSignature;
+      presetHost.replaceChildren();
+      for (const preset of view.presets || []) {
+        const button = element(doc, 'button', '');
+        button.type = 'button';
+        button.textContent = preset.name;
+        button.setAttribute('aria-pressed', preset.selected ? 'true' : 'false');
+        button.addEventListener('click', () => {
+          if (onEditorCommand) onEditorCommand('select', { id: preset.id });
+        });
+        presetHost.append(button);
+      }
+    }
+    showEditorIssue(view.issue);
+  }
+
+  function submitEdit() {
+    if (!onEditorCommand || !editorViewModel) return;
+    onEditorCommand('edit', draftFromControls());
+  }
+
+  suitSelect.addEventListener('change', () => submitEdit());
+  packSelect.addEventListener('change', () => submitEdit());
+  nameInput.addEventListener('change', () => submitEdit());
+  autoInput.addEventListener('change', () => {
+    if (onEditorCommand) onEditorCommand('autoRefit', { value: autoInput.checked === true });
+  });
+  createButton.addEventListener('click', () => { if (onEditorCommand) onEditorCommand('create', {}); });
+  duplicateButton.addEventListener('click', () => { if (onEditorCommand) onEditorCommand('duplicate', {}); });
+  deleteButton.addEventListener('click', () => {
+    if (onEditorCommand && editorViewModel) onEditorCommand('delete', { id: editorViewModel.selectedId });
+  });
+  resetButton.addEventListener('click', () => { if (onEditorCommand) onEditorCommand('reset', {}); });
+  closeButton.addEventListener('click', (event) => {
+    if (onEditorClose) onEditorClose(event);
+  });
+  panel.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      if (event.stopPropagation) event.stopPropagation();
+      if (onEditorClose) onEditorClose(event);
+      return;
+    }
+    if (event.key !== 'Tab' || !panel.querySelectorAll) return;
+    const items = [...panel.querySelectorAll('button, input, select, textarea')].filter((node) => node.hidden !== true && node.disabled !== true);
+    if (!items.length) return;
+    const first = items[0];
+    const last = items[items.length - 1];
+    const inside = items.includes(doc.activeElement);
+    const atStart = doc.activeElement === first;
+    const atEnd = doc.activeElement === last;
+    if (!inside || (event.shiftKey && atStart) || (!event.shiftKey && atEnd)) {
+      event.preventDefault();
+      (event.shiftKey ? last : first).focus();
+    }
+  });
+
+  function openEditor(view) {
+    focusReturn = doc.activeElement && doc.activeElement !== doc.body ? doc.activeElement : null;
+    paintEditor(view);
+    editor.hidden = false;
+    const first = panel.querySelector ? panel.querySelector('select, input, button') : null;
+    if (first && first.focus) first.focus();
+    else if (panel.focus) panel.focus();
+  }
+
+  function closeEditor() {
+    editor.hidden = true;
+    const back = focusReturn;
+    focusReturn = null;
+    if (back && back.focus) back.focus();
+  }
 
   let resultFocused = false;
   const nodes = {
@@ -1493,6 +1933,19 @@ export function createHud(doc, options = {}) {
     resultCause,
     restart,
     shieldButton,
+    station: stationGroup.root,
+    stationLine,
+    supplyName: supplyMeterNode.name,
+    supplyFill: supplyMeterNode.fill,
+    supplyTrack: supplyMeterNode.track,
+    refitName: refitMeterNode.name,
+    refitFill: refitMeterNode.fill,
+    refitTrack: refitMeterNode.track,
+    repairName: repairMeterNode.name,
+    repairFill: repairMeterNode.fill,
+    repairTrack: repairMeterNode.track,
+    editor,
+    editorPanel: panel,
   };
 
   function render(view, frame = {}) {
@@ -1609,6 +2062,29 @@ export function createHud(doc, options = {}) {
     writeHidden(nodes.refusalText, !projected.noteRefusal[0]);
     writeText(nodes.recoveryText, projected.noteRecovery[0] || '');
     writeHidden(nodes.recoveryText, !projected.noteRecovery[0]);
+    writeHidden(nodes.station, projected.stationHidden);
+    writeText(nodes.stationLine, projected.stationLine);
+    writeText(nodes.supplyName, projected.supplyText);
+    writeText(nodes.refitName, projected.refitText);
+    writeText(nodes.repairName, projected.repairText);
+    writeStyle(nodes.supplyFill, 'transform', scaleOf(projected.stationHidden ? null : projected.supplyScale));
+    writeStyle(nodes.refitFill, 'transform', scaleOf(projected.stationHidden ? null : projected.refitScale));
+    writeStyle(nodes.repairFill, 'transform', scaleOf(projected.stationHidden ? null : projected.repairScale));
+    const meterNow = (scale) => (projected.stationHidden ? null : Math.round(scale * 100));
+    writeAttr(nodes.supplyTrack, 'aria-valuemax', projected.stationHidden ? null : 100);
+    writeAttr(nodes.supplyTrack, 'aria-valuenow', meterNow(projected.supplyScale));
+    writeAttr(nodes.refitTrack, 'aria-valuemax', projected.stationHidden ? null : 100);
+    writeAttr(nodes.refitTrack, 'aria-valuenow', meterNow(projected.refitScale));
+    writeAttr(nodes.repairTrack, 'aria-valuemax', projected.stationHidden ? null : 100);
+    writeAttr(nodes.repairTrack, 'aria-valuenow', meterNow(projected.repairScale));
+    if (!projected.stationHidden) {
+      writeStyle(nodes.station, 'left', `${projected.stationLeft}px`);
+      writeStyle(nodes.station, 'top', `${projected.stationTop}px`);
+      writeStyle(nodes.station, 'width', `${projected.stationWidth}px`);
+      writeStyle(nodes.station, 'height', `${projected.stationHeight}px`);
+    }
+    const refitButton = doc.getElementById('touch-refit');
+    writeHidden(refitButton, projected.stationHidden);
     return projected;
   }
 
@@ -1621,5 +2097,12 @@ export function createHud(doc, options = {}) {
     writeStyle(node, 'height', `${rect.height}px`);
   }
 
-  return { render, nodes, project: projectHud };
+  return {
+    render,
+    nodes,
+    project: projectHud,
+    openEditor,
+    closeEditor,
+    syncEditor: paintEditor,
+  };
 }

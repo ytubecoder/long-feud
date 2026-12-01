@@ -1,14 +1,14 @@
 /**
  * Input-mode ownership. Pure: no DOM, no simulation writes.
- * Shipped modes are gameplay, menu, dead and error.
+ * Shipped modes are gameplay, menu, the loadout editor, dead and error.
  * Later modes are named contracts. request() refuses them, so no dead control is created.
  */
 
-export const SHIPPED_MODES = Object.freeze(['gameplay', 'menu', 'dead', 'error']);
+export const SHIPPED_MODES = Object.freeze(['gameplay', 'menu', 'editor', 'dead', 'error']);
 
 /** Exclusive overlays clear held actions and stop movement loops. Scoreboard is the later exception. */
 export const LATER_MODES = Object.freeze({
-  editor: Object.freeze({ exclusive: true, shipped: false, owns: 'station and queued loadout' }),
+  editor: Object.freeze({ exclusive: true, shipped: true, owns: 'station and queued loadout' }),
   chat: Object.freeze({ exclusive: true, shipped: false, owns: 'text entry' }),
   quickCommand: Object.freeze({ exclusive: true, shipped: false, owns: 'quick-command menu' }),
   scoreboard: Object.freeze({ exclusive: false, shipped: false, owns: 'held roster; movement stays available' }),
@@ -26,6 +26,8 @@ const BASE_BINDINGS = Object.freeze({
   weapon: Object.freeze({ label: '1–5', codes: Object.freeze(['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5']) }),
   shield: Object.freeze({ label: 'Q', codes: Object.freeze(['KeyQ']) }),
   medkit: Object.freeze({ label: 'H', codes: Object.freeze(['KeyH']) }),
+  refit: Object.freeze({ label: 'F', codes: Object.freeze(['KeyF']) }),
+  loadout: Object.freeze({ label: 'I', codes: Object.freeze(['KeyI']) }),
   reset: Object.freeze({ label: 'R', codes: Object.freeze(['KeyR']) }),
   menu: Object.freeze({ label: 'Esc', codes: Object.freeze(['Escape']) }),
   look: Object.freeze({ label: 'Mouse' }),
@@ -58,6 +60,8 @@ export function hintParts(bindings) {
     [map.weapon.label, 'Weapon'],
     [map.shield.label, 'Shield'],
     [map.medkit.label, 'Medkit'],
+    [map.refit.label, 'Refit'],
+    [map.loadout.label, 'Loadout'],
     [map.reset.label, 'Reset'],
   ];
 }
@@ -79,6 +83,8 @@ export function controlEntries(bindings) {
     [map.cycle.label, 'Cycle the equipped weapon'],
     [map.shield.label, 'Toggle the shield pack'],
     [map.medkit.label, 'Use medkit'],
+    [map.refit.label, 'Refit at a friendly station'],
+    [map.loadout.label, 'Open the loadout editor'],
     [map.reset.label, 'Restart the exercise'],
   ];
 }

@@ -19,10 +19,10 @@
   <div id="hud" aria-label="Exercise status"></div>
   <div id="crosshair" aria-hidden="true"><span></span><span></span><i id="spread-cone" hidden></i></div>
   <div id="hit-flash" aria-hidden="true">×</div>
-  <div id="desktop-hint"><kbd>WASD</kbd> Move <kbd>Space</kbd> Ski <kbd>RMB / E</kbd> Jets <kbd>LMB</kbd> Fire <kbd>1–5</kbd> Weapon <kbd>Q</kbd> Shield <kbd>H</kbd> Medkit <kbd>R</kbd> Reset</div>
+  <div id="desktop-hint"><kbd>WASD</kbd> Move <kbd>Space</kbd> Ski <kbd>RMB / E</kbd> Jets <kbd>LMB</kbd> Fire <kbd>1–5</kbd> Weapon <kbd>Q</kbd> Shield <kbd>H</kbd> Medkit <kbd>F</kbd> Refit <kbd>I</kbd> Loadout <kbd>R</kbd> Reset</div>
   <div id="touch-controls" aria-label="Touch controls">
     <div id="move-pad" role="group" aria-label="Movement joystick"><span id="move-knob"></span><span class="pad-label">MOVE</span></div>
-    <div class="touch-actions"><button id="touch-ski" aria-pressed="false">Ski</button><button id="touch-jet">Jets</button><button id="touch-fire">Fire</button><button id="touch-cycle" type="button">Next</button><button id="touch-shield" type="button" aria-pressed="false">Shield</button><button id="touch-medkit" type="button">Medkit</button></div>
+    <div class="touch-actions"><button id="touch-ski" aria-pressed="false">Ski</button><button id="touch-jet">Jets</button><button id="touch-fire">Fire</button><button id="touch-cycle" type="button">Next</button><button id="touch-shield" type="button" aria-pressed="false">Shield</button><button id="touch-medkit" type="button">Medkit</button><button id="touch-refit" type="button" hidden>Refit</button></div>
   </div>
   <section id="menu" aria-labelledby="menu-title">
     <img class="menu-art" src="./art/images/01-relay-valley-v1.png" width="1672" height="941" alt="" decoding="async" fetchpriority="high">
@@ -32,9 +32,10 @@
       <p class="intro">Cross Relay Valley, recover the enemy standard, and bring it home.</p>
       <p class="subintro" id="menu-description">Ski the slopes. Pulse your jets over the ridges. Keep enough energy for the journey back.</p>
       <fieldset class="suit-picker"><legend>Choose your suit</legend><div><button data-suit="light" aria-pressed="true"><strong>Light</strong><span>Agile runner</span></button><button data-suit="medium" aria-pressed="false"><strong>Medium</strong><span>Balanced handling</span></button><button data-suit="heavy" aria-pressed="false"><strong>Heavy</strong><span>Weighty momentum</span></button></div></fieldset>
-      <p class="suit-note" id="suit-note">Choosing a suit starts a fresh exercise.</p>
+      <p class="suit-note" id="suit-note">Choosing a suit sets the next preset. It does not start a fresh exercise. A fresh start or Restart applies that preset.</p>
       <button id="start-button" class="primary-button">Enter the valley</button>
       <button id="restart-button" class="quiet-button" hidden>Restart exercise</button>
+      <button id="open-loadout" class="quiet-button" type="button">Loadout</button>
       <div class="sound-controls" aria-label="Sound settings">
         <button id="sound-toggle" class="quiet-button" aria-pressed="true" type="button">Sound on</button>
         <label for="sound-volume">Volume <output id="sound-volume-value" for="sound-volume">60%</output></label>
@@ -42,14 +43,14 @@
       </div>
       <a class="quiet-button" data-site-link href="./audio/">Listen to the sound pack</a>
       <p id="sound-status" role="status" aria-live="polite"></p>
-      <div class="control-grid" id="control-grid"><span><kbd>W A S D</kbd> Move / release Ski to walk</span><span><kbd>Mouse</kbd> Look and aim</span><span><kbd>Space</kbd> Jump / hold to ski</span><span><kbd>RMB / E</kbd> Hold for jets</span><span><kbd>LMB</kbd> Fire the selected item</span><span><kbd>1 2 3 4 5</kbd> Select that weapon slot</span><span><kbd>Wheel</kbd> Cycle the equipped weapon</span><span><kbd>Q</kbd> Toggle the shield pack</span><span><kbd>H</kbd> Use medkit</span><span><kbd>R</kbd> Restart the exercise</span></div>
+      <div class="control-grid" id="control-grid"><span><kbd>W A S D</kbd> Move / release Ski to walk</span><span><kbd>Mouse</kbd> Look and aim</span><span><kbd>Space</kbd> Jump / hold to ski</span><span><kbd>RMB / E</kbd> Hold for jets</span><span><kbd>LMB</kbd> Fire the selected item</span><span><kbd>1 2 3 4 5</kbd> Select that weapon slot</span><span><kbd>Wheel</kbd> Cycle the equipped weapon</span><span><kbd>Q</kbd> Toggle the shield pack</span><span><kbd>H</kbd> Use medkit</span><span><kbd>F</kbd> Refit at a friendly station</span><span><kbd>I</kbd> Open the loadout editor</span><span><kbd>R</kbd> Restart the exercise</span></div>
       <p id="touch-instructions">Touch: left pad to move, drag the scene to look. Toggle Ski, hold Jets, tap Fire, tap Next to cycle weapons, tap Shield, and tap Medkit.</p>
       <details class="equipment-study">
         <summary>Pressure armour · view the suit concept</summary>
         <img src="./art/images/05-three-suits-v1.png" width="1672" height="941" loading="lazy" decoding="async" alt="Light, medium and heavy pressure armour share pale protective shells, flexible dark joints and compact jet units.">
         <p>Concept equipment study. Suit choice changes health, weight and jet handling. These full-body models are planned assets.</p>
       </details>
-      <p class="prototype-note">Solo movement and flag-return prototype. A disc, grenade or mortar fired into the ground spends health and throws you outward. Keys 1 to 5 select the equipped weapon. Choosing a suit in this menu starts a fresh exercise on that suit's default loadout. Repair and medical tools spend suit energy on a valid target. Skiing is a tunable approximation. Multiplayer comes later.</p>
+      <p class="prototype-note">Solo movement and flag-return prototype. A disc, grenade or mortar fired into the ground spends health and throws you outward. Keys 1 to 5 select the equipped weapon. Choosing a suit in this menu sets the next preset and does not start a fresh exercise. A fresh start or Restart applies that preset. Repair and medical tools spend suit energy on a valid target. Skiing is a tunable approximation. Multiplayer comes later.</p>
       <nav data-site-nav class="project-links" aria-label="Explore The Long Feud">
         <a data-site-link href="./lore/">Lore guide</a>
         <a data-site-link href="./art/">Concept art</a>
