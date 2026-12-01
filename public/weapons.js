@@ -1,7 +1,7 @@
 /**
  * Versioned combat and suit configuration. Units are metres, seconds, HP and
- * the normalised energy fraction [0,1]. Chaingun, grenade, mortar and the
- * shield pack read these numbers. Repair and medical use is not implemented.
+ * the normalised energy fraction [0,1]. Chaingun, grenade, mortar, the shield
+ * pack and the repair and medical tools read these numbers.
  */
 export const COMBAT_CONFIG_VERSION = 1;
 
@@ -88,19 +88,21 @@ export const WEAPONS = Object.freeze({
   }),
   repair: weapon({
     id: 'repair', name: 'Repair tool', suits: Object.freeze(['light', 'medium', 'heavy']),
-    slotCost: 1, resource: null, kind: 'tool', shotInterval: 0, spinUp: 0,
+    slotCost: 1, resource: null, kind: 'tool', target: 'structure', shotInterval: 0, spinUp: 0,
     launchSpeed: 0, acceleration: 0, terminalSpeed: 0, inheritance: 0,
     gravity: 0, radius: 0, ownerGrace: 0, armingDelay: 0, lifetime: 0,
     expiry: 'remove', ammoPerShot: 0, energyPerShot: 0,
     maxDamage: 0, blastRadius: 0, maxImpulse: 0,
+    range: 5, energyPerSecond: 0.15, restorePerSecond: 20,
   }),
   medical: weapon({
     id: 'medical', name: 'Medical tool', suits: Object.freeze(['light', 'medium', 'heavy']),
-    slotCost: 1, resource: null, kind: 'tool', shotInterval: 0, spinUp: 0,
+    slotCost: 1, resource: null, kind: 'tool', target: 'player', shotInterval: 0, spinUp: 0,
     launchSpeed: 0, acceleration: 0, terminalSpeed: 0, inheritance: 0,
     gravity: 0, radius: 0, ownerGrace: 0, armingDelay: 0, lifetime: 0,
     expiry: 'remove', ammoPerShot: 0, energyPerShot: 0,
     maxDamage: 0, blastRadius: 0, maxImpulse: 0,
+    range: 5, energyPerSecond: 0.15, restorePerSecond: 15,
   }),
 });
 

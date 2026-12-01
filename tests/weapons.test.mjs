@@ -698,7 +698,7 @@ test('shield legality: a light suit cannot toggle the shield', () => {
   assert.ok(medium.events.some((event) => event.type === 'shot_rejected' && event.reason === 'passive_pack'));
 });
 
-test('repair and medical fire is rejected as not implemented and spends nothing', () => {
+test('repair and medical fire with no target spends nothing', () => {
   for (const itemId of ['repair', 'medical']) {
     const game = createGame();
     const player = createPlayer('medium');
@@ -710,7 +710,7 @@ test('repair and medical fire is rejected as not implemented and spends nothing'
     assert.equal(player.equipDelay, 0);
     const before = { hp: player.hp, energy: player.energy, ammo: { ...player.ammo } };
     step(game, player, { fire: true, pitch: 0.2 });
-    assert.ok(game.events.some((event) => event.type === 'shot_rejected' && event.reason === 'not_implemented'));
+    assert.ok(game.events.some((event) => event.type === 'shot_rejected' && event.reason === 'no_target'));
     assert.equal(player.hp, before.hp);
     assert.equal(player.energy, before.energy);
     assert.deepEqual(player.ammo, before.ammo);

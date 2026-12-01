@@ -106,7 +106,7 @@ export function createInput(canvas, callbacks = {}) {
     state.forward=(keys.has('KeyW')?1:0)-(keys.has('KeyS')?1:0)+touchMove.forward;
     state.right=(keys.has('KeyD')?1:0)-(keys.has('KeyA')?1:0)+touchMove.right;
     state.ski=keys.has('Space')||touchSki;state.jet=keys.has('KeyE')||rightMouse||touchJet;state.fire=leftMouse||touchFire;
-    const s={forward:state.forward,right:state.right,yaw:state.yaw,ski:state.ski,jet:state.jet,jumpPressed:jumpPending,fire:state.fire,pitch:state.pitch,medkitPressed:medkitPending,slotPressed:slotPending,cycle:cyclePending,shieldPressed:shieldPending};
+    const s={forward:state.forward,right:state.right,yaw:state.yaw,ski:state.ski,jet:state.jet,jumpPressed:jumpPending,fire:state.fire,pitch:state.pitch,medkitPressed:medkitPending,slotPressed:slotPending,cycle:cyclePending,shieldPressed:shieldPending,refitPressed:false,autoRefit:false,presetId:null,pendingPreset:null};
     jumpPending=false;medkitPending=false;slotPending=0;cyclePending=0;shieldPending=false;return s;
   }
   return {state,sample,start,pause,clear,coarse,setOrientation(yaw,pitch=-.035){state.yaw=yaw;state.pitch=pitch;}};

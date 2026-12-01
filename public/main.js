@@ -3,6 +3,8 @@ import { ARMOURS, FIXED_DT, createPlayer } from './physics.js';
 import { WORLD_SIZE, HOME, ENEMY, heightAt, normalAt, getTerrainMeshData } from './terrain.js';
 import { createInput } from './input.js';
 import { createGame, stepSimulation, resetGame, formatTime, flagPosition } from './game.js';
+import { allLayouts } from './world-layout.js';
+import { pauseStations, resumeStations } from './stations.js';
 import { discVelocity } from './combat.js';
 import { WEAPONS } from './weapons.js';
 import { WORLD_ART, addWorldArt, createLauncher } from './world-art.js';
@@ -74,6 +76,12 @@ function makeOutpost(point,color,label) {
   scene.add(group);return {group,banner,beam,crown};
 }
 const homeStand=makeOutpost(HOME,cyan,'Home'),enemyStand=makeOutpost(ENEMY,amber,'Enemy');
+const bayMeshes=[];
+function stationTint(station){
+  if(!station||!station.operational||station.hp<=0) return '#6e625e';
+  if(station.hp<station.maxHp) return station.teamId==='home'?'#d7a15a':'#c47848';
+  return station.teamId==='home'?'#8fd0c8':'#e2a15a';
+}
 // Translucent route projections are non-solid cues; the skiing lines stay open.
 const routeGeometry=new THREE.CylinderGeometry(.1,.22,1.5,6,1,true);
 const routeMaterials=[cyan,amber].map(color=>new THREE.MeshBasicMaterial({color,transparent:true,opacity:.4,depthWrite:false,side:THREE.DoubleSide}));
@@ -83,6 +91,17 @@ for(let i=0;i<20;i++){
 }
 
 let player=createPlayer('light'),game=createGame(),previous={...player.position},accumulator=0,lastTime=0,started=false,noticeTimer=0,hitTimer=0;
+for(const layout of allLayouts()){
+  const tint=stationTint(game.stations.find(station=>station.id===layout.id));
+  for(const solid of layout.solids){
+    const sx=solid.max.x-solid.min.x,sy=solid.max.y-solid.min.y,sz=solid.max.z-solid.min.z;
+    const mesh=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),new THREE.MeshStandardMaterial({color:tint,roughness:.86,metalness:.04}));
+    mesh.position.set((solid.min.x+solid.max.x)/2,(solid.min.y+solid.max.y)/2,(solid.min.z+solid.max.z)/2);
+    mesh.userData.stationId=layout.id;
+    scene.add(mesh);
+    bayMeshes.push(mesh);
+  }
+}
 const projectileMeshes=new Map(),targetMeshes=new Map(),effects=[];
 const projectileGeometry=new THREE.CylinderGeometry(.46,.46,.07,24),projectileMaterial=new THREE.MeshBasicMaterial({color:'#d7fff6'});
 const bulletGeometry=new THREE.SphereGeometry(.06,8,6),bulletMaterial=new THREE.MeshBasicMaterial({color:'#f2d48a'});
@@ -105,7 +124,7 @@ const weapon=createLauncher(cyan);weapon.position.set(.27,-.26,-.5);camera.add(w
 let recoil=0;
 
 function notify(message,duration=3.2){$('notice').textContent=message;$('notice').style.opacity='1';noticeTimer=duration;}
-function pause(){input.pause();sound.pause();document.body.classList.remove('playing');$('menu-title').innerHTML='Hold your<br><em>ground.</em>';$('start-button').textContent='Resume exercise';$('restart-button').hidden=false;accumulator=0;}
+function pause(){pauseStations(game,[player]);input.pause();sound.pause();document.body.classList.remove('playing');$('menu-title').innerHTML='Hold your<br><em>ground.</em>';$('start-button').textContent='Resume exercise';$('restart-button').hidden=false;accumulator=0;}
 function failAttempt(){
   input.pause();sound.reset();document.body.classList.remove('playing');accumulator=0;
   $('menu-title').textContent='Suit lost';
@@ -123,7 +142,7 @@ function reset(suit=player.armourId){
   notify(`${ARMOURS[suit].name||suit} suit ready. Recover the amber standard.`,2.5);
 }
 const input=createInput(canvas,{onPause:pause,onReset:()=>reset(),onNotice:notify});
-$('start-button').addEventListener('click',()=>{if(game.phase==='failed'||player.alive===false)reset();void sound.start();started=true;document.body.classList.add('playing');input.start();accumulator=0;lastTime=performance.now();});
+$('start-button').addEventListener('click',()=>{if(game.phase==='failed'||player.alive===false)reset();resumeStations(game);void sound.start();started=true;document.body.classList.add('playing');input.start();accumulator=0;lastTime=performance.now();});
 $('pause-button').addEventListener('click',pause);
 $('restart-button').addEventListener('click',()=>{reset();$('menu-title').innerHTML='Own the<br><em>momentum.</em>';$('start-button').textContent='Enter the valley';});
 for(const button of document.querySelectorAll('[data-suit]'))button.addEventListener('click',()=>reset(button.dataset.suit));
@@ -178,6 +197,10 @@ function renderObjects(dt){
   for(const target of game.targets){const mesh=targetMeshes.get(target.id);mesh.visible=target.respawn<=0;mesh.children[1].rotation.y+=dt*.7;mesh.children[1].rotation.z+=dt*.4;}
   for(let i=effects.length-1;i>=0;i--){const effect=effects[i];effect.age+=dt;effect.mesh.scale.setScalar((1+effect.age*16)*(effect.scale||1));effect.mesh.material.opacity=.8*(1-effect.age/.4);if(effect.age>.4){scene.remove(effect.mesh);effect.mesh.material.dispose();effects.splice(i,1);}}
   enemyStand.banner.visible=game.phase!=='carrying'&&game.phase!=='complete';enemyStand.beam.visible=enemyStand.banner.visible;
+  for(const mesh of bayMeshes){
+    const station=game.stations.find(entry=>entry.id===mesh.userData.stationId);
+    mesh.material.color.set(stationTint(station));
+  }
   homeStand.crown.rotation.z+=dt*.35;enemyStand.crown.rotation.z-=dt*.35;
   recoil=Math.max(0,recoil-dt*.4);weapon.position.z=-.5+recoil;weapon.visible=input.state.active;
 }
@@ -272,4 +295,4 @@ window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camer
 canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();pause();$('failure').hidden=false;$('failure-message').textContent='The graphics context was lost. Reload the page to restart the demo.';});
 renderer.setAnimationLoop(frame);
 // Read-only diagnostics are intentionally exposed for manual QA, without a gameplay bypass.
-window.longFeudDiagnostics=()=>({phase:game.phase,position:{...player.position},velocity:{...player.velocity},energy:player.energy,hp:player.hp,disc:player.ammo?.disc??0,ammo:{...player.ammo},selected:player.selected,slots:[...(player.slots||[])],shield:player.shieldActive,pack:player.pack,medkits:player.medkits,alive:player.alive,suit:player.armourId,hits:game.hits,elapsed:game.elapsed,renderer:renderer.info.render,audio:sound.getStatus()});
+window.longFeudDiagnostics=()=>({phase:game.phase,position:{...player.position},velocity:{...player.velocity},energy:player.energy,hp:player.hp,disc:player.ammo?.disc??0,ammo:{...player.ammo},selected:player.selected,slots:[...(player.slots||[])],shield:player.shieldActive,pack:player.pack,medkits:player.medkits,alive:player.alive,suit:player.armourId,hits:game.hits,elapsed:game.elapsed,mode:game.mode,stations:(game.stations||[]).map(station=>({id:station.id,hp:station.hp,operational:station.operational,claimantId:station.claimantId})),renderer:renderer.info.render,audio:sound.getStatus()});
