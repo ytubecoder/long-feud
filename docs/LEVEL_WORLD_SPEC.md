@@ -283,6 +283,17 @@ In [RELAY_VALLEY_READABILITY_SPEC.md](RELAY_VALLEY_READABILITY_SPEC.md):
 
 Still in force from that document: the three-scale surface reasoning (§5), world-anchored detail, the camera rules (§8), the ban on using a painting as a texture, and the perception trials (§11), which remain the way to judge the result with players.
 
+## 11a. Overlap with later documents (added 2 December 2026)
+
+Two pieces of work landed on `main` after this design was written. Both cover ground this design also covers. These are my calls on how they fit; none is built yet.
+
+| Other work | Overlap | Resolution |
+|---|---|---|
+| [PLAN_MAP_SET.md](plans/PLAN_MAP_SET.md) — map format in `public/maps/<id>.js`, loader, five maps | Its map definition and this design's level definition (section 4.1) are the same idea under two names. It also fixes world size at 768–1,536 m, keeps `getTerrainMeshData`, and migrates Relay Valley "bit-identical" at 1,024 m with flags at ±340. | This design wins on size, boundary and terrain interface, because the owner asked for the larger valley and the grid boundary after that plan was written. The map-set plan wins on file location and field names: when its MS-1 runs, the level definition moves to `public/maps/relay-valley.js` and takes that format, extended with the fields it lacks (mission area, boundary values, separate spawn/flag/apron, band extents). Before MS-0 is dispatched, that plan needs its size limit raised, its golden baseline taken from the 4,096 m valley, and `getTerrainMeshData` replaced by the cell-range accessor. |
+| Stations simulation (branch `peon/lf-stations-sim`, milestone C) — `public/collision.js` with box solids and `public/world-layout.js` placing a service bay at each base | Stage 4 of this design also adds solid pieces (`public/solids.js`) and a base building. Two collision modules would be a defect. The bay is placed relative to the old base positions. | Stage 4 does not create `public/solids.js`. It extends whichever collision module is on `main` when it starts, adding ramps and the swept capsule test if they are missing. The service bay becomes part of the base hall of section 8.2: its station sits on one of the two station anchors. Stage 4 therefore starts only after the stations work has merged. |
+
+Stage 1 (now in progress) is unaffected except for the file path, which is corrected when MS-1 runs.
+
 ## 12. Left to the builder
 
 - The height function's exact shape, within section 5's sequence and timing target.
