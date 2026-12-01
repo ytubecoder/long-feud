@@ -1,0 +1,60 @@
+{
+  "project": "The Long Feud",
+  "collection": "First concept studies",
+  "version": 1,
+  "created": "2026-12-01",
+  "status": "Concept artwork for review; not gameplay screenshots or production 3D assets",
+  "method": "Built-in image generation",
+  "images": [
+    {
+      "id": "01-relay-valley",
+      "title": "Relay Valley — The Quiet Works",
+      "file": "images/01-relay-valley-v1.png",
+      "version": 1,
+      "width": 1672,
+      "height": 941,
+      "bytes": 2384166,
+      "sha256": "b9ea00ac023b456ae5b94b8f9ea9ff61e3eee606e9830fdc9196d20097b0bffa"
+    },
+    {
+      "id": "02-deep-works",
+      "title": "The Deep Works — A Mountain Made Useful",
+      "file": "images/02-deep-works-v1.png",
+      "version": 1,
+      "width": 1672,
+      "height": 941,
+      "bytes": 2274054,
+      "sha256": "83cd7743ab713b99858f8c0a6e1d60d25fca1d7059eda043492c4a012546bd38"
+    },
+    {
+      "id": "03-household-transport",
+      "title": "Household Transport — Convoy Tender",
+      "file": "images/03-household-transport-v1.png",
+      "version": 1,
+      "width": 1672,
+      "height": 941,
+      "bytes": 2452853,
+      "sha256": "1a9b841ecbfe95e2893dfb805e6189a517b10a798b38b059ea588c0a0b75d3a4"
+    },
+    {
+      "id": "04-household-muster",
+      "title": "The Muster — People Owed, People Committed",
+      "file": "images/04-household-muster-v1.png",
+      "version": 1,
+      "width": 1672,
+      "height": 941,
+      "bytes": 2857170,
+      "sha256": "6b3408daf9755f12ddef76b5fd2aefdabbad98b52bc2e2a19619efc4da0c22e6"
+    },
+    {
+      "id": "05-three-suits",
+      "title": "Pressure Armour — Light, Medium, Heavy",
+      "file": "images/05-three-suits-v1.png",
+      "version": 1,
+      "width": 1672,
+      "height": 941,
+      "bytes": 2178875,
+      "sha256": "cb5eefbfe6c252f665e43037c2f3c258b1cde241979ba108e4b428a3773408ff"
+    }
+  ]
+}

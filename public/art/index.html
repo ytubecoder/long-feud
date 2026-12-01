@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f1efe6">
+  <meta name="description" content="Five original concept studies for The Long Feud: immense engineered worlds, household armies, and modern powered suits. Visual fieldbook, version 1.">
+  <title>Visual Fieldbook — The Long Feud</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --paper: #f1efe6;
+      --ink: #242927;
+      --muted: #525e58;
+      --rule: #b8bdb2;
+      --accent: #775331;
+      --focus: #245e77;
+      --gutter: clamp(1.1rem, 4.5vw, 5rem);
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-padding-top: 1.5rem; }
+    body {
+      margin: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-size: 1rem;
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: inherit; text-underline-offset: .22em; }
+    a:hover { color: var(--accent); }
+    a:focus-visible { outline: 3px solid var(--focus); outline-offset: 5px; }
+    p, h1, h2, h3, figure { margin: 0; }
+    img { display: block; max-width: 100%; height: auto; }
+    ::selection { color: var(--paper); background: var(--ink); }
+    .shell { width: min(100%, 1536px); margin-inline: auto; padding-inline: var(--gutter); }
+    .skip-link {
+      position: absolute;
+      z-index: 10;
+      top: -5rem;
+      left: 1rem;
+      padding: .7rem 1rem;
+      color: var(--paper);
+      background: var(--ink);
+    }
+    .skip-link:focus { top: 1rem; }
+    .masthead {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem 2rem;
+      padding-block: 1.6rem;
+      border-bottom: 1px solid var(--rule);
+    }
+    .wordmark {
+      font-weight: 750;
+      font-size: .875rem;
+      letter-spacing: .15em;
+      text-decoration: none;
+      text-transform: uppercase;
+    }
+    .site-nav { display: flex; flex-wrap: wrap; gap: .5rem 1.6rem; }
+    .site-nav a { font-size: .875rem; text-decoration-thickness: 1px; }
+    .eyebrow, .plate-number, .caption-label, .footer-label {
+      font-size: .75rem;
+      line-height: 1.5;
+      font-weight: 650;
+      letter-spacing: .13em;
+      text-transform: uppercase;
+    }
+    .eyebrow { color: var(--muted); margin-bottom: 1.8rem; }
+    .intro { padding-block: clamp(2.8rem, 6vw, 5.8rem) 2.4rem; }
+    .intro-grid { display: grid; grid-template-columns: 1.4fr 1fr; gap: 2.4rem 5rem; align-items: end; }
+    h1 {
+      max-width: 14ch;
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: clamp(3.1rem, 6.2vw, 6.4rem);
+      line-height: .98;
+      font-weight: 400;
+      letter-spacing: -.045em;
+      text-wrap: balance;
+    }
+    .intro-copy { max-width: 31rem; padding-bottom: .15rem; }
+    .intro-copy > p:first-child { font-size: clamp(1rem, 1.35vw, 1.16rem); line-height: 1.65; }
+    .study-note { margin-top: 1.2rem; color: var(--muted); font-size: .875rem; line-height: 1.6; }
+    .plate-nav { padding-block: 1.25rem; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+    .plate-nav ol { display: flex; flex-wrap: wrap; gap: .8rem 2rem; margin: 0; padding: 0; list-style: none; }
+    .plate-nav a { display: inline-block; font-size: .875rem; text-decoration: none; padding-block: .2rem; }
+    .plate-nav a:hover { text-decoration: underline; }
+    .plate-nav span { margin-right: .55rem; color: var(--accent); font-variant-numeric: tabular-nums; font-size: .75rem; }
+    .plate { margin-top: clamp(2.5rem, 5vw, 4.8rem); }
+    .plate-heading { display: flex; gap: 1rem 2rem; align-items: baseline; justify-content: space-between; margin-bottom: 1.15rem; }
+    .plate-title { display: flex; gap: 1rem; align-items: baseline; }
+    .plate-number { color: var(--accent); font-variant-numeric: tabular-nums; }
+    h2 { font-family: Georgia, "Times New Roman", serif; font-weight: 400; font-size: clamp(1.7rem, 2.8vw, 2.5rem); line-height: 1.15; letter-spacing: -.025em; }
+    .plate-category { color: var(--muted); font-size: .875rem; }
+    .image-link { display: block; background: #d7d3c9; }
+    .image-link img { width: 100%; }
+    .image-link:hover { outline: 1px solid var(--accent); outline-offset: 4px; }
+    figcaption { display: grid; grid-template-columns: minmax(8rem, .7fr) minmax(0, 3fr) auto; gap: .6rem 2rem; padding-block: 1.35rem 1.55rem; border-bottom: 1px solid var(--rule); align-items: start; }
+    .caption-label { color: var(--muted); padding-top: .2rem; }
+    .caption-copy { max-width: 48rem; font-size: 1rem; line-height: 1.7; }
+    .full-size { font-size: .875rem; white-space: nowrap; padding-block: .1rem; }
+    .closing { display: grid; grid-template-columns: .7fr 3fr; gap: 1rem 2rem; padding-block: clamp(2.5rem, 5vw, 4.5rem); }
+    .closing h2 { max-width: 24ch; margin-bottom: .9rem; font-size: clamp(1.8rem, 3.4vw, 3rem); }
+    .closing p { max-width: 47rem; color: var(--muted); font-size: 1rem; }
+    .closing a { display: inline-block; margin-top: 1.25rem; font-size: .875rem; }
+    .footer { background: var(--ink); color: var(--paper); }
+    .footer-inner { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem 2rem; padding-block: 1.75rem; }
+    .footer p { font-size: .875rem; color: #c5c9c0; margin-top: .4rem; max-width: 47rem; }
+    .footer a { font-size: .875rem; align-self: start; }
+    .footer a:hover { color: #e0bf92; }
+
+    @media (prefers-reduced-motion: no-preference) {
+      html { scroll-behavior: smooth; }
+    }
+    @media (min-width: 1600px) {
+      .shell { --gutter: 4rem; }
+    }
+    @media (max-width: 850px) {
+      .intro-grid { grid-template-columns: 1fr; gap: 1.8rem; }
+      .intro-copy { max-width: 40rem; }
+      h1 { font-size: clamp(3.5rem, 9vw, 5rem); }
+      .plate-nav ol { gap: .65rem 1.4rem; }
+      figcaption { grid-template-columns: minmax(0, 1fr) auto; }
+      .caption-label { grid-column: 1 / -1; }
+      .closing { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 520px) {
+      .masthead { padding-block: 1.1rem; gap: .7rem; }
+      .site-nav { width: 100%; gap: .6rem 1.2rem; }
+      .site-nav a { font-size: .875rem; }
+      .intro { padding-top: 2.6rem; }
+      .eyebrow { font-size: .75rem; margin-bottom: 1.4rem; }
+      h1 { font-size: clamp(2.75rem, 11.5vw, 3.8rem); }
+      .plate-nav ol { display: grid; grid-template-columns: 1fr 1fr; gap: .35rem .75rem; }
+      .plate-nav a { font-size: .875rem; }
+      .plate-heading { display: block; }
+      .plate-category { display: block; margin: .4rem 0 0 2.25rem; }
+      .plate-title { gap: .8rem; }
+      figcaption { grid-template-columns: 1fr; gap: .55rem; }
+      .caption-copy { font-size: 1rem; }
+      .full-size { justify-self: start; margin-top: .3rem; }
+      .footer-inner { display: block; }
+      .footer a { display: inline-block; margin-top: 1.1rem; }
+    }
+    @media print {
+      body { background: #fff; }
+      .shell { max-width: none; padding-inline: 0; }
+      .site-nav, .plate-nav, .skip-link, .full-size, .footer a { display: none; }
+      .plate { break-inside: avoid; margin-top: 2rem; }
+      .footer { color: #242927; background: transparent; }
+      .footer p { color: #525e58; }
+    }
+  </style>
+</head>
+<body id="top">
+  <a class="skip-link" href="#fieldbook">Skip to the fieldbook</a>
+
+  <div class="shell">
+    <header class="masthead">
+      <a class="wordmark" href="../">The Long Feud</a>
+      <nav class="site-nav" aria-label="Project">
+        <a href="../">Movement demo</a>
+        <a href="../battlefield/">Battlefield schematic</a>
+        <a href="https://github.com/ytubecoder/long-feud/blob/main/docs/ART_DIRECTION.md">Art direction guide</a>
+      </nav>
+    </header>
+
+    <main id="fieldbook">
+      <div class="intro">
+        <p class="eyebrow">Visual fieldbook &nbsp; / &nbsp; Original concept studies &nbsp; / &nbsp; Version 1</p>
+        <div class="intro-grid">
+          <h1>Immense works.<br>Human stakes.</h1>
+          <div class="intro-copy">
+            <p>A future of inhabited worlds and quiet frontiers. Humanity can build on a planetary scale; its promises, debts and feuds still pass from one household to another.</p>
+            <p class="study-note">Five studies for the lore and visual direction of The Long Feud. These are concept illustrations, not gameplay screenshots. Scene names and designs are proposals.</p>
+          </div>
+        </div>
+      </div>
+
+      <nav class="plate-nav" aria-label="Concept plates">
+        <ol>
+          <li><a href="#relay-valley"><span>01</span>Relay Valley</a></li>
+          <li><a href="#deep-works"><span>02</span>The Deep Works</a></li>
+          <li><a href="#household-transport"><span>03</span>Household Transport</a></li>
+          <li><a href="#household-muster"><span>04</span>Household Muster</a></li>
+          <li><a href="#three-suits"><span>05</span>Three Suit Weights</a></li>
+        </ol>
+      </nav>
+
+      <section class="plate" id="relay-valley" aria-labelledby="relay-title">
+        <div class="plate-heading">
+          <div class="plate-title"><span class="plate-number">01</span><h2 id="relay-title">Relay Valley</h2></div>
+          <p class="plate-category">Landscape / automated frontier</p>
+        </div>
+        <figure>
+          <a class="image-link" href="images/01-relay-valley-v1.png" aria-label="Open Relay Valley concept study at full size">
+            <img src="images/01-relay-valley-v1.png" width="1672" height="941" fetchpriority="high" decoding="async" alt="Two tiny powered-suit figures skim across a broad violet valley beneath an immense pale industrial bridge, with distant mountains under a warm peach sky.">
+          </a>
+          <figcaption>
+            <p class="caption-label">Quiet capacity</p>
+            <p class="caption-copy">An automated installation spans a nearly empty valley. Its lit galleries suggest continuing work and shelter. Long, connected slopes offer a readable skiing route beneath the structure, giving speed and monumental scale room to coexist.</p>
+            <a class="full-size" href="images/01-relay-valley-v1.png">View full size</a>
+          </figcaption>
+        </figure>
+      </section>
+
+      <section class="plate" id="deep-works" aria-labelledby="deep-title">
+        <div class="plate-heading">
+          <div class="plate-title"><span class="plate-number">02</span><h2 id="deep-title">The Deep Works</h2></div>
+          <p class="plate-category">Interior / inhabited engineering</p>
+        </div>
+        <figure>
+          <a class="image-link" href="images/02-deep-works-v1.png" aria-label="Open The Deep Works concept study at full size">
+            <img src="images/02-deep-works-v1.png" width="1672" height="941" loading="lazy" decoding="async" alt="Sunlight enters a vast mountain cavern reinforced by pale structural arches. An overhead conduit crosses above broad ramps and utility vehicles; three operators work in a warm control room at the left.">
+          </a>
+          <figcaption>
+            <p class="caption-label">A useful mountain</p>
+            <p class="caption-copy">A cavern becomes a working interior: power, transport, maintenance and protected human spaces. Exposed rock preserves the mountain’s scale; repeated arches make the engineering understandable. Broad ramps suggest movement through the works rather than a maze of small corridors.</p>
+            <a class="full-size" href="images/02-deep-works-v1.png">View full size</a>
+          </figcaption>
+        </figure>
+      </section>
+
+      <section class="plate" id="household-transport" aria-labelledby="transport-title">
+        <div class="plate-heading">
+          <div class="plate-title"><span class="plate-number">03</span><h2 id="transport-title">Household Transport</h2></div>
+          <p class="plate-category">Vehicle / convoy logistics</p>
+        </div>
+        <figure>
+          <a class="image-link" href="images/03-household-transport-v1.png" aria-label="Open Household Transport concept study at full size">
+            <img src="images/03-household-transport-v1.png" width="1672" height="941" loading="lazy" decoding="async" alt="A huge ivory and rust-coloured transport rests on articulated landing supports beside a cliff. Its open cargo ramp reveals a few crew members while a tracked freight carrier crosses the landing apron.">
+          </a>
+          <figcaption>
+            <p class="caption-label">Power has logistics</p>
+            <p class="caption-copy">A convoy carries the household’s stores, workshops and people between its holdings. The immense hull is organised around recognisable functions: cargo access, service spaces and substantial landing supports. Small crews and freight vehicles make its size tangible.</p>
+            <a class="full-size" href="images/03-household-transport-v1.png">View full size</a>
+          </figcaption>
+        </figure>
+      </section>
+
+      <section class="plate" id="household-muster" aria-labelledby="muster-title">
+        <div class="plate-heading">
+          <div class="plate-title"><span class="plate-number">04</span><h2 id="muster-title">Household Muster</h2></div>
+          <p class="plate-category">People / concentrated military force</p>
+        </div>
+        <figure>
+          <a class="image-link" href="images/04-household-muster-v1.png" aria-label="Open Household Muster concept study at full size">
+            <img src="images/04-household-muster-v1.png" width="1672" height="941" loading="lazy" decoding="async" alt="Armoured officers confer beside a household standard in heavy rain. Ordered formations fill a mountain-base courtyard behind them, with warmly lit hangars and waiting aircraft in the distance.">
+          </a>
+          <figcaption>
+            <p class="caption-label">A finite obligation</p>
+            <p class="caption-copy">The quiet frontier can gather an army. Formations, transports and a common standard show concentrated power, while the foreground command group keeps responsibility personal. This is a force with a household, a destination and people expected to return.</p>
+            <a class="full-size" href="images/04-household-muster-v1.png">View full size</a>
+          </figcaption>
+        </figure>
+      </section>
+
+      <section class="plate" id="three-suits" aria-labelledby="suits-title">
+        <div class="plate-heading">
+          <div class="plate-title"><span class="plate-number">05</span><h2 id="suits-title">Three Suit Weights</h2></div>
+          <p class="plate-category">Equipment / light, medium, heavy</p>
+        </div>
+        <figure>
+          <a class="image-link" href="images/05-three-suits-v1.png" aria-label="Open Three Suit Weights concept study at full size">
+            <img src="images/05-three-suits-v1.png" width="1672" height="941" loading="lazy" decoding="async" alt="Three modern powered suits stand side by side, increasing from light to medium to heavy armour. All share ivory plates, dark flexible joints and compact back units. Lower detail panels show a segmented boot sole and a recessed propulsion pack.">
+          </a>
+          <figcaption>
+            <p class="caption-label">One technology, three roles</p>
+            <p class="caption-copy">Light, medium and heavy suits share a contemporary equipment family. Protection, carried mass and propulsion change the silhouette; flexible joints preserve human movement. Boot and pack details explore the visual language of skiing and jet-assisted travel.</p>
+            <a class="full-size" href="images/05-three-suits-v1.png">View full size</a>
+          </figcaption>
+        </figure>
+      </section>
+
+      <section class="closing" aria-labelledby="direction-title">
+        <p class="caption-label">The shared direction</p>
+        <div>
+          <h2 id="direction-title">Built to last.<br>Fought over for generations.</h2>
+          <p>Abundance leaves its mark in durable works, maintained machinery and room to move. Conflict comes from competing obligations and claims. The visual range stretches from a handful of people on an automated world to a household gathering its forces, with the same engineering culture underneath.</p>
+          <a href="https://github.com/ytubecoder/long-feud/blob/main/docs/ART_DIRECTION.md">Read the full art direction guide</a>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <footer class="footer">
+    <div class="shell footer-inner">
+      <div>
+        <span class="footer-label">The Long Feud · Visual fieldbook · v1</span>
+        <p>Original concept studies. These illustrations establish a proposed direction; the playable movement demo uses separate procedural geometry. The depicted structures, vehicles and suits are not implemented 3D game assets.</p>
+      </div>
+      <a href="#top">Back to top</a>
+    </div>
+  </footer>
+</body>
+</html>

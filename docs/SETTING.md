@@ -4,6 +4,8 @@
 
 Its central idea is that advanced technology can strengthen dispersed military kinship networks instead of dissolving them.
 
+For the proposed visual treatment, see the [art direction](ART_DIRECTION.md) and [five initial concept studies](ART_CATALOG.md).
+
 ## A short introduction in the style of an old game’s lore page
 
 The convoy will arrive in nineteen days.

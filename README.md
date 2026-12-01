@@ -8,6 +8,8 @@ An original browser FPS prototype inspired by the outdoor scale, jump jets and m
 
 **Battlefield concept:** <https://ytubecoder.github.io/long-feud/battlefield/>
 
+**Concept art fieldbook:** <https://ytubecoder.github.io/long-feud/art/>
+
 These addresses are the intended GitHub Pages routes. The site becomes live after Pages is enabled and the **Test and deploy public site** workflow completes successfully. See [deployment instructions and status](docs/DEPLOYMENT.md).
 
 The repository's **`public/` directory is the complete public site**. GitHub Pages publishes its contents at the site root; `/public` does not appear in the browser URL. The workflow uploads only that directory. Design documents, tests and developer tools stay outside the published site.
@@ -38,6 +40,8 @@ Touch the standard near ground level: high overflight does not collect it. The c
 | Document | Contents |
 |---|---|
 | [Original setting](docs/SETTING.md) | Opening lore, four proposed factions, inherited obligations and the wider game premise |
+| [Art direction](docs/ART_DIRECTION.md) | Monumental engineering, skiable landscapes, contemporary equipment and household armies |
+| [Concept art catalogue](docs/ART_CATALOG.md) | Five original concept paintings, full-size images, review notes and generation prompts |
 | [Original Tribes research](docs/ORIGINAL_TRIBES_RESEARCH.md) | Recovered official website, archive links, historical context and uncertainty |
 | [Demo specification](docs/DEMO_SPEC.md) | Complete implementation brief, simulation rules and acceptance criteria |
 | [Game vision and roadmap](docs/ROADMAP.md) | Progression from movement demo to networked CTF and base warfare |
@@ -60,6 +64,7 @@ public/                 Browser-ready site; this is what gets deployed
   styles.css            Game UI
   vendor/               Pinned Three.js modules and MIT licence
   battlefield/          Interactive future-battlefield schematic
+  art/                  Concept art fieldbook and five full-resolution paintings
   standalone.html       Optional self-contained export of the demo
   .nojekyll             Static publishing marker
 docs/                   Lore, research, specification and development notes
