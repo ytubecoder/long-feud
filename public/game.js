@@ -1,12 +1,14 @@
 import { HOME, ENEMY, heightAt } from './terrain.js';
 import { ARMOURS, createPlayer, stepPlayer, FIXED_DT } from './physics.js';
-import { beginCombatTick, endCombatTick } from './combat.js';
+import { applyToolWork, beginCombatTick, endCombatTick } from './combat.js';
 import { rechargeRate } from './resources.js';
 import { PRACTICE_TARGET_HP } from './weapons.js';
 import { grantSpawnHand } from './loadouts.js';
 import { cancelHandCharge } from './throwables.js';
 import { clearFinder } from './targeting.js';
 import { resetPickups, stepPickups } from './pickups.js';
+import { allSolids } from './world-layout.js';
+import { createStations, inStagingUnion, notePresetInput, noteRefitPress, stepStations } from './stations.js';
 
 /** All objective/combat rules use simulation coordinates, never camera interpolation. */
 export function pointSegmentDistanceSquared(point, a, b) {
@@ -28,6 +30,9 @@ export function createGame() {
     finderTick: null, helper: null, targetPoints: null,
     lastRejectReason: '', lastRejectAt: -Infinity,
     pickups: [],
+    stations: createStations(), solids: allSolids(), actors: [], damageQueue: [],
+    mode: 'exercise', drillComplete: false, refitSeq: 0, paused: false, player: null,
+    toolPlan: null, toolDemand: 0, toolPaid: 0, toolReject: '',
     targets: [[-256, -25], [-218, 24], [-88, -88], [145, 72], [286, -30]].map(([x, z], id) => ({
       id, position: { x, y: heightAt(x, z) + 5, z }, radius: 3.7, respawn: 0,
       hp: PRACTICE_TARGET_HP, maxHp: PRACTICE_TARGET_HP, kind: 'practice', teamId: null,
@@ -50,6 +55,12 @@ export function spawnPlayer(suitId = 'light', spawn) {
   const player = createPlayer(suitId, spawn);
   grantSpawnHand(player);
   return player;
+}
+
+/** Hostile damage resolved in the combat phase, before refit commit and supply. */
+export function queueDamage(game, entry) {
+  if (!game.damageQueue) game.damageQueue = [];
+  game.damageQueue.push(entry);
 }
 
 /** Fresh solo attempt. Mutates the existing player and game objects. */
@@ -102,7 +113,7 @@ function collectPickups(game, player, previous) {
 
 function applyObjectives(game, player, previous, dt) {
   const position = player.position;
-  if (game.phase === 'ready' && Math.hypot(position.x - HOME.x, position.z - HOME.z, position.y - heightAt(HOME.x, HOME.z)) > 12) {
+  if (game.phase === 'ready' && !inStagingUnion(position)) {
     game.phase = 'outbound';
     game.events.push({ type: 'depart' });
   }
@@ -150,15 +161,22 @@ export function stepGame(game, player, input, previousPosition, eyeHeight, dt) {
  * off, and this tick absorbed no Shield damage.
  */
 export function stepSimulation(game, player, input = {}, dt = FIXED_DT) {
+  if (!(dt > 0)) return game;
+  if (game.paused) {
+    game.events = [];
+    return game;
+  }
   if (frozen(game, player)) {
     clearFinder(player);
     game.events = [];
     return game;
   }
+  game.player = player;
   const eyeHeight = ARMOURS[player.armourId]?.eyeHeight || ARMOURS.light.eyeHeight;
   const start = { x: player.position.x, y: player.position.y, z: player.position.z };
-  const armour = ARMOURS[player.armourId] || ARMOURS.light;
   beginCombatTick(game, player, input, dt, eyeHeight);
+  notePresetInput(player, input);
+  noteRefitPress(game, player, input);
   if (player.alive !== false && game.phase !== 'failed') {
     stepPlayer(player, input, dt, { energyManaged: true, jetFraction: game.jetFraction || 0 });
   }
@@ -167,11 +185,17 @@ export function stepSimulation(game, player, input = {}, dt = FIXED_DT) {
     return game;
   }
   if (!frozen(game, player)) endCombatTick(game, player, dt, { start, end: player.position });
+  applyToolWork(game, player);
+  const actors = [player];
+  for (const actor of game.actors || []) if (actor && actor !== player) actors.push(actor);
+  stepStations(game, actors, input, dt);
   const jetHeld = Boolean(input.jet);
   const shieldBusy = player.shieldActive || game.shieldAbsorbed;
   const finderBusy = game.finderTick?.blocksRecharge === true;
-  if (!jetHeld && !shieldBusy && !finderBusy && !lanceBusy(player, game) && player.alive !== false && game.phase !== 'failed' && game.phase !== 'complete') {
-    player.energy = Math.min(1, player.energy + rechargeRate(armour, player.pack) * dt);
+  const toolBusy = (game.toolDemand || 0) > 0;
+  const suited = ARMOURS[player.armourId] || ARMOURS.light;
+  if (!jetHeld && !shieldBusy && !finderBusy && !toolBusy && !lanceBusy(player, game) && player.alive !== false && game.phase !== 'failed' && game.phase !== 'complete') {
+    player.energy = Math.min(1, player.energy + rechargeRate(suited, player.pack) * dt);
   }
   if (game.phase !== 'failed' && game.phase !== 'complete') {
     for (const actor of game.actors || []) {
@@ -183,7 +207,7 @@ export function stepSimulation(game, player, input = {}, dt = FIXED_DT) {
       actor.energy = Math.min(1, (actor.energy || 0) + rechargeRate(actorArmour, actor.pack) * dt);
     }
   }
-  if (!frozen(game, player)) applyObjectives(game, player, start, dt);
+  if (!frozen(game, player) && game.mode !== 'repair-drill') applyObjectives(game, player, start, dt);
   clearFinderOnFreeze(game, player);
   collectPickups(game, player, start);
   releaseChargeOnFreeze(game, player);

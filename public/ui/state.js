@@ -1,0 +1,504 @@
+/**
+ * Snapshot → view-model for the solo exercise.
+ * Reads player, game and input. Writes nothing. No DOM and no Three.js.
+ * Capability flags are an explicit table. A catalogue row cannot turn one on.
+ */
+import { HOME, ENEMY } from '../terrain.js';
+import { SUITS, WEAPONS, MEDKIT } from '../weapons.js';
+import { PACKS } from '../packs.js';
+import { energyPercent } from '../resources.js';
+
+/** Presentation flags for this increment. Station rows stay data-only. */
+export const CAPABILITIES = Object.freeze({
+  exercise: true,
+  health: true,
+  energy: true,
+  arsenal: true,
+  pack: true,
+  shield: true,
+  medkit: true,
+  repair: true,
+  medical: true,
+  online: false,
+  roster: false,
+  chat: false,
+  stations: false,
+  match: false,
+  voice: false,
+  handGrenade: false,
+  mine: false,
+  beacon: false,
+  damageBearing: false,
+  loadoutEditor: false,
+});
+
+const TOOL_REASONS = new Set(['no_target', 'wrong_target', 'full', 'blocked', 'self', 'dead', 'equipping']);
+
+const OBJECTIVE_TEXT = Object.freeze({
+  ready: 'Leave the home pad to start',
+  outbound: 'Recover the enemy standard',
+  carrier: 'YOU HAVE THE ENEMY FLAG · Return home',
+  complete: 'FLAG SECURED · RUN COMPLETE',
+  failed: 'SUIT LOST · ATTEMPT FAILED',
+});
+
+function finite(value) {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+function copyVector(vector) {
+  if (!vector || typeof vector !== 'object') return null;
+  const x = finite(vector.x);
+  const y = finite(vector.y);
+  const z = finite(vector.z);
+  if (x == null || y == null || z == null) return { x, y, z, known: false };
+  return { x, y, z, known: true };
+}
+
+function copyNumberMap(source) {
+  if (!source || typeof source !== 'object') return null;
+  const copy = {};
+  for (const [key, value] of Object.entries(source)) copy[key] = finite(value);
+  return copy;
+}
+
+function copyItemState(state) {
+  if (!state || typeof state !== 'object') return null;
+  const copy = {};
+  for (const [id, clock] of Object.entries(state)) {
+    if (!clock || typeof clock !== 'object') continue;
+    copy[id] = {
+      cooldown: finite(clock.cooldown),
+      shotIndex: finite(clock.shotIndex),
+    };
+  }
+  return copy;
+}
+
+function copyPreset(preset) {
+  if (!preset || typeof preset !== 'object') return null;
+  return {
+    id: preset.id ?? null,
+    name: typeof preset.name === 'string' ? preset.name : null,
+    armourId: preset.armourId ?? null,
+    items: Array.isArray(preset.items) ? preset.items.slice() : [],
+    packId: preset.packId ?? preset.pack ?? null,
+    revision: finite(preset.revision),
+    medkits: finite(preset.medkits),
+  };
+}
+
+function copyEvents(events) {
+  if (!Array.isArray(events)) return [];
+  return events.map((event) => ({
+    type: event && event.type != null ? event.type : null,
+    reason: event && typeof event.reason === 'string' ? event.reason : null,
+    itemId: event && event.itemId != null ? event.itemId : null,
+    cause: event && typeof event.cause === 'string' ? event.cause : null,
+    elapsed: event ? finite(event.elapsed) : null,
+    kind: event && event.kind != null ? event.kind : null,
+    self: Boolean(event && event.self),
+    targetId: event && event.targetId != null ? event.targetId : null,
+  }));
+}
+
+/** Same count-up text as game.formatTime. Invalid input stays unknown. */
+export function formatRunClock(seconds) {
+  const value = finite(seconds);
+  if (value == null || value < 0) return null;
+  const minutes = Math.floor(value / 60);
+  const whole = Math.floor(value % 60);
+  const tenth = Math.floor((value % 1) * 10);
+  return `${String(minutes).padStart(2, '0')}:${String(whole).padStart(2, '0')}.${tenth}`;
+}
+
+/**
+ * Explicit flags. `catalog` is accepted and ignored: a row in WEAPONS,
+ * or a named future surface, does not enable anything.
+ */
+export function capabilityFlags(catalog = null) {
+  void catalog;
+  return { ...CAPABILITIES };
+}
+
+/**
+ * Plain copy of the fields the view is allowed to read.
+ * The returned tree does not alias the live player or game.
+ */
+export function buildSnapshot(game, player, input = {}) {
+  const source = game || {};
+  const body = player || {};
+  const control = input || {};
+  const stations = Array.isArray(source.stations) ? source.stations : [];
+  return {
+    tick: finite(source.tick),
+    simTime: finite(source.simTime),
+    mode: typeof source.mode === 'string' ? source.mode : null,
+    phase: typeof source.phase === 'string' ? source.phase : null,
+    elapsed: finite(source.elapsed),
+    hits: finite(source.hits),
+    paused: typeof source.paused === 'boolean' ? source.paused : null,
+    drillComplete: source.drillComplete === true,
+    toolReject: typeof source.toolReject === 'string' ? source.toolReject : '',
+    toolPaid: finite(source.toolPaid),
+    toolDemand: finite(source.toolDemand),
+    lastRejectReason: typeof source.lastRejectReason === 'string' ? source.lastRejectReason : '',
+    toolPlan: source.toolPlan && typeof source.toolPlan === 'object' ? {
+      weaponId: source.toolPlan.weaponId ?? null,
+      kind: source.toolPlan.kind ?? null,
+      stationId: source.toolPlan.stationId ?? null,
+      actorId: source.toolPlan.actorId ?? null,
+    } : null,
+    events: copyEvents(source.events),
+    stations: stations.map((station) => ({
+      id: station && station.id != null ? station.id : null,
+      teamId: station && station.teamId != null ? station.teamId : null,
+      hp: station ? finite(station.hp) : null,
+      maxHp: station ? finite(station.maxHp) : null,
+      operational: station ? station.operational === true : null,
+      claimantId: station && station.claimantId != null ? station.claimantId : null,
+    })),
+    player: {
+      id: body.id ?? null,
+      hp: finite(body.hp),
+      maxHp: finite(body.maxHp),
+      alive: typeof body.alive === 'boolean' ? body.alive : null,
+      energy: finite(body.energy),
+      armourId: typeof body.armourId === 'string' ? body.armourId : null,
+      grounded: typeof body.grounded === 'boolean' ? body.grounded : null,
+      jetting: typeof body.jetting === 'boolean' ? body.jetting : null,
+      position: copyVector(body.position),
+      velocity: copyVector(body.velocity),
+      pack: typeof body.pack === 'string' ? body.pack : null,
+      shieldActive: typeof body.shieldActive === 'boolean' ? body.shieldActive : null,
+      shieldLockout: finite(body.shieldLockout),
+      shieldDepleted: typeof body.shieldDepleted === 'boolean' ? body.shieldDepleted : null,
+      medkits: finite(body.medkits),
+      medkit: body.medkit && typeof body.medkit === 'object' ? {
+        delivered: finite(body.medkit.delivered),
+        elapsed: finite(body.medkit.elapsed),
+      } : null,
+      slots: Array.isArray(body.slots) ? body.slots.slice() : null,
+      selected: body.selected ?? null,
+      selectedIndex: finite(body.selectedIndex),
+      ammo: copyNumberMap(body.ammo),
+      itemState: copyItemState(body.itemState),
+      equipDelay: finite(body.equipDelay),
+      pendingPreset: copyPreset(body.pendingPreset),
+    },
+    input: {
+      jet: typeof control.jet === 'boolean' ? control.jet : null,
+      ski: typeof control.ski === 'boolean' ? control.ski : null,
+      fire: typeof control.fire === 'boolean' ? control.fire : null,
+      forward: finite(control.forward),
+      right: finite(control.right),
+    },
+    catalog: null,
+  };
+}
+
+function healthView(player) {
+  const hp = finite(player.hp);
+  const maxHp = finite(player.maxHp);
+  const alive = typeof player.alive === 'boolean' ? player.alive : null;
+  // A positive fraction is alive on the meter even when it is below 1.
+  let dead = null;
+  if (hp != null && hp > 0) dead = false;
+  else if (hp == null && alive == null) dead = null;
+  else if (alive != null) dead = alive === false;
+  else if (hp != null) dead = hp <= 0;
+  const fraction = hp != null && maxHp != null && maxHp > 0 ? hp / maxHp : null;
+  let label = null;
+  if (hp != null && maxHp != null) {
+    const current = hp > 0 && hp < 1 ? String(hp) : String(Math.round(hp));
+    label = `${current} / ${Math.round(maxHp)}`;
+  }
+  return {
+    known: hp != null,
+    maxKnown: maxHp != null,
+    hp,
+    maxHp,
+    displayHp: hp,
+    label,
+    dead,
+    fraction,
+    critical: fraction == null ? null : fraction <= 0.25,
+  };
+}
+
+function energyView(player) {
+  const raw = finite(player.energy);
+  const fraction = raw == null ? null : Math.max(0, Math.min(1, raw));
+  return {
+    known: raw != null,
+    fraction,
+    percent: fraction == null ? null : energyPercent(fraction),
+    low: fraction == null ? null : fraction <= 0.15,
+  };
+}
+
+function movementView(player, input) {
+  const velocity = player.velocity;
+  const speed = velocity && velocity.known ? Math.hypot(velocity.x, velocity.y, velocity.z) * 3.6 : null;
+  const grounded = typeof player.grounded === 'boolean' ? player.grounded : null;
+  // Thrust is the simulation flag. A held jet key is not thrust.
+  const jetting = typeof player.jetting === 'boolean' ? player.jetting : null;
+  return {
+    speedKmh: speed,
+    grounded,
+    airborne: grounded == null ? null : !grounded,
+    ski: input.ski,
+    jetInput: input.jet,
+    jetting,
+    thrust: jetting,
+  };
+}
+
+function rejectionFor(itemId, selected, snapshot) {
+  if (!selected) return null;
+  if (snapshot.toolReject) return snapshot.toolReject;
+  const events = snapshot.events || [];
+  for (let i = events.length - 1; i >= 0; i -= 1) {
+    const event = events[i];
+    if (event.type === 'shot_rejected' && event.itemId === itemId && event.reason) return event.reason;
+  }
+  if (TOOL_REASONS.has(snapshot.lastRejectReason)) return snapshot.lastRejectReason;
+  return null;
+}
+
+function describeItem(id, index, player, snapshot) {
+  const weapon = WEAPONS[id] || null;
+  const selected = player.selected === id;
+  const clock = player.itemState && player.itemState[id];
+  const cooldown = clock ? clock.cooldown : null;
+  const equipDelay = player.equipDelay;
+  const tool = Boolean(weapon && weapon.kind === 'tool');
+  let resource;
+  if (!weapon) {
+    resource = { kind: null, id: null, count: null, supported: false, energyFunded: false, paidThisTick: false, rejectionReason: null, target: null };
+  } else if (tool) {
+    const funded = player.energy != null && player.energy > 0 && (weapon.energyPerSecond || 0) > 0;
+    const paying = selected && snapshot.toolPlan && snapshot.toolPlan.weaponId === id && (snapshot.toolPaid || 0) > 0;
+    const rejectionReason = rejectionFor(id, selected, snapshot);
+    const target = selected && snapshot.toolPlan && snapshot.toolPlan.weaponId === id
+      ? 'valid'
+      : (selected && rejectionReason ? 'invalid' : null);
+    resource = {
+      kind: 'energy',
+      id: null,
+      count: null,
+      funding: 'energy',
+      supported: true,
+      energyFunded: funded,
+      paidThisTick: Boolean(paying),
+      rejectionReason,
+      target,
+    };
+  } else {
+    const ammo = player.ammo && weapon.resource ? player.ammo[weapon.resource] : null;
+    const count = ammo == null ? null : ammo;
+    resource = {
+      kind: weapon.resource ? 'ammo' : null,
+      id: weapon.resource || null,
+      count,
+      supported: true,
+      energyFunded: false,
+      paidThisTick: false,
+      rejectionReason: null,
+      target: null,
+      empty: count == null ? null : count <= 0,
+    };
+  }
+  let ready = null;
+  if (tool) {
+    if (resource.target === 'valid' && resource.energyFunded) ready = true;
+    else if (resource.target === 'invalid') ready = false;
+  } else if (cooldown != null && equipDelay != null && resource.count != null) {
+    ready = cooldown <= 0 && equipDelay <= 0 && resource.count > 0;
+  }
+  return {
+    slot: index + 1,
+    index,
+    id,
+    name: weapon ? weapon.name : null,
+    kind: tool ? 'tool' : (weapon ? 'weapon' : null),
+    selected,
+    cooldown,
+    ready,
+    resource,
+  };
+}
+
+function equipmentView(player, snapshot) {
+  const source = Array.isArray(player.slots) ? player.slots : [];
+  const slots = [];
+  for (let index = 0; index < source.length; index += 1) {
+    const id = source[index];
+    if (id == null || id === '') continue;
+    slots.push(describeItem(id, index, player, snapshot));
+  }
+  const packId = player.pack;
+  const packRecord = packId ? PACKS[packId] : null;
+  const shieldEquipped = packId === 'shield';
+  return {
+    slots,
+    selected: slots.find((slot) => slot.selected) || null,
+    pack: {
+      id: packId,
+      name: packRecord ? packRecord.displayName : null,
+      passive: packId == null ? null : packId === 'energy',
+      active: shieldEquipped ? player.shieldActive === true : false,
+    },
+    shield: {
+      equipped: shieldEquipped,
+      active: player.shieldActive === true,
+      lockout: player.shieldLockout,
+      depleted: player.shieldDepleted === true,
+    },
+    medkit: {
+      count: finite(player.medkits),
+      known: finite(player.medkits) != null,
+      healing: Boolean(player.medkit),
+      delivered: player.medkit ? player.medkit.delivered : null,
+      elapsed: player.medkit ? player.medkit.elapsed : null,
+      duration: player.medkit ? MEDKIT.duration : null,
+      amount: player.medkit ? MEDKIT.heal : null,
+    },
+  };
+}
+
+function marker(player, role) {
+  const point = role === 'home' ? HOME : ENEMY;
+  const position = player.position;
+  const distance = position && position.known
+    ? Math.hypot(point.x - position.x, point.z - position.z)
+    : null;
+  return {
+    role,
+    label: role === 'home' ? 'HOME' : 'STANDARD',
+    point: { x: point.x, z: point.z },
+    horizontalMetres: distance,
+  };
+}
+
+function objectiveView(snapshot) {
+  const player = snapshot.player;
+  const mode = snapshot.mode;
+  const phase = snapshot.phase;
+  const exercise = mode == null || mode === 'exercise';
+  const elapsed = exercise ? snapshot.elapsed : null;
+  const view = {
+    mode,
+    phase,
+    carrier: false,
+    carrierInstruction: null,
+    instructionKey: null,
+    instruction: null,
+    marker: null,
+    elapsed,
+    clock: formatRunClock(elapsed),
+    hits: snapshot.hits,
+    result: null,
+  };
+  // Repair drill and any other mode do not inherit the flag instruction.
+  if (!exercise) return view;
+  const dead = player.alive === false || phase === 'failed';
+  if (dead) {
+    const death = [...snapshot.events].reverse().find((event) => event.type === 'player_died');
+    view.result = {
+      key: 'exercise.failed',
+      title: OBJECTIVE_TEXT.failed,
+      elapsed: snapshot.elapsed,
+      cause: death ? death.cause : null,
+    };
+    return view;
+  }
+  if (phase === 'complete') {
+    view.instructionKey = 'exercise.complete';
+    view.instruction = OBJECTIVE_TEXT.complete;
+    view.result = {
+      key: 'exercise.complete',
+      title: OBJECTIVE_TEXT.complete,
+      elapsed: snapshot.elapsed,
+      cause: null,
+    };
+    return view;
+  }
+  if (phase === 'carrying') {
+    view.carrier = true;
+    view.instructionKey = 'flag.local_carrier';
+    view.instruction = OBJECTIVE_TEXT.carrier;
+    view.carrierInstruction = OBJECTIVE_TEXT.carrier;
+    view.marker = marker(player, 'home');
+    return view;
+  }
+  if (phase === 'outbound') {
+    view.instructionKey = 'exercise.outbound';
+    view.instruction = OBJECTIVE_TEXT.outbound;
+    view.marker = marker(player, 'enemy');
+    return view;
+  }
+  if (phase === 'ready') {
+    view.instructionKey = 'exercise.ready';
+    view.instruction = OBJECTIVE_TEXT.ready;
+    view.marker = marker(player, 'enemy');
+  }
+  return view;
+}
+
+/** Pure view-model. Does not read or write the live simulation. */
+export function adaptSnapshot(snapshot) {
+  const source = snapshot || {};
+  const player = source.player || {};
+  const input = source.input || {};
+  const suit = player.armourId ? SUITS[player.armourId] : null;
+  const flags = capabilityFlags(source.catalog);
+  return {
+    session: {
+      tick: source.tick ?? null,
+      simTime: source.simTime ?? null,
+      mode: source.mode ?? null,
+      phase: source.phase ?? null,
+      paused: source.paused ?? null,
+    },
+    capabilities: flags,
+    health: flags.health ? healthView(player) : { known: false, maxKnown: false, hp: null, maxHp: null, displayHp: null, label: null, dead: null, fraction: null, critical: null },
+    energy: flags.energy ? energyView(player) : { known: false, fraction: null, percent: null, low: null },
+    movement: movementView(player, input),
+    suit: {
+      id: player.armourId,
+      name: suit ? suit.name : null,
+    },
+    equipment: equipmentView(player, source),
+    loadout: {
+      queued: player.pendingPreset || null,
+      editor: flags.loadoutEditor,
+    },
+    objective: flags.exercise ? objectiveView(source) : {
+      mode: source.mode ?? null,
+      phase: source.phase ?? null,
+      carrier: false,
+      carrierInstruction: null,
+      instructionKey: null,
+      instruction: null,
+      marker: null,
+      elapsed: null,
+      clock: null,
+      hits: null,
+      result: null,
+    },
+    stations: {
+      presented: flags.stations,
+      drillComplete: source.drillComplete === true,
+      facts: Array.isArray(source.stations) ? source.stations.map((station) => ({ ...station })) : [],
+    },
+    online: { enabled: flags.online, connection: null },
+    roster: flags.roster ? [] : null,
+    chat: flags.chat ? [] : null,
+  };
+}
+
+/** Build a snapshot from the live objects and adapt it. Does not mutate them. */
+export function adaptState(game, player, input = {}) {
+  return adaptSnapshot(buildSnapshot(game, player, input));
+}

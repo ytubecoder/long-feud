@@ -319,7 +319,6 @@ test('pickups: layout clear of solids and staging', () => {
   const homeGround = heightAt(HOME.x, HOME.z);
   const game = createGame();
   const solids = game.solids || [];
-  assert.equal(solids.length, 0);
   for (const pickup of DEFAULT_PICKUP_LAYOUT) {
     const point = pickup.position;
     const staging = Math.hypot(point.x - HOME.x, point.z - HOME.z, point.y - homeGround);
@@ -334,10 +333,10 @@ test('pickups: layout clear of solids and staging', () => {
       assert.ok(pad > 12, `${pickup.id} pad ${pad}`);
     }
     for (const solid of solids) {
-      if (solid.minX == null) continue;
-      const inside = point.x >= solid.minX && point.x <= solid.maxX
-        && point.y >= solid.minY && point.y <= solid.maxY
-        && point.z >= solid.minZ && point.z <= solid.maxZ;
+      if (!solid.min || !solid.max) continue;
+      const inside = point.x >= solid.min.x && point.x <= solid.max.x
+        && point.y >= solid.min.y && point.y <= solid.max.y
+        && point.z >= solid.min.z && point.z <= solid.max.z;
       assert.equal(inside, false, pickup.id);
     }
   }
