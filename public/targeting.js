@@ -1,11 +1,13 @@
 /**
- * Ballistic helper for the grenade launcher and the mortar.
- * Pure presentation math: it never writes simulation state.
- * The target point is a plain argument so beacons and the laser finder
- * can supply it later. Increment 4 (the finder) is not in this module.
+ * Laser finder simulation and the ballistic helper.
+ * The helper is presentation math: solving it never writes hit points,
+ * energy, or cooldowns. The finder does. Its designation is one team
+ * target point the helper can select.
  */
-import { aimFromAngles, cameraRight, traceProjectilePath } from './combat.js';
-import { MUZZLE, WEAPONS } from './weapons.js';
+import { aimFromAngles, cameraRight, capsuleOf, sweepProjectile, traceProjectilePath } from './combat.js';
+import { registerToolConsumer } from './resources.js';
+import { ensureHandState } from './loadouts.js';
+import { FINDER, MUZZLE, SUITS, THROWABLES, WEAPONS } from './weapons.js';
 
 /** Simulation steps per second. Samples and the path trace both use this. */
 export const BALLISTIC_HZ = 120;
@@ -389,4 +391,470 @@ export function stepHelper(state, query = {}) {
     high: solved.high,
     predicted: solved.predicted,
   };
+}
+
+/** Section 2.8. The designated point sits this far off the struck surface (m). */
+const FINDER_POINT_OFFSET = 0.05;
+
+const add3 = (a, b) => ({ x: a.x + b.x, y: a.y + b.y, z: a.z + b.z });
+const scale3 = (a, s) => ({ x: a.x * s, y: a.y * s, z: a.z * s });
+const sub3 = (a, b) => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
+
+function unit3(v) {
+  const span = Math.hypot(v.x, v.y, v.z);
+  return span > 1e-8 ? scale3(v, 1 / span) : null;
+}
+
+function actorIdOf(actor) {
+  return actor?.id || 'player';
+}
+
+function finderEnergyRequest(actor, dt) {
+  if (!actor?.finder?.active || !(dt > 0)) return 0;
+  return FINDER.demandPerSecond * dt;
+}
+
+registerToolConsumer('finder', finderEnergyRequest);
+
+/**
+ * Drop a live beam without an event. Game freeze has no reason token in
+ * section 2.8; death, release, switch, energy and reset use stopFinder.
+ */
+export function clearFinder(actor) {
+  const finder = actor?.finder;
+  if (!finder) return;
+  finder.active = false;
+  finder.startTick = null;
+  finder.point = null;
+  finder.normal = null;
+  finder.hitKind = null;
+  finder.range = null;
+}
+
+/** Stop a live finder. A second call in the same state emits nothing. */
+export function stopFinder(game, actor, reason) {
+  const finder = actor?.finder;
+  if (!finder) return false;
+  const live = finder.active || finder.point != null || finder.range != null;
+  if (!live) return false;
+  finder.active = false;
+  finder.startTick = null;
+  finder.point = null;
+  finder.normal = null;
+  finder.hitKind = null;
+  finder.range = null;
+  if (reason === 'energy') finder.needsRelease = true;
+  if (game) {
+    game.events = game.events || [];
+    game.events.push({
+      type: 'laser_finder_stopped',
+      tick: game.tick || 0,
+      actorId: actorIdOf(actor),
+      reason,
+    });
+  }
+  return true;
+}
+
+function rejectFinder(game, player, reason) {
+  const notices = player.rejectNoticeTick || (player.rejectNoticeTick = {});
+  const last = notices[reason];
+  const gap = THROWABLES.shared.rejectionIntervalTicks;
+  if (Number.isFinite(last) && game.tick - last < gap) return;
+  notices[reason] = game.tick;
+  game.events.push({
+    type: 'laser_finder_rejected',
+    tick: game.tick,
+    actorId: actorIdOf(player),
+    reason,
+  });
+}
+
+/**
+ * Tick-start edges. Start, release and switch happen before energy allocation
+ * so the first active tick is paid and a released tick is not.
+ */
+export function resolveFinderEdges(game, player, input = {}) {
+  ensureHandState(player);
+  game.finderTick = {
+    yaw: Number.isFinite(input.yaw) ? input.yaw : 0,
+    pitch: Number.isFinite(input.pitch) ? input.pitch : 0,
+    fraction: null,
+    blocksRecharge: false,
+  };
+  const finder = player.finder;
+  const fire = Boolean(input.fire);
+  if (!fire) finder.needsRelease = false;
+  if (player.alive === false) {
+    stopFinder(game, player, 'death');
+    return;
+  }
+  if (finder.active && !fire) stopFinder(game, player, 'release');
+  if (finder.active && player.selected !== 'finder') stopFinder(game, player, 'switch');
+  if (finder.active) return;
+  if (player.selected !== 'finder' || !fire || finder.needsRelease) return;
+  if (player.equipDelay > 0) return;
+  if (!(player.energy >= FINDER.minEnergy)) {
+    rejectFinder(game, player, 'energy');
+    return;
+  }
+  finder.active = true;
+  finder.startTick = game.tick;
+  const actorId = actorIdOf(player);
+  game.events.push({ type: 'laser_finder_activated', tick: game.tick, actorId });
+  if (game.tick >= (player.finderCueReadyTick || 0)) {
+    game.events.push({
+      type: 'laser_finder_started',
+      tick: game.tick,
+      actorId,
+      local: player.local !== false,
+    });
+    player.finderCueReadyTick = game.tick + FINDER.cueCooldownTicks;
+  }
+}
+
+/** Paid fraction below 1 ends the beam. Fraction 0 never kept a free ray. */
+export function finishFinderTick(game, player) {
+  if (!player?.finder?.active) return;
+  const fraction = game.finderTick?.fraction;
+  if (fraction == null || fraction >= 1) return;
+  stopFinder(game, player, 'energy');
+}
+
+function raySphere(origin, dir, centre, radius) {
+  const ox = origin.x - centre.x;
+  const oy = origin.y - centre.y;
+  const oz = origin.z - centre.z;
+  const b = ox * dir.x + oy * dir.y + oz * dir.z;
+  const c = ox * ox + oy * oy + oz * oz - radius * radius;
+  const disc = b * b - c;
+  if (disc < 0) return null;
+  const root = Math.sqrt(disc);
+  const near = -b - root;
+  const far = -b + root;
+  if (far < 0) return null;
+  return near >= 0 ? near : far;
+}
+
+function rayCapsule(origin, dir, maxDist, capsule) {
+  const { a, b, radius } = capsule;
+  let best = null;
+  const consider = (t, normal) => {
+    if (!(t >= 0) || t > maxDist || !normal) return;
+    if (!best || t < best.t) best = { t, normal };
+  };
+  for (const centre of [a, b]) {
+    const t = raySphere(origin, dir, centre, radius);
+    if (t == null) continue;
+    const hit = add3(origin, scale3(dir, t));
+    consider(t, unit3(sub3(hit, centre)) || { x: 0, y: 1, z: 0 });
+  }
+  const axis = sub3(b, a);
+  const axisLen = Math.hypot(axis.x, axis.y, axis.z);
+  if (!(axisLen > 1e-8)) return best;
+  const v = scale3(axis, 1 / axisLen);
+  const ox = origin.x - a.x;
+  const oy = origin.y - a.y;
+  const oz = origin.z - a.z;
+  const dDot = dir.x * v.x + dir.y * v.y + dir.z * v.z;
+  const oDot = ox * v.x + oy * v.y + oz * v.z;
+  const rx = dir.x - dDot * v.x;
+  const ry = dir.y - dDot * v.y;
+  const rz = dir.z - dDot * v.z;
+  const qx = ox - oDot * v.x;
+  const qy = oy - oDot * v.y;
+  const qz = oz - oDot * v.z;
+  const A = rx * rx + ry * ry + rz * rz;
+  const B = 2 * (rx * qx + ry * qy + rz * qz);
+  const C = qx * qx + qy * qy + qz * qz - radius * radius;
+  if (A > 1e-12) {
+    const disc = B * B - 4 * A * C;
+    if (disc >= 0) {
+      const root = Math.sqrt(disc);
+      for (const t of [(-B - root) / (2 * A), (-B + root) / (2 * A)]) {
+        const along = oDot + t * dDot;
+        if (along < 0 || along > axisLen) continue;
+        const hit = add3(origin, scale3(dir, t));
+        const centre = add3(a, scale3(v, along));
+        consider(t, unit3(sub3(hit, centre)) || { x: 0, y: 1, z: 0 });
+      }
+    }
+  }
+  return best;
+}
+
+function rayBox(origin, dir, maxDist, box) {
+  if (!box?.min || !box?.max) return null;
+  let tEnter = 0;
+  let tExit = maxDist;
+  const normal = { x: 0, y: 0, z: 0 };
+  let hitFace = false;
+  for (const axis of ['x', 'y', 'z']) {
+    const delta = dir[axis];
+    const min = box.min[axis];
+    const max = box.max[axis];
+    if (Math.abs(delta) < 1e-15) {
+      if (origin[axis] < min || origin[axis] > max) return null;
+      continue;
+    }
+    let near = (min - origin[axis]) / delta;
+    let far = (max - origin[axis]) / delta;
+    let outward = -1;
+    if (near > far) {
+      const swap = near;
+      near = far;
+      far = swap;
+      outward = 1;
+    }
+    if (near > tEnter) {
+      tEnter = near;
+      normal.x = 0;
+      normal.y = 0;
+      normal.z = 0;
+      normal[axis] = outward;
+      hitFace = true;
+    }
+    if (far < tExit) tExit = far;
+    if (tEnter > tExit) return null;
+  }
+  if (!hitFace || tEnter < 0 || tEnter > maxDist || tExit < 0) return null;
+  return {
+    t: tEnter,
+    normal,
+    point: add3(origin, scale3(dir, tEnter)),
+    id: box.id ?? 'box',
+  };
+}
+
+function rayPlane(origin, dir, maxDist, plane) {
+  const normal = unit3(plane.normal);
+  if (!normal || !Number.isFinite(plane.distance)) return null;
+  const denom = dir.x * normal.x + dir.y * normal.y + dir.z * normal.z;
+  if (Math.abs(denom) < 1e-15) return null;
+  const start = origin.x * normal.x + origin.y * normal.y + origin.z * normal.z;
+  const t = (plane.distance - start) / denom;
+  if (t < 0 || t > maxDist) return null;
+  const facing = denom < 0 ? normal : scale3(normal, -1);
+  return {
+    t,
+    normal: facing,
+    point: add3(origin, scale3(dir, t)),
+    id: plane.id ?? 'plane',
+  };
+}
+
+function considerHit(best, hit) {
+  if (!hit || !(hit.range >= 0)) return best;
+  if (!best || hit.range < best.range - 1e-9) return hit;
+  if (Math.abs(hit.range - best.range) <= 1e-9 && String(hit.id) < String(best.id)) return hit;
+  return best;
+}
+
+function otherActors(game, player) {
+  const list = [];
+  for (const actor of game?.actors || []) {
+    if (!actor || actor === player || actor.alive === false) continue;
+    list.push(actor);
+  }
+  return list;
+}
+
+/**
+ * Nearest terrain, static solid, or other actor along the aim.
+ * Self, mines, beacons, projectiles and practice targets are not queried.
+ */
+function traceFinderRay(muzzle, aim, length, game, player) {
+  const end = add3(muzzle, scale3(aim, length));
+  const floors = (game.solids || []).filter((solid) => solid && solid.y != null && !solid.normal);
+  let best = null;
+  const swept = sweepProjectile(muzzle, end, 0, {
+    targets: [], player: null, ownerGrace: true, solids: floors,
+  });
+  if (swept && swept.t >= 0 && swept.t <= 1) {
+    const range = swept.t * length;
+    const point = swept.point || add3(muzzle, scale3(aim, range));
+    best = {
+      range,
+      point,
+      normal: swept.normal || { x: 0, y: 1, z: 0 },
+      hitKind: swept.kind === 'terrain' ? 'terrain' : 'solid',
+      id: swept.id ?? swept.kind,
+    };
+  }
+  for (const box of game.boxes || []) {
+    const hit = rayBox(muzzle, aim, length, box);
+    if (!hit) continue;
+    best = considerHit(best, { ...hit, range: hit.t, hitKind: 'solid' });
+  }
+  for (const plane of game.solids || []) {
+    if (!plane?.normal) continue;
+    const hit = rayPlane(muzzle, aim, length, plane);
+    if (!hit) continue;
+    best = considerHit(best, { ...hit, range: hit.t, hitKind: 'solid' });
+  }
+  for (const actor of otherActors(game, player)) {
+    const capsule = capsuleOf(actor);
+    const hit = rayCapsule(muzzle, aim, length, capsule);
+    if (!hit) continue;
+    best = considerHit(best, {
+      range: hit.t,
+      point: add3(muzzle, scale3(aim, hit.t)),
+      normal: hit.normal,
+      hitKind: 'actor',
+      id: actorIdOf(actor),
+    });
+  }
+  return best;
+}
+
+/** Recompute the designation from the post-movement pose. A miss clears it. */
+export function castFinderRay(game, player) {
+  const finder = player?.finder;
+  if (!finder?.active) return;
+  if (!(game.finderTick?.fraction > 0)) return;
+  const yaw = game.finderTick.yaw || 0;
+  const pitch = game.finderTick.pitch || 0;
+  const suit = SUITS[player.armourId] || SUITS.light;
+  const eye = {
+    x: player.position.x,
+    y: player.position.y + suit.eyeHeight,
+    z: player.position.z,
+  };
+  const aim = aimFromAngles(yaw, pitch);
+  const muzzle = muzzleFromAim(eye, yaw, pitch);
+  const hit = traceFinderRay(muzzle, aim, FINDER.rayLength, game, player);
+  if (!hit) {
+    finder.point = null;
+    finder.normal = null;
+    finder.hitKind = null;
+    finder.range = null;
+    return;
+  }
+  const normal = unit3(hit.normal) || { x: 0, y: 1, z: 0 };
+  finder.normal = normal;
+  finder.hitKind = hit.hitKind;
+  finder.range = hit.range;
+  finder.point = add3(hit.point, scale3(normal, FINDER_POINT_OFFSET));
+}
+
+function beaconPoint(beacon) {
+  if (!beacon || beacon.destroyed) return null;
+  if (beacon.point) {
+    return { x: beacon.point.x, y: beacon.point.y, z: beacon.point.z };
+  }
+  if (!beacon.position || !beacon.normal) return null;
+  const lift = THROWABLES.beacon.targetLift;
+  return {
+    x: beacon.position.x + beacon.normal.x * lift,
+    y: beacon.position.y + beacon.normal.y * lift,
+    z: beacon.position.z + beacon.normal.z * lift,
+  };
+}
+
+/** Published finder designation, or null when the beam has no point. */
+export function finderDesignation(actor) {
+  const point = actor?.finder?.point;
+  if (!point) return null;
+  const id = actorIdOf(actor);
+  return {
+    id,
+    kind: 'finder',
+    ownerId: id,
+    teamId: actor.teamId ?? null,
+    moving: actor.finder.hitKind === 'actor',
+    point: { x: point.x, y: point.y, z: point.z },
+  };
+}
+
+function sameTeam(teamId, other) {
+  return teamId == null || other === teamId;
+}
+
+/**
+ * Team target points: live beacons and finder designations.
+ * Beacons win nothing by themselves; the helper picks the primary later.
+ */
+export function getTeamTargetPoints(game, teamId, actors = []) {
+  const points = [];
+  for (const beacon of game?.beacons || []) {
+    if (!sameTeam(teamId, beacon?.teamId)) continue;
+    const point = beaconPoint(beacon);
+    if (!point) continue;
+    points.push({
+      id: beacon.id,
+      kind: 'beacon',
+      ownerId: beacon.ownerId ?? null,
+      teamId: beacon.teamId ?? null,
+      point,
+    });
+  }
+  const seen = new Set();
+  for (const actor of actors) {
+    if (!actor || seen.has(actor)) continue;
+    seen.add(actor);
+    if (!sameTeam(teamId, actor.teamId)) continue;
+    const designation = finderDesignation(actor);
+    if (designation) points.push(designation);
+  }
+  return points;
+}
+
+function roster(game, player) {
+  const list = [];
+  const seen = new Set();
+  for (const actor of [player, ...(game?.actors || [])]) {
+    if (!actor || seen.has(actor)) continue;
+    seen.add(actor);
+    list.push(actor);
+  }
+  return list;
+}
+
+/**
+ * Feed this tick's team points into the presentation helper.
+ * Writes `game.targetPoints` and `game.helper` only.
+ */
+export function presentHelper(game, player) {
+  if (!player?.position) return game?.helper || null;
+  const actors = roster(game, player);
+  const points = getTeamTargetPoints(game, player.teamId, actors);
+  game.targetPoints = points;
+  const suit = SUITS[player.armourId] || SUITS.light;
+  const eye = {
+    x: player.position.x,
+    y: player.position.y + suit.eyeHeight,
+    z: player.position.z,
+  };
+  const yaw = game.finderTick?.yaw || 0;
+  const pitch = game.finderTick?.pitch || 0;
+  const aim = aimFromAngles(yaw, pitch);
+  const choice = selectPrimaryTarget({ eye, aim, points });
+  const primary = choice.primary;
+  const live = player.alive !== false && game.phase !== 'complete' && game.phase !== 'failed';
+  game.helper = stepHelper(game.helper, {
+    active: live,
+    itemId: player.selected,
+    tick: game.tick,
+    target: primary?.point || null,
+    targetId: primary?.id ?? null,
+    eye,
+    yaw,
+    pitch,
+    shooterVelocity: player.velocity,
+    moving: primary?.moving === true,
+    kind: primary?.kind,
+    world: {
+      solids: (game.solids || []).filter((solid) => solid && solid.y != null && !solid.normal),
+      boxes: game.boxes || [],
+    },
+  });
+  return game.helper;
+}
+
+export function dispatchFinder(game, player, phase, input) {
+  if (phase === 'edges') return resolveFinderEdges(game, player, input);
+  if (phase === 'ray') return castFinderRay(game, player);
+  if (phase === 'finish') return finishFinderTick(game, player);
+  if (phase === 'present') return presentHelper(game, player);
+  return null;
 }

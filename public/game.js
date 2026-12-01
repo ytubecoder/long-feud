@@ -5,6 +5,7 @@ import { rechargeRate } from './resources.js';
 import { PRACTICE_TARGET_HP } from './weapons.js';
 import { grantSpawnHand } from './loadouts.js';
 import { cancelHandCharge } from './throwables.js';
+import { clearFinder } from './targeting.js';
 
 /** All objective/combat rules use simulation coordinates, never camera interpolation. */
 export function pointSegmentDistanceSquared(point, a, b) {
@@ -23,6 +24,7 @@ export function createGame() {
     phase: 'ready', elapsed: 0, hits: 0, cooldown: 0, nextId: 0, explosionId: 0,
     tick: 0, simTime: 0, projectiles: [], throwables: [], beacons: [], events: [],
     jetFraction: 0, shieldAbsorbed: false,
+    finderTick: null, helper: null, targetPoints: null,
     lastRejectReason: '', lastRejectAt: -Infinity,
     targets: [[-256, -25], [-218, 24], [-88, -88], [145, 72], [286, -30]].map(([x, z], id) => ({
       id, position: { x, y: heightAt(x, z) + 5, z }, radius: 3.7, respawn: 0,
@@ -47,6 +49,8 @@ export function spawnPlayer(suitId = 'light', spawn) {
 
 /** Fresh solo attempt. Mutates the existing player and game objects. */
 export function clearAttempt(player, game, suit = player?.armourId || 'light') {
+  const finderLive = player?.finder?.active || player?.finder?.point != null || player?.finder?.range != null;
+  const actorId = player?.id || 'player';
   const fresh = createPlayer(suit);
   grantSpawnHand(fresh);
   for (const key of Object.keys(player)) if (!(key in fresh)) delete player[key];
@@ -56,6 +60,11 @@ export function clearAttempt(player, game, suit = player?.armourId || 'light') {
   player.firing = false;
   player.lanceLockTick = -1;
   resetGame(game);
+  if (finderLive) {
+    game.events.push({
+      type: 'laser_finder_stopped', tick: game.tick || 0, actorId, reason: 'reset',
+    });
+  }
   return player;
 }
 
@@ -97,8 +106,15 @@ function applyObjectives(game, player, previous, dt) {
  * Combat plus objectives for a player pose the caller already integrated.
  * Existing objective tests set the segment endpoints themselves.
  */
+function clearFinderOnFreeze(game, player) {
+  if ((game.phase === 'complete' || game.phase === 'failed') && player?.alive !== false) {
+    clearFinder(player);
+  }
+}
+
 export function stepGame(game, player, input, previousPosition, eyeHeight, dt) {
   if (frozen(game, player)) {
+    clearFinder(player);
     game.events = [];
     return game;
   }
@@ -106,6 +122,7 @@ export function stepGame(game, player, input, previousPosition, eyeHeight, dt) {
   beginCombatTick(game, player, input, dt, eyeHeight);
   if (!frozen(game, player)) endCombatTick(game, player, dt, { start, end: player.position });
   if (!frozen(game, player)) applyObjectives(game, player, start, dt);
+  clearFinderOnFreeze(game, player);
   releaseChargeOnFreeze(game, player);
   return game;
 }
@@ -113,11 +130,13 @@ export function stepGame(game, player, input, previousPosition, eyeHeight, dt) {
 /**
  * Canonical tick: edges and shots from the start pose, one shared energy
  * allocation, then movement, projectiles, damage, healing, recharge, objectives.
- * Jets and Shield upkeep are paid inside beginCombatTick. Recharge waits until
- * jets are released, Shield is off, and this tick absorbed no Shield damage.
+ * Jets, Shield upkeep and the finder are paid inside beginCombatTick.
+ * Recharge waits until jets are released, the finder is not drawing, Shield is
+ * off, and this tick absorbed no Shield damage.
  */
 export function stepSimulation(game, player, input = {}, dt = FIXED_DT) {
   if (frozen(game, player)) {
+    clearFinder(player);
     game.events = [];
     return game;
   }
@@ -135,7 +154,8 @@ export function stepSimulation(game, player, input = {}, dt = FIXED_DT) {
   if (!frozen(game, player)) endCombatTick(game, player, dt, { start, end: player.position });
   const jetHeld = Boolean(input.jet);
   const shieldBusy = player.shieldActive || game.shieldAbsorbed;
-  if (!jetHeld && !shieldBusy && !lanceBusy(player, game) && player.alive !== false && game.phase !== 'failed' && game.phase !== 'complete') {
+  const finderBusy = game.finderTick?.blocksRecharge === true;
+  if (!jetHeld && !shieldBusy && !finderBusy && !lanceBusy(player, game) && player.alive !== false && game.phase !== 'failed' && game.phase !== 'complete') {
     player.energy = Math.min(1, player.energy + rechargeRate(armour, player.pack) * dt);
   }
   if (game.phase !== 'failed' && game.phase !== 'complete') {
@@ -149,6 +169,7 @@ export function stepSimulation(game, player, input = {}, dt = FIXED_DT) {
     }
   }
   if (!frozen(game, player)) applyObjectives(game, player, start, dt);
+  clearFinderOnFreeze(game, player);
   releaseChargeOnFreeze(game, player);
   return game;
 }

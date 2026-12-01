@@ -3,18 +3,53 @@
  * Pure data. Stations, refit and the preset editor are a later milestone.
  */
 import {
-  AMMO_CAPACITY, DEFAULT_PRESETS, EQUIP_DELAY, SUITS, THROWABLES, WEAPONS,
+  AMMO_CAPACITY, DEFAULT_PRESETS, EQUIP_DELAY, FINDER, SUITS, THROWABLES, WEAPONS,
 } from './weapons.js';
 import { PACKS, createPackRegistry, isPackAvailable } from './packs.js';
+
+const ALL_SUITS = Object.freeze(['light', 'medium', 'heavy']);
+
+/**
+ * Laser finder catalogue row. Universal, one slot, shared suit energy.
+ * The preset editor skips it while `editorHidden` is set (increment 7 shows it).
+ */
+const FINDER_ITEM = Object.freeze({
+  id: FINDER.id,
+  name: 'Laser finder',
+  suits: ALL_SUITS,
+  slotCost: FINDER.slotCost,
+  resource: 'shared suit energy',
+  kind: 'tool',
+  editorHidden: true,
+});
 
 /**
  * Held-item ids. Mortar is heavy-only. The laser rifle is light-only and needs
  * an Energy pack. Unreleased arsenal rows are legal in code-built presets.
+ * The finder is universal and editor-hidden.
  */
 export const HELD_ITEMS = Object.freeze([
   'disc', 'chaingun', 'grenade', 'repair', 'medical', 'mortar',
-  'blaster', 'plasma', 'laserRifle', 'drainLance',
+  'blaster', 'plasma', 'laserRifle', 'drainLance', 'finder',
 ]);
+
+/** Weapon row or the finder catalogue entry. Unknown ids are null. */
+export function heldItem(id) {
+  if (id === FINDER.id) return FINDER_ITEM;
+  return WEAPONS[id] || null;
+}
+
+/** Preset-editor list. Hidden and suit-illegal rows are omitted. */
+export function editorHeldItems(suitId) {
+  const items = [];
+  for (const id of HELD_ITEMS) {
+    const item = heldItem(id);
+    if (!item || item.editorHidden || item.released === false) continue;
+    if (suitId && item.suits && !item.suits.includes(suitId)) continue;
+    items.push(id);
+  }
+  return items;
+}
 
 function filledItems(slots) {
   if (!Array.isArray(slots)) return [];
@@ -37,7 +72,7 @@ export function validateLoadout(suitId, loadout = {}, registry = null) {
   for (const id of items) {
     if (seen.has(id)) return { ok: false, reason: 'duplicate', itemId: id };
     seen.add(id);
-    const item = WEAPONS[id];
+    const item = heldItem(id);
     if (!item) return { ok: false, reason: 'unknown_item', itemId: id };
     if (item.requiresSuit && suitId !== item.requiresSuit) {
       return { ok: false, reason: 'item_requires_light', itemId: id };
@@ -101,7 +136,7 @@ export function ammoPools(suitId, slots) {
   const id = SUITS[suitId] ? suitId : 'light';
   const ammo = {};
   for (const itemId of filledItems(slots)) {
-    const item = WEAPONS[itemId];
+    const item = heldItem(itemId);
     if (!item || item.kind === 'tool' || !item.resource) continue;
     const table = AMMO_CAPACITY[item.resource];
     const capacity = table ? table[id] : 0;
@@ -164,7 +199,7 @@ export function selectSlot(player, slotNumber) {
     return { ok: false, reason: 'empty_slot', slot: slotNumber };
   }
   const itemId = player.slots[index];
-  const item = WEAPONS[itemId];
+  const item = heldItem(itemId);
   if (!item || !item.suits.includes(player.armourId)) {
     let reason = 'illegal_item';
     if (item?.requiresSuit && player.armourId !== item.requiresSuit) reason = 'item_requires_light';
