@@ -14,6 +14,8 @@ The current build remains solo. Suit choice changes HP, capsule size, blast mass
 
 The [HUD/UI recommendation](HUD_AND_UI_SPEC.md) is supported by [Tribes 1, Vengeance, Rivals and Midair research](hud-ui/README.md), a pinned current-code audit, an event catalog and an interactive documentation preview. Dispatch [UI-0–UI-3, then UI-10](plans/PLAN_HUD_AND_UI.md) for the current solo game; later interfaces are gated on actual stations, arsenal or online services. No runtime HUD changes are included in that research package.
 
+UI-0 adds `public/ui/state.js` and `public/ui/events.js`. They adapt the live exercise and accepted events and do not draw. `public/main.js` ingests each completed tick and builds a view-model beside the existing `hud()` call. The DOM layout is unchanged. Repair and Medical report selection, energy funding and the last rejection reason. Station facts are copied read-only and station presentation is off. The field map and the names UI-1 should call are in [IMPLEMENTATION_NOTES.md](hud-ui/IMPLEMENTATION_NOTES.md). The standalone page was not regenerated: `esbuild` is not installed in this worktree.
+
 ## Publication and identity
 
 The package was published from commit [`8d5fafe`](https://github.com/ytubecoder/long-feud/commit/8d5fafe8a5cf60891981c91e37256be3a580cc0d) using authenticated Git. It preserves the remote's existing history and deployment-document corrections. Both author and committer use the separate automation identity. See [deployment evidence](DEPLOYMENT.md) for the successful workflow and hosted checks.
@@ -35,7 +37,9 @@ Use **Long Feud Agent <long-feud-agent@users.noreply.github.com>** for both auth
 | `public/combat.js` | Disc, chaingun, grenade and mortar flight, swept collision, one-evaluation blasts, shield absorption, medkit, repair and medical tools, and death |
 | `public/input.js` | Keyboard, pointer lock, drag fallback, touch controls and input edges. Refit fields are passed through and default off |
 | `public/game.js` | Run state, `stepSimulation` tick order, swept flag proximity, staging union and attempt reset |
-| `public/main.js` | Renderer, camera, interpolation, projectile meshes, untextured bay boxes, HUD and visual events |
+| `public/main.js` | Renderer, camera, interpolation, projectile meshes, untextured bay boxes, HUD and visual events. Each completed tick is also ingested by the presentation log |
+| `public/ui/state.js` | Pure snapshot-to-view-model adapter. No DOM and no gameplay writes. Station rows are data only |
+| `public/ui/events.js` | Pure accepted-event translation, stable ids and bounded queues. No DOM |
 | `public/world-art.js` | Presentation-only palette, sky/lighting, distant industrial scenery and procedural launcher; no simulation or collision authority |
 | `public/index.html`, `public/styles.css` | Game briefing, controls, HUD and accessible links to the wider site |
 | `public/lore/index.html`, `public/art/index.html` | Illustrated setting and visual references, usable independently of WebGL |
