@@ -5,11 +5,7 @@
 import {
   AMMO_CAPACITY, DEFAULT_PRESETS, EQUIP_DELAY, SUITS, WEAPONS,
 } from './weapons.js';
-
-export const PACKS = Object.freeze({
-  energy: Object.freeze({ id: 'energy', name: 'Energy pack', suits: Object.freeze(['light', 'medium', 'heavy']) }),
-  shield: Object.freeze({ id: 'shield', name: 'Shield pack', suits: Object.freeze(['medium', 'heavy']) }),
-});
+import { PACKS, createPackRegistry, isPackAvailable } from './packs.js';
 
 /** Six held-item ids. Mortar is heavy-only; the other five are universal. */
 export const HELD_ITEMS = Object.freeze(['disc', 'chaingun', 'grenade', 'repair', 'medical', 'mortar']);
@@ -23,7 +19,7 @@ function filledItems(slots) {
  * Reject illegal presets. Capacity is checked before duplicates so one extra
  * slot reports over-capacity even when the extra id would also be illegal.
  */
-export function validateLoadout(suitId, loadout = {}) {
+export function validateLoadout(suitId, loadout = {}, registry = null) {
   const suit = SUITS[suitId];
   if (!suit) return { ok: false, reason: 'unknown_suit' };
   const items = filledItems(loadout.slots || loadout.items);
@@ -42,10 +38,19 @@ export function validateLoadout(suitId, loadout = {}) {
     }
   }
   const pack = loadout.pack || loadout.packId || 'energy';
-  if (pack === 'shield' && !PACKS.shield.suits.includes(suitId)) {
+  const packRegistry = registry || createPackRegistry();
+  if (pack === 'none') return { ok: false, reason: 'illegal_pack:none', packId: 'none' };
+  const spec = PACKS[pack];
+  if (!spec) return { ok: false, reason: 'unknown_pack' };
+  if (pack === 'shield' && !spec.legalSuits.includes(suitId)) {
     return { ok: false, reason: 'shield_requires_medium_or_heavy' };
   }
-  if (!PACKS[pack]) return { ok: false, reason: 'unknown_pack' };
+  if (!spec.legalSuits.includes(suitId)) {
+    return { ok: false, reason: 'illegal_pack', packId: pack };
+  }
+  if (!isPackAvailable(pack, packRegistry)) {
+    return { ok: false, reason: `unavailable_pack:${pack}`, packId: pack };
+  }
   const medkits = loadout.medkits == null ? 1 : loadout.medkits;
   if (!(medkits === 0 || medkits === 1)) return { ok: false, reason: 'medkit_limit' };
   return { ok: true, reason: '', capacity: suit.slots, count: items.length };

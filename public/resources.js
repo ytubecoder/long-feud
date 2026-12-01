@@ -4,9 +4,24 @@
  * the same pool afterwards; there is no second battery.
  */
 
-/** Passive Energy-pack rate is `suit.recharge`. Any other pack uses intrinsic recharge. */
+import { packRechargeMultiplier } from './packs.js';
+
+function asPackActor(pack) {
+  if (typeof pack === 'string' || pack == null) return { pack: pack || 'energy' };
+  if (typeof pack.pack === 'string' || (pack.pack && typeof pack.pack === 'object')) return pack;
+  if (typeof pack.id === 'string') return { pack };
+  return { pack: 'energy' };
+}
+
+/**
+ * Passive Energy-pack rate is `suit.recharge`. Any other pack uses intrinsic
+ * recharge. Energy returns `suit.recharge` itself so the 1.5 multiplier stays
+ * bit-identical to the traversal constant (intrinsic * 1.5 is not that value).
+ */
 export function rechargeRate(suit, pack = 'energy') {
-  return pack === 'energy' ? suit.recharge : suit.intrinsicRecharge;
+  const multiplier = packRechargeMultiplier(asPackActor(pack));
+  if (multiplier === 1.5) return suit.recharge;
+  return suit.intrinsicRecharge * multiplier;
 }
 
 /**

@@ -5,9 +5,12 @@
 import { WORLD_SIZE, GRID_SPACING, heightAt, normalAt, getTerrainMeshData } from './terrain.js';
 import {
   SUITS, WEAPONS, MEDKIT, MUZZLE, LIMITS, SEPARATION_SPEED, SURFACE_BIAS, PRACTICE_TARGET_HP,
-  SHIELD, REST_SPEED, SUPPORT_DOT, chaingunDirection,
+  REST_SPEED, SUPPORT_DOT, chaingunDirection,
 } from './weapons.js';
 import { takeContinuous } from './resources.js';
+import {
+  advancePackLockout, packUpkeepRequest, requestPackUse, resolveShieldHit, settlePackFunding,
+} from './packs.js';
 import { cycleSlot, selectSlot } from './loadouts.js';
 
 const DISC = WEAPONS.disc;
@@ -494,22 +497,10 @@ function killPlayer(game, player, cause) {
 
 /** Hostile shield math. Self blasts never call this. Energy stays on the one pool. */
 export function divertShield(game, player, raw) {
-  if (!(raw > 0) || !player.shieldActive) return { absorbed: 0, hpDamage: raw > 0 ? raw : 0 };
-  const energy = Math.max(0, player.energy);
-  const absorbed = Math.min(raw, energy / SHIELD.absorbPerHp);
-  player.energy = energy - SHIELD.absorbPerHp * absorbed;
-  if (absorbed > 0) {
-    game.shieldAbsorbed = true;
-    game.events.push({
-      type: 'shield_absorbed', tick: game.tick, amount: absorbed,
-      energy: player.energy, rawDamage: raw,
-    });
-  }
-  if (player.energy <= 1e-12) {
-    player.energy = 0;
-    depleteShield(game, player);
-  }
-  return { absorbed, hpDamage: raw - absorbed };
+  const result = resolveShieldHit(player, raw, game.tick);
+  if (result.absorbed > 0) game.shieldAbsorbed = true;
+  for (const event of result.events) game.events.push(event);
+  return { absorbed: result.absorbed, hpDamage: result.hpDamage };
 }
 
 /** Full hostile hit: shield, then overflow HP. Used by tests and by explosions. */
@@ -526,15 +517,6 @@ export function applyHostileDamage(game, player, raw) {
   });
   if (player.hp <= 0) killPlayer(game, player, 'damage');
   return { absorbed: diverted.absorbed, hpDamage, raw };
-}
-
-function depleteShield(game, player) {
-  player.shieldActive = false;
-  player.shieldDepleted = true;
-  player.shieldLockout = SHIELD.lockout;
-  game.events.push({
-    type: 'shield_depleted', tick: game.tick, active: false, reason: 'depleted', lockout: SHIELD.lockout,
-  });
 }
 
 /**
@@ -656,10 +638,7 @@ function advanceClocks(game, player, dt) {
     player.equipDelay = Math.max(0, player.equipDelay - dt);
     if (player.equipDelay < 1e-12) player.equipDelay = 0;
   }
-  if (player.shieldLockout > 0) {
-    player.shieldLockout = Math.max(0, player.shieldLockout - dt);
-    if (player.shieldLockout < 1e-12) player.shieldLockout = 0;
-  }
+  advancePackLockout(player, dt);
   game.cooldown = itemClock(player, player.selected || 'disc').cooldown;
 }
 
@@ -687,45 +666,39 @@ function trySelect(game, player, input) {
 
 function tryShield(game, player, input) {
   if (!input.shieldPressed) return;
-  if (player.armourId === 'light') {
-    game.events.push({ type: 'shot_rejected', tick: game.tick, reason: 'shield_illegal', itemId: 'shield' });
-    return;
+  // Live packs are still strings. Those Q presses keep the milestone D notices.
+  // requestPackUse itself emits nothing for a passive pack.
+  if (typeof player.pack !== 'object') {
+    if (player.armourId === 'light') {
+      game.events.push({ type: 'shot_rejected', tick: game.tick, reason: 'shield_illegal', itemId: 'shield' });
+      return;
+    }
+    if (player.pack !== 'shield') {
+      game.events.push({ type: 'shot_rejected', tick: game.tick, reason: 'passive_pack', itemId: 'shield' });
+      return;
+    }
   }
-  if (player.pack !== 'shield') {
-    game.events.push({ type: 'shot_rejected', tick: game.tick, reason: 'passive_pack', itemId: 'shield' });
-    return;
+  const result = requestPackUse(game, player, game.tick);
+  if (typeof player.pack !== 'object' && !result.accepted) {
+    if (result.reason === 'shield_lockout' || result.reason === 'shield_energy' || result.reason === 'shield_illegal') {
+      game.events.push({ type: 'shot_rejected', tick: game.tick, reason: result.reason, itemId: 'shield' });
+    }
   }
-  if (player.shieldActive) {
-    player.shieldActive = false;
-    player.shieldLockout = SHIELD.lockout;
-    game.events.push({ type: 'shield_toggled', tick: game.tick, active: false, reason: 'manual', lockout: SHIELD.lockout });
-    return;
-  }
-  if (player.shieldLockout > 0) {
-    game.events.push({ type: 'shot_rejected', tick: game.tick, reason: 'shield_lockout', itemId: 'shield' });
-    return;
-  }
-  if (!(player.energy >= SHIELD.minEnergy)) {
-    game.events.push({ type: 'shot_rejected', tick: game.tick, reason: 'shield_energy', itemId: 'shield' });
-    return;
-  }
-  player.shieldActive = true;
-  player.shieldDepleted = false;
-  game.events.push({ type: 'shield_toggled', tick: game.tick, active: true, reason: 'manual' });
+  for (const event of result.events) game.events.push(event);
 }
 
 function allocateSuitEnergy(game, player, input, dt) {
   const suit = SUITS[player.armourId] || SUITS.light;
   const jetHeld = Boolean(input.jet);
   const jet = jetHeld ? suit.drain * dt : 0;
-  const shield = player.shieldActive ? SHIELD.upkeepPerSecond * dt : 0;
+  const shield = packUpkeepRequest(player, dt);
   const allocated = takeContinuous(player.energy, { jet, shield });
   player.energy = allocated.energy;
   if (allocated.fraction < 1 && player.energy < 1e-9) player.energy = 0;
   game.jetFraction = jetHeld ? allocated.fraction : 0;
-  if (shield > 0 && player.shieldActive && (allocated.fraction < 1 - 1e-12 || player.energy <= 1e-12)) {
-    if (player.energy < 1e-12) player.energy = 0;
-    depleteShield(game, player);
+  if (shield > 0) {
+    const settled = settlePackFunding(player, allocated.fraction, game.tick);
+    for (const event of settled.events) game.events.push(event);
   }
 }
 
