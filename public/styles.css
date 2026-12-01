@@ -56,3 +56,18 @@ body:has(#failure:not([hidden])) #menu,body:has(#failure:not([hidden])) #topbar,
 #slot-strip span[aria-current=true]{background:#98e5dd;color:#16343b;font-weight:650}
 #spread-cone{position:absolute;left:50%;top:50%;border:1px solid #9ee7df99;border-radius:50%;transform:translate(-50%,-50%);pointer-events:none}
 #weapon-label{letter-spacing:.06em}
+
+/* equipment-view: start */
+#dev-loadout-notice{position:fixed;z-index:5;left:50%;top:5.2rem;transform:translateX(-50%);max-width:min(40rem,92vw);margin:0;padding:.45rem .8rem;background:#1c242af2;border:1px solid #e6d3bf66;color:#f4f1e4;font-size:.875rem;line-height:1.4;text-align:center;pointer-events:none}
+body.playing #dev-loadout-notice{display:none!important}
+#gear-readout{position:absolute;left:2rem;bottom:16.5rem;display:grid;gap:.2rem;margin:0;pointer-events:none;font-size:.75rem;letter-spacing:.08em;color:#f4f1e4;font-variant-numeric:tabular-nums;text-shadow:0 1px 2px #000}
+#gear-counts,#gear-status,#gear-veil{margin:0}
+#gear-counts .is-empty{text-decoration:line-through}
+#gear-status,#gear-veil{color:#e6d3bf}
+#gear-charge{position:absolute;left:50%;top:54%;transform:translateX(-50%);margin:0;pointer-events:none;font-size:.75rem;letter-spacing:.08em;color:#e6d3bf;font-variant-numeric:tabular-nums;text-shadow:0 1px 2px #000}
+#helper-marks{position:absolute;inset:0;pointer-events:none}
+#helper-low,#helper-high{position:absolute;transform:translate(-50%,-50%);font-size:.72rem;letter-spacing:.06em;color:#e7d7c3;background:#1c242acc;padding:.15rem .35rem;white-space:nowrap}
+body:not(.playing) #gear-readout,body:not(.playing) #gear-charge,body:not(.playing) #helper-marks{display:none!important}
+@media(pointer:coarse){#gear-readout{bottom:200px;left:1.3rem;max-width:12rem}}
+@media(prefers-reduced-motion:reduce){#gear-charge,#helper-low,#helper-high{transition:none}}
+/* equipment-view: end */

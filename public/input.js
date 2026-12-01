@@ -22,7 +22,7 @@ export function createInput(canvas, callbacks = {}) {
   let drag = null, touchMove = { forward: 0, right: 0 }, touchJet = false, touchSki = false, touchFire = false;
   let slotPending = 0, cyclePending = 0, shieldPending = false;
   let grenadePressPending = false, grenadeReleasePending = false, grenadeTracking = false;
-  let minePressPending = false, beaconPressPending = false;
+  let minePressPending = false, beaconPressPending = false, refitPressPending = false;
   const coarse = matchMedia('(pointer: coarse)').matches;
   const knob = document.querySelector('#move-knob');
   const skiButton = document.querySelector('#touch-ski');
@@ -34,7 +34,7 @@ export function createInput(canvas, callbacks = {}) {
     keys.clear(); rightMouse = leftMouse = touchJet = touchFire = touchSki = false; jumpPending = medkitPending = false; fireLatch.pending = false; drag = null; movePointer = null;
     slotPending = 0; cyclePending = 0; shieldPending = false;
     grenadePressPending = false; grenadeReleasePending = false; grenadeTracking = false;
-    minePressPending = false; beaconPressPending = false;
+    minePressPending = false; beaconPressPending = false; refitPressPending = false;
     touchMove = {forward: 0, right: 0}; state.forward = state.right = 0; state.ski = state.jet = state.fire = false;
     knob.style.transform = ''; skiButton.setAttribute('aria-pressed', 'false');
   }
@@ -88,7 +88,7 @@ export function createInput(canvas, callbacks = {}) {
       if(e.code==='KeyR'&&!e.repeat){e.preventDefault();callbacks.onReset?.();}
       return;
     }
-    if(['KeyW','KeyA','KeyS','KeyD','Space','KeyE','KeyH','KeyQ','KeyR','KeyG','KeyM','KeyB','Digit1','Digit2','Digit3','Digit4','Digit5','Escape'].includes(e.code)) e.preventDefault();
+    if(['KeyW','KeyA','KeyS','KeyD','Space','KeyE','KeyH','KeyQ','KeyR','KeyG','KeyM','KeyB','KeyF','Digit1','Digit2','Digit3','Digit4','Digit5','Escape'].includes(e.code)) e.preventDefault();
     if(e.code==='Escape'){pause();callbacks.onPause?.();return;}
     if(e.code==='KeyR'&&!e.repeat){clear();callbacks.onReset?.();return;}
     if(!e.repeat && /^Digit[1-5]$/.test(e.code)){slotPending=Number(e.code.slice(5));return;}
@@ -99,6 +99,7 @@ export function createInput(canvas, callbacks = {}) {
     if(e.code==='KeyG') grenadeTracking=true;
     if(e.code==='KeyM'&&!e.repeat) minePressPending=true;
     if(e.code==='KeyB'&&!e.repeat) beaconPressPending=true;
+    if(e.code==='KeyF'&&!e.repeat) refitPressPending=true;
     keys.add(e.code);
   });
   window.addEventListener('keyup', e => {
@@ -140,8 +141,8 @@ export function createInput(canvas, callbacks = {}) {
     state.forward=(keys.has('KeyW')?1:0)-(keys.has('KeyS')?1:0)+touchMove.forward;
     state.right=(keys.has('KeyD')?1:0)-(keys.has('KeyA')?1:0)+touchMove.right;
     state.ski=keys.has('Space')||touchSki;state.jet=keys.has('KeyE')||rightMouse||touchJet;state.fire=leftMouse||touchFire;
-    const s={forward:state.forward,right:state.right,yaw:state.yaw,ski:state.ski,jet:state.jet,jumpPressed:jumpPending,fire:state.fire,firePressed:consumeEdge(fireLatch),pitch:state.pitch,medkitPressed:medkitPending,slotPressed:slotPending,cycle:cyclePending,shieldPressed:shieldPending,grenadeHeld:grenadeTracking,grenadePressed:grenadePressPending,grenadeReleased:grenadeReleasePending,refitPressed:false,autoRefit:false,presetId:null,pendingPreset:null,minePressed:minePressPending,beaconPressed:beaconPressPending,beaconRemovePressed:false};
-    jumpPending=false;medkitPending=false;slotPending=0;cyclePending=0;shieldPending=false;grenadePressPending=false;grenadeReleasePending=false;minePressPending=false;beaconPressPending=false;return s;
+    const s={forward:state.forward,right:state.right,yaw:state.yaw,ski:state.ski,jet:state.jet,jumpPressed:jumpPending,fire:state.fire,firePressed:consumeEdge(fireLatch),pitch:state.pitch,medkitPressed:medkitPending,slotPressed:slotPending,cycle:cyclePending,shieldPressed:shieldPending,grenadeHeld:grenadeTracking,grenadePressed:grenadePressPending,grenadeReleased:grenadeReleasePending,refitPressed:refitPressPending,autoRefit:false,presetId:null,pendingPreset:null,minePressed:minePressPending,beaconPressed:beaconPressPending,beaconRemovePressed:false};
+    jumpPending=false;medkitPending=false;slotPending=0;cyclePending=0;shieldPending=false;grenadePressPending=false;grenadeReleasePending=false;minePressPending=false;beaconPressPending=false;refitPressPending=false;return s;
   }
   return {state,sample,start,pause,clear,coarse,setOrientation(yaw,pitch=-.035){state.yaw=yaw;state.pitch=pitch;}};
 }
