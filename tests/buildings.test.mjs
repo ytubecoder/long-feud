@@ -270,7 +270,7 @@ test('no base piece is within 12 m of its flag, and the lane stays open except t
     assert.ok(distance >= 12, `${piece.id} is ${distance.toFixed(2)} m from the flag`);
   }
   for (const piece of allSolids()) {
-    const inLane = piece.max.z > -10 && piece.min.z < 10 && piece.max.x > -900 && piece.min.x < 900;
+    const inLane = piece.max.z > -10 && piece.min.z < 10 && piece.max.x > -888 && piece.min.x < 888;
     if (inLane) assert.equal(piece.base, 'waystation', piece.id);
   }
   for (const suit of SUITS) {
@@ -319,28 +319,28 @@ test('no terrain rises through a floor', () => {
 
 test('a hall wall blocks a disc and the doorway does not', () => {
   const covered = createPlayer('light');
-  covered.position = { x: -891, y: heightAt(-891, -25) + 0.035, z: -25 };
+  covered.position = { x: -930, y: heightAt(-930, -16) + 0.035, z: -16 };
   covered.velocity = { x: 0, y: 0, z: 0 };
   const coveredHp = covered.hp;
-  explodeDisc(createGame(), covered, { x: -891, y: 56.2, z: -32 }, { x: 0, y: 1, z: 0 });
+  explodeDisc(createGame(), covered, { x: -930, y: 56.2, z: -21 }, { x: 0, y: 1, z: 0 });
   assert.equal(covered.hp, coveredHp);
 
   const exposed = createPlayer('light');
-  exposed.position = { x: -885, y: heightAt(-885, -24) + 0.035, z: -24 };
+  exposed.position = { x: -916, y: heightAt(-916, 0) + 0.035, z: 0 };
   exposed.velocity = { x: 0, y: 0, z: 0 };
   const exposedHp = exposed.hp;
-  explodeDisc(createGame(), exposed, { x: -879, y: 56.2, z: -24 }, { x: 0, y: 1, z: 0 });
+  explodeDisc(createGame(), exposed, { x: -910, y: 56.2, z: 0 }, { x: 0, y: 1, z: 0 });
   assert.ok(exposed.hp < exposedHp, exposed.hp);
 });
 
 test('a light suit jets from the apron onto the roof, and the parapet stops a walk', () => {
   const roof = layoutById('home').solids.find((solid) => solid.role === 'roof');
   const parapet = solids.find((solid) => solid.id === 'home-parapet-north');
-  const player = createPlayer('light', { x: -888, z: -10 });
+  // Apron point south of the flag, aimed at the bay roof's open east edge.
+  const player = createPlayer('light', { x: -911.5, z: -15 });
   player.velocity = { x: 0, y: 0, z: 0 };
-  // Climb in place, then a short dash. The arc clears the 1.1 m parapet and lands on the bay roof.
-  for (let i = 0; i < 110; i++) stepPlayer(player, { jet: true, ski: true, forward: 0, yaw: 0 }, DT);
-  for (let i = 0; i < 28; i++) stepPlayer(player, { jet: true, ski: true, forward: 1, yaw: 0 }, DT);
+  for (let i = 0; i < 130; i++) stepPlayer(player, { jet: true, ski: true, forward: 0, yaw: Math.PI / 2 }, DT);
+  for (let i = 0; i < 18; i++) stepPlayer(player, { jet: true, ski: true, forward: 1, yaw: Math.PI / 2 }, DT);
   for (let i = 0; i < 400; i++) {
     stepPlayer(player, { jet: false, ski: false, forward: 0 }, DT);
     if (player.grounded && Math.abs(player.position.y - roof.max.y) < 0.08) break;
@@ -349,9 +349,10 @@ test('a light suit jets from the apron onto the roof, and the parapet stops a wa
   assert.equal(player.grounded, true);
   assert.ok(player.position.z < parapet.min.z, player.position.z);
   assert.ok(player.position.x > roof.min.x && player.position.x < roof.max.x, player.position.x);
+  assert.ok(player.position.z > roof.min.z && player.position.z < roof.max.z, player.position.z);
 
   const walker = createPlayer('light');
-  walker.position = { x: -888, y: roof.max.y, z: -16 };
+  walker.position = { x: -920, y: roof.max.y, z: 14 };
   walker.velocity = { x: 0, y: 0, z: 0 };
   walker.grounded = true;
   for (let i = 0; i < 80; i++) {
@@ -421,4 +422,82 @@ test('building view draws the collision pieces in a handful of calls', () => {
   assert.match(source, /buildings:buildingView\.stats\(\)/);
   assert.doesNotMatch(source, /bayMeshes/);
   view.dispose();
+});
+
+test('forward from spawn reaches the flag stand', () => {
+  const player = createPlayer('light');
+  const flag = bases.home.flag;
+  let touched = false;
+  for (let i = 0; i < 600; i++) {
+    stepPlayer(player, { forward: 1, yaw: -Math.PI / 2, ski: false, jet: false }, DT);
+    if (capsuleObstructed(player.position, 'light')) touched = true;
+    const distance = Math.hypot(player.position.x - flag.x, player.position.z - flag.z);
+    if (distance <= 9) {
+      assert.equal(touched, false);
+      assert.ok(Math.abs(player.position.z) < 2, player.position.z);
+      return;
+    }
+  }
+  assert.fail(`stopped at ${player.position.x},${player.position.z}`);
+});
+
+test('a straight walk out the open route is unchanged when the level solids are removed', () => {
+  function walk(solidsList) {
+    const player = createPlayer('light');
+    const samples = [];
+    for (let i = 0; i < 600; i++) {
+      stepPlayer(player, { forward: 1, yaw: -Math.PI / 2, ski: false, jet: false }, DT, { solids: solidsList });
+      samples.push([player.position.x, player.position.y, player.position.z]);
+      const distance = Math.hypot(player.position.x + 900, player.position.z);
+      if (distance <= 9) break;
+    }
+    return samples;
+  }
+  const present = walk(undefined);
+  const removed = walk([]);
+  assert.equal(present.length, removed.length);
+  assert.ok(present.length > 10);
+  for (let i = 0; i < present.length; i++) {
+    for (let k = 0; k < 3; k++) {
+      assert.ok(Math.abs(present[i][k] - removed[i][k]) <= 1e-9, `tick ${i} [${k}] ${present[i][k]} vs ${removed[i][k]}`);
+    }
+  }
+});
+
+test('the base is one connected building behind the flag', () => {
+  const pieces = allSolids();
+  function gap(a0, a1, b0, b1) {
+    if (a1 < b0) return b0 - a1;
+    if (b1 < a0) return a0 - b1;
+    return 0;
+  }
+  function touches(a, b) {
+    return gap(a.min.x, a.max.x, b.min.x, b.max.x) <= 0.02
+      && gap(a.min.y, a.max.y, b.min.y, b.max.y) <= 0.02
+      && gap(a.min.z, a.max.z, b.min.z, b.max.z) <= 0.02;
+  }
+  for (const base of ['home', 'enemy']) {
+    const own = pieces.filter((piece) => piece.base === base && piece.min);
+    assert.ok(own.length > 10, base);
+    for (const piece of own) {
+      assert.ok(own.some((other) => other !== piece && touches(piece, other)), piece.id);
+      assert.ok(piece.min.z >= -22 && piece.max.z <= 22, piece.id);
+    }
+    const seen = new Set();
+    const stack = [own[0]];
+    while (stack.length) {
+      const piece = stack.pop();
+      if (seen.has(piece)) continue;
+      seen.add(piece);
+      for (const other of own) if (!seen.has(other) && touches(piece, other)) stack.push(other);
+    }
+    assert.equal(seen.size, own.length, base);
+  }
+  const homeFlag = bases.home.flag;
+  for (const piece of pieces.filter((piece) => piece.base === 'home' && piece.min)) {
+    assert.ok(piece.max.x <= homeFlag.x - 12, `${piece.id} reaches ${piece.max.x}`);
+  }
+  for (const piece of pieces.filter((piece) => piece.base === 'enemy' && piece.min)) {
+    assert.ok(piece.min.x >= 912, `${piece.id} reaches ${piece.min.x}`);
+  }
 });

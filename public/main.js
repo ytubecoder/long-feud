@@ -168,6 +168,7 @@ function makeProjectile(weaponId){
   return {mesh,trail,previous:null,weaponId};
 }
 function renderObjects(dt){
+  buildingView.update(game.stations);
   const alive=new Set(game.projectiles.map(p=>p.id));
   for(const [id,view]of projectileMeshes)if(!alive.has(id)){scene.remove(view.mesh);scene.remove(view.trail);view.trail.geometry.dispose();projectileMeshes.delete(id);}
   for(const p of game.projectiles){

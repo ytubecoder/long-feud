@@ -2,15 +2,18 @@
  * Draws every solid from the list collision resolves. Boxes and yaw-only
  * ramps share rampBasis with the collider. Trim and the contact shadow are
  * decorative and stay within 0.15 m of that solid; they are not a second
- * collider. Four merged meshes: ceramic body, team trim, warm interior, shadow.
+ * collider. Merged meshes: ceramic body, team trim, warm accent, shadow.
+ * Each station terminal is its own mesh so its colour can follow HP.
  */
 import * as THREE from './vendor/three.module.js';
 import { heightAt } from './terrain.js';
 import { rampBasis } from './collision.js';
 
 const CERAMIC = '#ddd6c8';
+const CERAMIC_INTERIOR = '#b7aa9c';
 const GRAPHITE = '#3e3648';
 const WARM = '#ffb067';
+const STATION_FULL = Object.freeze({ home: '#8fd0c8', enemy: '#e2a15a' });
 const TEAM = Object.freeze({
   home: '#7ec8c3',
   enemy: '#e2a15a',
@@ -101,13 +104,14 @@ const OUT = Object.freeze({
 });
 
 /** Each face is flipped if its winding does not match the outward axis. */
-function addBox(body, c) {
-  body.quad(c.nxxyxz, c.xxxyxz, c.xxxynz, c.nxxynz, null, OUT.up);
-  body.quad(c.xxnynz, c.xxnyxz, c.nxnyxz, c.nxnynz, null, OUT.down);
-  body.quad(c.xxnyxz, c.xxnynz, c.xxxynz, c.xxxyxz, null, OUT.east);
-  body.quad(c.nxnynz, c.nxnyxz, c.nxxyxz, c.nxxynz, null, OUT.west);
-  body.quad(c.nxnyxz, c.xxnyxz, c.xxxyxz, c.nxxyxz, null, OUT.south);
-  body.quad(c.xxnynz, c.nxnynz, c.nxxynz, c.xxxynz, null, OUT.north);
+function addBox(body, c, color) {
+  const paint = color || {};
+  body.quad(c.nxxyxz, c.xxxyxz, c.xxxynz, c.nxxynz, paint.up, OUT.up);
+  body.quad(c.xxnynz, c.xxnyxz, c.nxnyxz, c.nxnynz, paint.down, OUT.down);
+  body.quad(c.xxnyxz, c.xxnynz, c.xxxynz, c.xxxyxz, paint.east, OUT.east);
+  body.quad(c.nxnynz, c.nxnyxz, c.nxxyxz, c.nxxynz, paint.west, OUT.west);
+  body.quad(c.nxnyxz, c.xxnyxz, c.xxxyxz, c.nxxyxz, paint.south, OUT.south);
+  body.quad(c.xxnynz, c.nxnynz, c.nxxynz, c.xxxynz, paint.north, OUT.north);
 }
 
 function insetTop(min, max, inset, lift) {
@@ -129,7 +133,7 @@ function rampPoint(ramp, u, v, lift) {
   );
 }
 
-function addRamp(body, ramp) {
+function addRamp(body, ramp, exterior, interior) {
   const length = ramp.length;
   const half = ramp.width * 0.5;
   const thick = ramp.thickness || 0.6;
@@ -148,12 +152,12 @@ function addRamp(body, ramp) {
   const b10 = low(length, -half);
   const b11 = low(length, half);
   const frame = rampBasis(ramp.yaw || 0, ramp.rise, ramp.length);
-  body.quad(t00, t10, t11, t01, null, frame.normal);
-  body.quad(b00, b01, b11, b10, null, scale(frame.normal, -1));
-  body.quad(t01, t11, b11, b01, null, frame.right);
-  body.quad(t10, t00, b00, b10, null, scale(frame.right, -1));
-  body.quad(t00, t01, b01, b00, null, scale(frame.forward, -1));
-  body.quad(t11, t10, b10, b11, null, frame.forward);
+  body.quad(t00, t10, t11, t01, exterior, frame.normal);
+  body.quad(b00, b01, b11, b10, interior, scale(frame.normal, -1));
+  body.quad(t01, t11, b11, b01, exterior, frame.right);
+  body.quad(t10, t00, b00, b10, exterior, scale(frame.right, -1));
+  body.quad(t00, t01, b01, b00, exterior, scale(frame.forward, -1));
+  body.quad(t11, t10, b10, b11, exterior, frame.forward);
 }
 
 function addRampTrim(trim, ramp, color) {
@@ -168,32 +172,97 @@ function addRampTrim(trim, ramp, color) {
   trim.quad(a, b, c, d, color, rampBasis(ramp.yaw || 0, ramp.rise, ramp.length).normal);
 }
 
-const WARM_SIDE = Object.freeze({
-  '+x': (min, max, inset) => ({
-    a: { x: max.x + 0.02, y: min.y + inset, z: max.z - inset },
-    b: { x: max.x + 0.02, y: min.y + inset, z: min.z + inset },
-    c: { x: max.x + 0.02, y: max.y - inset, z: min.z + inset },
-    d: { x: max.x + 0.02, y: max.y - inset, z: max.z - inset },
-  }),
-  '-x': (min, max, inset) => ({
-    a: { x: min.x - 0.02, y: min.y + inset, z: min.z + inset },
-    b: { x: min.x - 0.02, y: min.y + inset, z: max.z - inset },
-    c: { x: min.x - 0.02, y: max.y - inset, z: max.z - inset },
-    d: { x: min.x - 0.02, y: max.y - inset, z: min.z + inset },
-  }),
-  '+z': (min, max, inset) => ({
-    a: { x: min.x + inset, y: min.y + inset, z: max.z + 0.02 },
-    b: { x: max.x - inset, y: min.y + inset, z: max.z + 0.02 },
-    c: { x: max.x - inset, y: max.y - inset, z: max.z + 0.02 },
-    d: { x: min.x + inset, y: max.y - inset, z: max.z + 0.02 },
-  }),
-  '-z': (min, max, inset) => ({
-    a: { x: max.x - inset, y: min.y + inset, z: min.z - 0.02 },
-    b: { x: min.x + inset, y: min.y + inset, z: min.z - 0.02 },
-    c: { x: min.x + inset, y: max.y - inset, z: min.z - 0.02 },
-    d: { x: max.x - inset, y: max.y - inset, z: min.z - 0.02 },
-  }),
-});
+/** A face as origin + u*(0..1) + v*(0..1). v is world-up so a band stays horizontal. */
+function faceRect(min, max, face) {
+  const offset = 0.02;
+  const dx = max.x - min.x;
+  const dy = max.y - min.y;
+  const dz = max.z - min.z;
+  if (face === '+x') {
+    return { origin: { x: max.x + offset, y: min.y, z: min.z }, u: { x: 0, y: 0, z: dz }, v: { x: 0, y: dy, z: 0 }, outward: OUT.east, width: dz, height: dy };
+  }
+  if (face === '-x') {
+    return { origin: { x: min.x - offset, y: min.y, z: max.z }, u: { x: 0, y: 0, z: -dz }, v: { x: 0, y: dy, z: 0 }, outward: OUT.west, width: dz, height: dy };
+  }
+  if (face === '+z') {
+    return { origin: { x: min.x, y: min.y, z: max.z + offset }, u: { x: dx, y: 0, z: 0 }, v: { x: 0, y: dy, z: 0 }, outward: OUT.south, width: dx, height: dy };
+  }
+  return { origin: { x: max.x, y: min.y, z: min.z - offset }, u: { x: -dx, y: 0, z: 0 }, v: { x: 0, y: dy, z: 0 }, outward: OUT.north, width: dx, height: dy };
+}
+
+function onFace(rect, u, v) {
+  return {
+    x: rect.origin.x + rect.u.x * u + rect.v.x * v,
+    y: rect.origin.y + rect.u.y * u + rect.v.y * v,
+    z: rect.origin.z + rect.u.z * u + rect.v.z * v,
+  };
+}
+
+function addStrip(warm, rect, u0, u1, v0, v1) {
+  warm.quad(onFace(rect, u0, v0), onFace(rect, u1, v0), onFace(rect, u1, v1), onFace(rect, u0, v1), null, rect.outward);
+}
+
+/** Four 0.12 m strips on the named face. Never the whole face. */
+function addFrame(warm, min, max, face) {
+  const rect = faceRect(min, max, face);
+  if (rect.width < 0.24 || rect.height < 0.24) return;
+  const ut = 0.12 / rect.width;
+  const vt = 0.12 / rect.height;
+  addStrip(warm, rect, 0, 1, 0, vt);
+  addStrip(warm, rect, 0, 1, 1 - vt, 1);
+  addStrip(warm, rect, 0, ut, vt, 1 - vt);
+  addStrip(warm, rect, 1 - ut, 1, vt, 1 - vt);
+}
+
+/** One horizontal band, 0.28 m tall, ending 0.85 m below the top of the face. */
+function addBand(warm, min, max, face) {
+  const rect = faceRect(min, max, face);
+  const inset = Math.min(0.2, rect.width * 0.2);
+  if (rect.width <= inset * 2 || rect.height < 1.2) return;
+  const top = max.y - 0.85 - min.y;
+  const bottom = top - 0.28;
+  const v0 = Math.max(0, bottom) / rect.height;
+  const v1 = Math.min(rect.height, top) / rect.height;
+  const u0 = inset / rect.width;
+  const u1 = 1 - inset / rect.width;
+  if (u1 <= u0 || v1 <= v0) return;
+  addStrip(warm, rect, u0, u1, v0, v1);
+}
+
+const EXTERIOR = new THREE.Color(CERAMIC);
+const INTERIOR = new THREE.Color(CERAMIC_INTERIOR);
+
+function ceramicColors(piece) {
+  const shaded = { up: false, down: false, east: false, west: false, south: false, north: false };
+  if (piece.role === 'floor') shaded.up = true;
+  else if (piece.role === 'roof' || piece.role === 'deck' || piece.role === 'ceiling') shaded.down = true;
+  if (piece.shade === 'sides') {
+    shaded.east = true;
+    shaded.west = true;
+    shaded.south = true;
+    shaded.north = true;
+  } else {
+    const face = piece.interiorFace || piece.warmFace;
+    if (face === '+x') shaded.east = true;
+    else if (face === '-x') shaded.west = true;
+    else if (face === '+z') shaded.south = true;
+    else if (face === '-z') shaded.north = true;
+  }
+  const paint = (side) => (side ? INTERIOR : EXTERIOR);
+  return {
+    up: paint(shaded.up), down: paint(shaded.down), east: paint(shaded.east),
+    west: paint(shaded.west), south: paint(shaded.south), north: paint(shaded.north),
+  };
+}
+
+/** Full HP when the station list has not arrived yet. Otherwise the live state. */
+function stationTint(station, teamId) {
+  if (!station) return STATION_FULL[teamId] || STATION_FULL.home;
+  if (!station.operational || station.hp <= 0) return '#6e625e';
+  const team = station.teamId || teamId;
+  if (station.hp < station.maxHp) return team === 'home' ? '#d7a15a' : '#c47848';
+  return STATION_FULL[team] || STATION_FULL.home;
+}
 
 function addShadow(shadow, piece) {
   const cx = (piece.min.x + piece.max.x) * 0.5;
@@ -223,37 +292,54 @@ function triangleCount(mesh) {
  */
 export function createBuildingView(scene, pieces) {
   const list = pieces || [];
-  const body = new MeshBuilder(false);
+  const body = new MeshBuilder(true);
   const trim = new MeshBuilder(true);
   const warm = new MeshBuilder(false);
   const shadow = new MeshBuilder(false);
   const color = new THREE.Color();
+  const terminals = [];
 
   for (const piece of list) {
+    if (piece.role === 'terminal' && piece.min && piece.max) {
+      const sx = piece.max.x - piece.min.x;
+      const sy = piece.max.y - piece.min.y;
+      const sz = piece.max.z - piece.min.z;
+      const material = new THREE.MeshStandardMaterial({
+        color: stationTint(null, piece.stationId),
+        roughness: 0.55, metalness: 0.12, side: THREE.DoubleSide,
+      });
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), material);
+      mesh.position.set(
+        (piece.min.x + piece.max.x) * 0.5,
+        (piece.min.y + piece.max.y) * 0.5,
+        (piece.min.z + piece.max.z) * 0.5,
+      );
+      mesh.name = `Buildings / terminal ${piece.stationId}`;
+      mesh.userData.stationId = piece.stationId;
+      scene.add(mesh);
+      terminals.push(mesh);
+      addShadow(shadow, piece);
+      continue;
+    }
     if (piece.kind === 'ramp') {
-      addRamp(body, piece);
+      addRamp(body, piece, EXTERIOR, INTERIOR);
       color.set(teamColor(piece));
       addRampTrim(trim, piece, color);
     } else if (piece.min && piece.max) {
-      addBox(body, boxCorners(piece.min, piece.max));
+      addBox(body, boxCorners(piece.min, piece.max), ceramicColors(piece));
       color.set(teamColor(piece));
       const cap = insetTop(piece.min, piece.max, 0.08, 0.03);
       trim.quad(cap.nxxyxz, cap.xxxyxz, cap.xxxynz, cap.nxxynz, color, OUT.up);
-      const side = piece.warmFace && WARM_SIDE[piece.warmFace];
-      if (side) {
-        const face = side(piece.min, piece.max, 0.08);
-        const outward = piece.warmFace === '+x' ? OUT.east
-          : piece.warmFace === '-x' ? OUT.west
-            : piece.warmFace === '+z' ? OUT.south
-              : OUT.north;
-        warm.quad(face.a, face.b, face.c, face.d, null, outward);
+      if (piece.warmFace) {
+        if (piece.accent === 'frame') addFrame(warm, piece.min, piece.max, piece.warmFace);
+        else addBand(warm, piece.min, piece.max, piece.warmFace);
       }
     }
     if (piece.min && piece.max) addShadow(shadow, piece);
   }
 
   const ceramic = new THREE.MeshStandardMaterial({
-    color: CERAMIC, roughness: 0.86, metalness: 0.04, side: THREE.DoubleSide,
+    color: '#ffffff', vertexColors: true, roughness: 0.86, metalness: 0.04, side: THREE.DoubleSide,
   });
   const graphite = new THREE.MeshStandardMaterial({
     vertexColors: true, roughness: 0.62, metalness: 0.18, side: THREE.DoubleSide,
@@ -278,12 +364,19 @@ export function createBuildingView(scene, pieces) {
   addMesh(trim, graphite, 'Buildings / trim');
   addMesh(warm, occupation, 'Buildings / warm');
   addMesh(shadow, shade, 'Buildings / contact shadow');
+  meshes.push(...terminals);
 
   const triangles = meshes.reduce((sum, mesh) => sum + triangleCount(mesh), 0);
   const stats = Object.freeze({ pieces: list.length, drawCalls: meshes.length, triangles });
 
   return {
     stats() { return { pieces: stats.pieces, drawCalls: stats.drawCalls, triangles: stats.triangles }; },
+    update(stations) {
+      for (const mesh of terminals) {
+        const station = (stations || []).find((item) => item.id === mesh.userData.stationId) || null;
+        mesh.material.color.set(stationTint(station, mesh.userData.stationId));
+      }
+    },
     dispose() {
       for (const mesh of meshes) {
         scene.remove(mesh);
@@ -291,6 +384,7 @@ export function createBuildingView(scene, pieces) {
         mesh.material.dispose();
       }
       meshes.length = 0;
+      terminals.length = 0;
     },
   };
 }

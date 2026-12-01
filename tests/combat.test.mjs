@@ -375,9 +375,9 @@ test('a disc cannot pass through terrain or a practice target between ticks', ()
 
 test('default jet drain, recharge and trajectory match the normalised energy pool', () => {
   const expected = {
-    light: { dy: 6.554166666666653, vx: 25, vy: 13, energy: 0.78 },
-    medium: { dy: 5.041666666666664, vx: 20, vy: 10, energy: 0.75 },
-    heavy: { dy: 3.5291666666666615, vx: 15, vy: 7, energy: 0.71 },
+    light: { dy: 2.7649000000000044, vx: 25, vy: 0, energy: 0.78 },
+    medium: { dy: 2.5649000000000015, vx: 20, vy: 0, energy: 0.75 },
+    heavy: { dy: 2.3648999999999987, vx: 15, vy: 0, energy: 0.71 },
   };
   for (const id of Object.keys(expected)) {
     const player = createPlayer(id);

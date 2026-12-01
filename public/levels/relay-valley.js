@@ -34,15 +34,19 @@ export const bands = Object.freeze({
 });
 
 const homeFlag = Object.freeze({ x: -900, z: 0 });
-const homeSpawn = Object.freeze({ x: -934, z: 20 });
+/** Back of the spawn room, on z = 0, facing the door and the flag (+X). */
+const homeSpawn = Object.freeze({ x: -929.7, z: 0 });
+/**
+ * Terrain pad only. padWeight reads this box. It is not the start region and
+ * it is not a solid. Shrinking it would tilt ground the reference routes use.
+ */
 const homeBuilding = Object.freeze({ minX: -978, maxX: -906, minZ: 6, maxZ: 40 });
 /**
- * Service bay anchor: centre of the bay's open front edge, on the flat apron
- * pad south of the flag lane and on the enemy side of the stand, clear of the
- * spawn-to-flag line. The bay extends 8 m behind it (away from the lane) and
- * opens toward the lane. Read by public/world-layout.js.
+ * Service bay anchor: centre of the open front edge. The bay is the south-east
+ * wing. It opens north (+Z) into the hall. Its east face is the building's
+ * east face, so a walk off that roof still falls. Read by public/world-layout.js.
  */
-const homeBay = Object.freeze({ x: -888, z: -14 });
+const homeBay = Object.freeze({ x: -920, z: -11 });
 
 function halfTurnPoint(point) {
   const z = -point.z;
@@ -493,10 +497,12 @@ export function terrainHeight(x, z) {
 
 /**
  * Home base pieces. The enemy set is this list after a half-turn.
- * The spawn stays at (-934, 20): the room is built around that point so the
- * stored physics trajectories, which start there, are unchanged. The room is
- * shallow in x because those trajectories fan out east of x = -932.
- * Both masses sit on the existing pad, so the heightfield is not cut.
+ * One building sits behind the flag: x -934..-914, z -19..+19, front face
+ * 14 m west of the stand. The roof is one height (59.6..60.8). The bay roof
+ * (role 'roof', generated with the bay) fills the south-east rectangle; these
+ * deck slabs tile the rest. The east parapet stops at z = -11 so the accepted
+ * bay-roof walk-off, at the roof centre z = -15, still falls.
+ * Floors are flush with the pad. The heightfield is not cut.
  */
 function boxPiece(id, min, max, extra = {}) {
   return Object.freeze({
@@ -531,6 +537,7 @@ function mirrorPiece(piece) {
     id, base: 'enemy',
     yaw: wrapYaw((piece.yaw || 0) + Math.PI),
     warmFace: piece.warmFace ? WARM_MIRROR[piece.warmFace] : undefined,
+    interiorFace: piece.interiorFace ? WARM_MIRROR[piece.interiorFace] : undefined,
     min: Object.freeze({ x: -piece.max.x, y: piece.min.y, z: -piece.max.z }),
     max: Object.freeze({ x: -piece.min.x, y: piece.max.y, z: -piece.min.z }),
   });
@@ -539,38 +546,48 @@ function mirrorPiece(piece) {
 function homePieces() {
   const floor = 54.5;
   const pad = PAD_HEIGHT;
-  const hallRoof = 60.8;
+  const wallTop = pad + 4.6;
+  const roofTop = pad + 5.8;
+  const parapetTop = roofTop + 1.1;
+  const band = { accent: 'band' };
+  const frame = { accent: 'frame' };
   const pieces = [
-    // Spawn room. East face is the door: 4.9 m wide, full height (no lintel).
-    boxPiece('home-spawn-floor', [-936.3, floor, 18.6], [-932, pad, 23.5], { role: 'floor' }),
-    boxPiece('home-spawn-west', [-936.3, floor, 18.6], [-935.5, 61.2, 23.5], { role: 'wall', warmFace: '+x' }),
-    boxPiece('home-spawn-south', [-935.5, floor, 17.8], [-932, 61.2, 18.6], { role: 'wall', warmFace: '+z' }),
-    boxPiece('home-spawn-north', [-935.5, floor, 23.5], [-932, 61.2, 24.3], { role: 'wall', warmFace: '-z' }),
-    boxPiece('home-spawn-roof', [-936.3, 61.2, 18.6], [-932, 62, 23.5], { role: 'ceiling' }),
-    // Hall chamber behind the service bay. 18 m wide, 6 m added to the bay's 8 m.
-    boxPiece('home-hall-floor', [-900, floor, -28], [-882, pad, -22], { role: 'floor' }),
-    boxPiece('home-hall-south', [-900, pad, -28], [-882, hallRoof, -27.2], { role: 'wall', warmFace: '+z' }),
-    boxPiece('home-hall-west', [-900, pad, -27.2], [-899.2, hallRoof, -22], { role: 'wall', warmFace: '+x' }),
-    boxPiece('home-hall-east', [-882.8, pad, -27.2], [-882, hallRoof, -26], { role: 'wall', warmFace: '-x' }),
-    boxPiece('home-hall-roof', [-900, 60, -28], [-882, hallRoof, -22], { role: 'deck' }),
-    // 1.1 m parapet. The bay roof's east edge stays open so a walk off it still falls.
-    boxPiece('home-parapet-north', [-894, hallRoof, -14], [-882, hallRoof + 1.1, -13.2], { role: 'parapet' }),
-    boxPiece('home-parapet-west', [-894.8, hallRoof, -22], [-894, hallRoof + 1.1, -14], { role: 'parapet' }),
-    boxPiece('home-parapet-hall-west', [-900.8, hallRoof, -28], [-900, hallRoof + 1.1, -22], { role: 'parapet' }),
-    boxPiece('home-parapet-south-west', [-900, hallRoof, -28.8], [-894.4, hallRoof + 1.1, -28], { role: 'parapet' }),
-    boxPiece('home-parapet-south-east', [-887.6, hallRoof, -28.8], [-882, hallRoof + 1.1, -28], { role: 'parapet' }),
-    boxPiece('home-mast', [-897.2, hallRoof, -25.3], [-896.6, hallRoof + 2.2, -24.7], { role: 'mast' }),
-    // Side corridor, 4 m wide, east flank, open at the outer end.
-    boxPiece('home-corridor-floor', [-882, floor, -26], [-874, pad, -22], { role: 'floor' }),
-    boxPiece('home-corridor-north', [-882, pad, -22], [-874, 60, -21.2], { role: 'wall', warmFace: '-z' }),
-    boxPiece('home-corridor-south', [-882, pad, -26.8], [-874, 60, -26], { role: 'wall', warmFace: '+z' }),
-    boxPiece('home-corridor-roof', [-882, 59.2, -26], [-874, 60, -22], { role: 'deck' }),
+    // Flush pad. Two slabs so both bases contribute four floors. Top is y = 55.
+    boxPiece('home-floor-west', [-934, floor, -19], [-926, pad, 19], { role: 'floor' }),
+    boxPiece('home-floor-east', [-926, floor, -19], [-914, pad, 19], { role: 'floor' }),
+    // Shell. Walls stop at the roof underside so every roof edge bears on a wall
+    // or on a lintel over an opening. East wall is split by the 8 m front opening.
+    boxPiece('home-wall-west', [-934, pad, -19], [-933.2, wallTop, 19], { role: 'wall', warmFace: '+x', ...band }),
+    boxPiece('home-wall-south', [-934, pad, -19], [-926, wallTop, -18.2], { role: 'wall', warmFace: '+z', ...band }),
+    boxPiece('home-wall-north-west', [-934, pad, 18.2], [-922, wallTop, 19], { role: 'wall', warmFace: '+x', interiorFace: '-z', ...frame }),
+    boxPiece('home-wall-north-east', [-918, pad, 18.2], [-914, wallTop, 19], { role: 'wall', warmFace: '-x', interiorFace: '-z', ...frame }),
+    boxPiece('home-wall-east-south', [-914.8, pad, -11], [-914, wallTop, -4], { role: 'wall', warmFace: '+z', interiorFace: '-x', ...frame }),
+    boxPiece('home-wall-east-north', [-914.8, pad, 4], [-914, wallTop, 19], { role: 'wall', warmFace: '-z', interiorFace: '-x', ...frame }),
+    // Spawn room, interior 7 m × 12 m. The east side is a 12 m doorway, full height (4.6 m).
+    // The extra width keeps the spawn-origin diagonal jet off the jambs.
+    boxPiece('home-spawn-south', [-933.2, pad, -6.8], [-926.2, wallTop, -6], { role: 'wall', warmFace: '+x', shade: 'sides', ...frame }),
+    boxPiece('home-spawn-north', [-933.2, pad, 6], [-926.2, wallTop, 6.8], { role: 'wall', warmFace: '+x', shade: 'sides', ...frame }),
+    // North corridor, clear width 4.0 m, clear height 4.6 m, exit through the north wall.
+    boxPiece('home-corridor-west', [-922.8, pad, 4], [-922, wallTop, 18.2], { role: 'wall', warmFace: '+x', shade: 'sides', ...band }),
+    boxPiece('home-corridor-east', [-918, pad, 4], [-917.2, wallTop, 18.2], { role: 'wall', warmFace: '-x', shade: 'sides', ...band }),
+    // Level roof. The bay roof occupies x -926..-914, z -19..-11 at this same height.
+    boxPiece('home-roof-west', [-934, wallTop, -19], [-926, roofTop, 19], { role: 'deck' }),
+    boxPiece('home-roof-east', [-926, wallTop, -11], [-914, roofTop, 19], { role: 'deck' }),
+    // 1.1 m parapet on the outer edge, inside the footprint. Gaps: the ramp head,
+    // and the bay roof's east edge (z -19..-11) so that roof's east walk still falls.
+    boxPiece('home-parapet-north', [-934, roofTop, 18.2], [-914, parapetTop, 19], { role: 'parapet' }),
+    boxPiece('home-parapet-south', [-934, roofTop, -19], [-914, parapetTop, -18.2], { role: 'parapet' }),
+    boxPiece('home-parapet-east', [-914.8, roofTop, -11], [-914, parapetTop, 19], { role: 'parapet' }),
+    boxPiece('home-parapet-west-south', [-934, roofTop, -19], [-933.2, parapetTop, 6.4], { role: 'parapet' }),
+    boxPiece('home-parapet-west-north', [-934, roofTop, 13.6], [-933.2, parapetTop, 19], { role: 'parapet' }),
+    boxPiece('home-mast', [-933.6, roofTop, -17.3], [-933, roofTop + 2.2, -16.7], { role: 'mast' }),
   ];
+  // West ramp. Uphill is +X (yaw -π/2). Crest meets the roof at x = -934, y = 60.8.
   pieces.push(Object.freeze({
     id: 'home-ramp', base: 'home', kind: 'ramp', role: 'ramp',
-    x: -891, y: pad, z: -44, length: 16, width: 6, rise: 5.8, yaw: Math.PI, thickness: 0.6,
-    min: Object.freeze({ x: -894, y: pad - 0.6, z: -44 }),
-    max: Object.freeze({ x: -888, y: pad + 5.8, z: -28 }),
+    x: -950, y: pad, z: 10, length: 16, width: 6, rise: 5.8, yaw: -Math.PI / 2, thickness: 0.6,
+    min: Object.freeze({ x: -950, y: pad - 0.6, z: 7 }),
+    max: Object.freeze({ x: -934, y: roofTop, z: 13 }),
   }));
   return pieces;
 }
@@ -610,53 +627,60 @@ export const solids = Object.freeze([
 
 export const spawnRooms = Object.freeze({
   home: Object.freeze({
-    minX: -935.5, maxX: -932, minZ: 18.6, maxZ: 23.5, floor: PAD_HEIGHT,
-    door: Object.freeze({ x: -931.2, y: 56.7, z: 21.05 }),
+    minX: -933.2, maxX: -926.2, minZ: -6, maxZ: 6, floor: PAD_HEIGHT,
+    door: Object.freeze({ x: -925, y: 56.7, z: 0 }),
   }),
   enemy: Object.freeze({
-    minX: 932, maxX: 935.5, minZ: -23.5, maxZ: -18.6, floor: PAD_HEIGHT,
-    door: Object.freeze({ x: 931.2, y: 56.7, z: -21.05 }),
+    minX: 926.2, maxX: 933.2, minZ: -6, maxZ: 6, floor: PAD_HEIGHT,
+    door: Object.freeze({ x: 925, y: 56.7, z: 0 }),
   }),
 });
 
 export const anchors = Object.freeze({
   home: Object.freeze({
+    // Spare, against the inner face of the east wall, south of the front opening.
     'station-a': Object.freeze({
-      id: 'station-a', x: -889.2, y: PAD_HEIGHT, z: -26.7, yaw: Math.PI,
-      reserve: Object.freeze({ minX: -890.2, maxX: -888.2, minY: PAD_HEIGHT, maxY: PAD_HEIGHT + 2.5, minZ: -27.2, maxZ: -26.2 }),
-      clear: Object.freeze({ minX: -891.2, maxX: -887.2, minZ: -26.2, maxZ: -23.2 }),
+      id: 'station-a', x: -915.2, y: PAD_HEIGHT, z: -7, yaw: Math.PI / 2,
+      reserve: Object.freeze({ minX: -915.8, maxX: -914.8, minY: PAD_HEIGHT, maxY: PAD_HEIGHT + 2.5, minZ: -8, maxZ: -6 }),
+      clear: Object.freeze({ minX: -917.8, maxX: -914.8, minZ: -9, maxZ: -5 }),
     }),
+    // Live terminal face. The bay opens north, so the face looks +Z (yaw π).
     'station-b': Object.freeze({
-      id: 'station-b', x: -888, y: PAD_HEIGHT + 1.2, z: -14, yaw: Math.PI,
+      id: 'station-b', x: -920, y: PAD_HEIGHT + 1.2, z: -11, yaw: Math.PI,
     }),
   }),
   enemy: Object.freeze({
     'station-a': Object.freeze({
-      id: 'station-a', x: 889.2, y: PAD_HEIGHT, z: 26.7, yaw: 0,
-      reserve: Object.freeze({ minX: 888.2, maxX: 890.2, minY: PAD_HEIGHT, maxY: PAD_HEIGHT + 2.5, minZ: 26.2, maxZ: 27.2 }),
-      clear: Object.freeze({ minX: 887.2, maxX: 891.2, minZ: 23.2, maxZ: 26.2 }),
+      id: 'station-a', x: 915.2, y: PAD_HEIGHT, z: 7, yaw: -Math.PI / 2,
+      reserve: Object.freeze({ minX: 914.8, maxX: 915.8, minY: PAD_HEIGHT, maxY: PAD_HEIGHT + 2.5, minZ: 6, maxZ: 8 }),
+      clear: Object.freeze({ minX: 914.8, maxX: 917.8, minZ: 5, maxZ: 9 }),
     }),
     'station-b': Object.freeze({
-      id: 'station-b', x: 888, y: PAD_HEIGHT + 1.2, z: 14, yaw: 0,
+      id: 'station-b', x: 920, y: PAD_HEIGHT + 1.2, z: 11, yaw: 0,
     }),
   }),
 });
 
 /** Centreline endpoints. Tests step a capsule every 0.25 m with feet on y. */
 export const passages = Object.freeze([
-  Object.freeze({ id: 'home-spawn-door', base: 'home', y: PAD_HEIGHT, from: Object.freeze({ x: -934.6, z: 21.05 }), to: Object.freeze({ x: -929, z: 21.05 }) }),
-  Object.freeze({ id: 'home-corridor', base: 'home', y: PAD_HEIGHT, from: Object.freeze({ x: -886, z: -24 }), to: Object.freeze({ x: -870, z: -24 }) }),
-  Object.freeze({ id: 'home-bay-mouth', base: 'home', y: PAD_HEIGHT, from: Object.freeze({ x: -889.55, z: -24 }), to: Object.freeze({ x: -889.55, z: -8 }) }),
-  Object.freeze({ id: 'enemy-spawn-door', base: 'enemy', y: PAD_HEIGHT, from: Object.freeze({ x: 934.6, z: -21.05 }), to: Object.freeze({ x: 929, z: -21.05 }) }),
-  Object.freeze({ id: 'enemy-corridor', base: 'enemy', y: PAD_HEIGHT, from: Object.freeze({ x: 886, z: 24 }), to: Object.freeze({ x: 870, z: 24 }) }),
-  Object.freeze({ id: 'enemy-bay-mouth', base: 'enemy', y: PAD_HEIGHT, from: Object.freeze({ x: 889.55, z: 24 }), to: Object.freeze({ x: 889.55, z: 8 }) }),
+  Object.freeze({ id: 'home-spawn-door', base: 'home', y: PAD_HEIGHT, from: Object.freeze({ x: -932, z: 0 }), to: Object.freeze({ x: -924, z: 0 }) }),
+  Object.freeze({ id: 'home-corridor', base: 'home', y: PAD_HEIGHT, from: Object.freeze({ x: -920, z: 2 }), to: Object.freeze({ x: -920, z: 20 }) }),
+  Object.freeze({ id: 'home-bay-mouth', base: 'home', y: PAD_HEIGHT, from: Object.freeze({ x: -921.6, z: -8 }), to: Object.freeze({ x: -921.6, z: -16 }) }),
+  Object.freeze({ id: 'enemy-spawn-door', base: 'enemy', y: PAD_HEIGHT, from: Object.freeze({ x: 932, z: 0 }), to: Object.freeze({ x: 924, z: 0 }) }),
+  Object.freeze({ id: 'enemy-corridor', base: 'enemy', y: PAD_HEIGHT, from: Object.freeze({ x: 920, z: -2 }), to: Object.freeze({ x: 920, z: -20 }) }),
+  Object.freeze({ id: 'enemy-bay-mouth', base: 'enemy', y: PAD_HEIGHT, from: Object.freeze({ x: 921.6, z: 8 }), to: Object.freeze({ x: 921.6, z: 16 }) }),
 ]);
 
-/** Hall, corridor, ramp and parapet. The apron disc and the spawn box are separate. */
-const homeFootprint = Object.freeze({ minX: -901.2, maxX: -873.2, minZ: -44.6, maxZ: -13.0 });
-const enemyFootprint = Object.freeze({
-  minX: -homeFootprint.maxX, maxX: -homeFootprint.minX,
-  minZ: -homeFootprint.maxZ, maxZ: -homeFootprint.minZ,
+/** Building footprint and the west ramp. The apron disc is separate. The terrain pad box is not a start region. */
+const homeMass = Object.freeze({ minX: -934, maxX: -914, minZ: -19, maxZ: 19 });
+const homeRampRect = Object.freeze({ minX: -950, maxX: -934, minZ: 6.4, maxZ: 13.6 });
+const enemyMass = Object.freeze({
+  minX: -homeMass.maxX, maxX: -homeMass.minX,
+  minZ: -homeMass.maxZ, maxZ: -homeMass.minZ,
+});
+const enemyRampRect = Object.freeze({
+  minX: -homeRampRect.maxX, maxX: -homeRampRect.minX,
+  minZ: -homeRampRect.maxZ, maxZ: -homeRampRect.minZ,
 });
 
 export function outsideMission(x, z) {
@@ -670,14 +694,17 @@ export function inTerrainEdgeBand(x, z) {
   return Math.abs(x) > limit || Math.abs(z) > limit;
 }
 
-/** Apron disc, spawn building box, and the hall mass beside the lane. */
+function inRect(rect, x, z) {
+  return x >= rect.minX && x <= rect.maxX && z >= rect.minZ && z <= rect.maxZ;
+}
+
+/** Apron disc, the building footprint behind the flag, and the ramp. */
 export function inStartRegion(base, x, z) {
   const apron = base.apron;
   if (Math.hypot(x - apron.x, z - apron.z) <= apron.radius) return true;
-  const box = base.building;
-  if (x >= box.minX && x <= box.maxX && z >= box.minZ && z <= box.maxZ) return true;
-  const extra = base.flag.x < 0 ? homeFootprint : enemyFootprint;
-  return x >= extra.minX && x <= extra.maxX && z >= extra.minZ && z <= extra.maxZ;
+  const mass = base.flag.x < 0 ? homeMass : enemyMass;
+  const ramp = base.flag.x < 0 ? homeRampRect : enemyRampRect;
+  return inRect(mass, x, z) || inRect(ramp, x, z);
 }
 
 export function distanceToMissionBoundary(x, z) {

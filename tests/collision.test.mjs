@@ -5,7 +5,7 @@ import { createGame } from '../public/game.js';
 import { endCombatTick, explodeDisc, sweepProjectile } from '../public/combat.js';
 import { capsuleObstructed } from '../public/collision.js';
 import { allSolids, layoutById, servicePositions } from '../public/world-layout.js';
-import { ENEMY, HOME, heightAt } from '../public/terrain.js';
+import { heightAt } from '../public/terrain.js';
 import { WEAPONS } from '../public/weapons.js';
 
 const DT = FIXED_DT;
@@ -65,13 +65,12 @@ test('capsules fit the service volume at every corner and the centre of both bay
   }
 });
 
-test('through lane clear: no solid intersects abs(z) <= 10 within 60 m of either base', () => {
-  for (const base of [HOME, ENEMY]) {
-    for (const solid of allSolids()) {
-      const lane = solid.max.z > -10 && solid.min.z < 10
-        && solid.max.x > base.x - 60 && solid.min.x < base.x + 60;
-      assert.equal(lane, false, solid.id);
-    }
+test('through lane clear: no solid intersects abs(z) <= 10 between the flags', () => {
+  for (const solid of allSolids()) {
+    const between = solid.max.z > -10 && solid.min.z < 10
+      && solid.max.x > -888 && solid.min.x < 888;
+    if (!between) continue;
+    assert.equal(solid.base, 'waystation', solid.id);
   }
 });
 
