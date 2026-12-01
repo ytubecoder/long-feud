@@ -26,7 +26,7 @@ The repository's **`public/` directory is the complete public site**. GitHub Pag
 
 Cross a 1,024 m valley, recover the amber enemy standard and return it to the cyan home outpost. Ski the slopes, pulse rechargeable jets, pick a suit from the menu, and shoot practice targets. The outposts are about 680 m apart.
 
-**Next coding-agent assignment:** [docs/NEXT_BUILD.md](docs/NEXT_BUILD.md). The solo exercise now has HP, one normalised energy pool, the personal medkit, death and restart, loadout slots, the disc, chaingun, grenade launcher, heavy mortar and the Shield pack. Stations, refit, the preset editor, repair and medical tool use, and the Relay Valley art transformation are still specified work. Suit choice is the menu buttons. Restart applies that suit's default loadout.
+**Next coding-agent assignment:** [docs/NEXT_BUILD.md](docs/NEXT_BUILD.md). The solo exercise now has HP, one normalised energy pool, the personal medkit, death and restart, loadout slots, the disc, chaingun, grenade launcher, heavy mortar, the Shield pack, and the simulation for service bays, station repair, timed resupply and refit. The preset editor, F/I keys, HUD prompts, bay art and the repair-drill menu are still specified work. Suit choice is the menu buttons. Those buttons still restart onto that suit's default loadout. The queued-preset spawn path exists in the simulation and is not connected to the menu.
 
 **Future-map research:** [five Tribes 1 map dossiers](docs/inspiration-maps/README.md) include measured coordinates, diagrams and future reconstruction briefs for Broadside, Snowblind, Stonehenge, Dangerous Crossing and Raindance. This material prepares later work; it does not add those maps to the current demo.
 
@@ -36,7 +36,7 @@ The [weapons and equipment reference](docs/weapons/README.md) covers the complet
 
 **HUD and GUI recommendation:** [four-game research archive](docs/hud-ui/README.md), [complete UI specification](docs/HUD_AND_UI_SPEC.md) and [coding-agent plan](docs/plans/PLAN_HUD_AND_UI.md). Covers persistent flag status, kills/damage, resources, equipment, chat, clocks, scoreboards, stations and supporting menus, with a nine-state interactive design review. This is checked-in design work, not a runtime HUD replacement.
 
-This is a **solo movement and flag-return exercise**. Multiplayer CTF, enemy combatants, base power, repairs, deployables and vehicles are later milestones. Skiing is a tunable approximation; original Tribes engine fidelity has not been established.
+This is a **solo movement and flag-return exercise**. Multiplayer CTF, enemy combatants, base power, deployables and vehicles are later milestones. Station repair, medical aid and timed resupply run in the simulation. Skiing is a tunable approximation; original Tribes engine fidelity has not been established.
 
 | Input | Action |
 |---|---|
@@ -44,7 +44,7 @@ This is a **solo movement and flag-return exercise**. Multiplayer CTF, enemy com
 | Mouse | Look and aim |
 | Space | Jump on a new press; hold to ski |
 | Right mouse button or E | Hold for jets |
-| Left mouse button | Fire the selected weapon, or reject a support tool that is not implemented yet |
+| Left mouse button | Fire the selected weapon. A repair beam restores a damaged friendly station. A medical beam heals another living friendly player and never yourself |
 | 1 / 2 / 3 / 4 / 5 | Select that held-item slot. Empty slots do nothing. These keys do not change suit |
 | Mouse wheel | Cycle occupied weapon slots |
 | Q | Toggle the Shield pack on medium or heavy. The Energy pack has no active use |
@@ -54,9 +54,9 @@ This is a **solo movement and flag-return exercise**. Multiplayer CTF, enemy com
 
 Click **Enter the valley** to begin. The browser needs WebGL 2. If mouse capture is unavailable, drag the scene to look and use E for jets. Touch controls are included, but desktop is the primary tuning target.
 
-Grounded ski release removes residual sliding: movement follows WASD at the selected suit's walking speed, or stops with no input. Airborne release retains momentum. A disc, grenade or mortar blast that lifts a grounded skier detaches them before walking overwrites the launch. The chaingun spins up for 0.30 s, then fires a swept 425 m/s round. Grenades arm at 1 s and mortars at 2 s; both can bounce before that and detonate on the later impact. The Shield pack, on medium and heavy only, spends the same energy pool as the jets. The audio layer separates ski contact, wind and jet thrust; firing, impact, target hits, landing, pickup and capture reuse the existing cues. No new weapon audio was added. Sound starts from a player gesture and offers mute/volume controls. Health and jet energy are separate labelled bars. The HUD shows the selected item, its ammunition, the occupied slots and the shield state on that one energy gauge. One medkit heals 35 HP over 2 seconds and stops if you take damage, fire, or die. Touch controls can cycle the held item and toggle the shield. Repair and medical tools can be equipped and selected; using them is not implemented.
+Grounded ski release removes residual sliding: movement follows WASD at the selected suit's walking speed, or stops with no input. Airborne release retains momentum. A disc, grenade or mortar blast that lifts a grounded skier detaches them before walking overwrites the launch. The chaingun spins up for 0.30 s, then fires a swept 425 m/s round. Grenades arm at 1 s and mortars at 2 s; both can bounce before that and detonate on the later impact. The Shield pack, on medium and heavy only, spends the same energy pool as the jets. The audio layer separates ski contact, wind and jet thrust; firing, impact, target hits, landing, pickup and capture reuse the existing cues. No new weapon audio was added. Sound starts from a player gesture and offers mute/volume controls. Health and jet energy are separate labelled bars. The HUD shows the selected item, its ammunition, the occupied slots and the shield state on that one energy gauge. One medkit heals 35 HP over 2 seconds and stops if you take damage, fire, or die. Touch controls can cycle the held item and toggle the shield. Repair restores friendly station health at 20 HP/s and medical heals another living friendly actor at 15 HP/s. Both spend the shared energy pool only while the beam is valid. There is no preset editor, no F or I binding, and no on-screen denial text. The menu suit buttons still restart onto that suit.
 
-This branch was not opened in a browser. HUD layout, projectile meshes, the spread reticle, pointer lock and touch controls were not observed.
+This branch was not opened in a browser. HUD layout, projectile meshes, the spread reticle, pointer lock, touch controls and the untextured bay boxes were not observed. The boxes are in the renderer and use the same blockout as collision. Their colour follows station health. That colour was not watched.
 
 Touch the standard near ground level: high overflight does not collect it. The clock starts when you leave home, excludes pauses and freezes on capture. The battlefield concept page is an interactive planning schematic for future team play; generators and support roles shown there are not implemented in the solo demo.
 

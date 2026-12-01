@@ -1,6 +1,6 @@
 /**
  * Equipped loadout: held slots, one pack, one medkit, and ammunition pools.
- * Pure data. Stations, refit and the preset editor are a later milestone.
+ * Pure data. `applyPreset` is the only equipment mutation used by refit and spawn.
  */
 import {
   AMMO_CAPACITY, DEFAULT_PRESETS, EQUIP_DELAY, SUITS, WEAPONS,
@@ -77,6 +77,97 @@ export function defaultPresetRecord(suitId) {
     revision: 1,
     medkits: preset.medkits,
   };
+}
+
+export function normalisePreset(preset) {
+  const suitId = SUITS[preset?.armourId] ? preset.armourId : 'light';
+  const fallback = defaultPresetRecord(suitId);
+  const items = Array.isArray(preset?.items) ? preset.items.filter((id) => id != null && id !== '') : fallback.items;
+  return {
+    id: preset?.id || suitId,
+    name: String(preset?.name || fallback.name).slice(0, 32),
+    armourId: suitId,
+    items,
+    packId: preset?.packId || preset?.pack || fallback.packId,
+    revision: Number.isFinite(preset?.revision) ? preset.revision : 1,
+  };
+}
+
+/** Same armour, ordered items and pack. Ammunition is not part of the preset. */
+export function sameEquipment(player, preset) {
+  const next = normalisePreset(preset);
+  const packed = (player.slots || []).filter(Boolean);
+  if (player.armourId !== next.armourId || player.pack !== next.packId) return false;
+  if (packed.length !== next.items.length) return false;
+  return packed.every((id, index) => id === next.items[index]);
+}
+
+/**
+ * Replace armour, held items and pack.
+ * `spawn` grants full HP, energy, ammunition and one medkit.
+ * `refit` keeps HP clamped to the new maximum, keeps the energy fraction,
+ * clamps pools the player already held and starts new pools empty.
+ * Returns without writing when the catalogue rejects the preset.
+ */
+export function applyPreset(player, preset, mode = 'refit') {
+  const next = normalisePreset(preset);
+  const check = validateLoadout(next.armourId, { items: next.items, pack: next.packId, medkits: 0 });
+  if (!check.ok) return { ok: false, ...check, preset: next };
+  const suit = SUITS[next.armourId];
+  const previous = new Set((player.slots || []).filter(Boolean));
+  const heldResources = new Set();
+  for (const itemId of previous) {
+    const held = WEAPONS[itemId];
+    if (held?.resource) heldResources.add(held.resource);
+  }
+  const oldAmmo = player.ammo || {};
+  const slots = Array.from({ length: suit.slots }, (_, index) => next.items[index] || null);
+  const ammo = {};
+  for (const itemId of slots) {
+    if (!itemId) continue;
+    const item = WEAPONS[itemId];
+    if (!item || item.kind === 'tool' || !item.resource) continue;
+    const capacity = AMMO_CAPACITY[item.resource]?.[next.armourId] || 0;
+    if (!(capacity > 0)) continue;
+    if (mode === 'spawn') ammo[item.resource] = capacity;
+    else if (heldResources.has(item.resource)) ammo[item.resource] = Math.min(capacity, Math.max(0, oldAmmo[item.resource] || 0));
+    else ammo[item.resource] = 0;
+  }
+  const packChanged = player.pack !== next.packId;
+  const keptSelected = slots.includes(player.selected) ? player.selected : (slots.find(Boolean) || null);
+  player.armourId = next.armourId;
+  player.maxHp = suit.maxHp;
+  player.hp = mode === 'spawn' ? suit.maxHp : Math.min(Math.max(0, player.hp), suit.maxHp);
+  if (mode === 'spawn') {
+    player.energy = 1;
+    player.medkits = 1;
+    player.medkit = null;
+    player.shieldActive = false;
+    player.shieldLockout = 0;
+    player.shieldDepleted = false;
+    player.spin = 0;
+    player.equipDelay = 0;
+    player.itemState = {};
+    player.alive = true;
+    player.refit = null;
+    player.refitCooldownTicks = 0;
+    player.serviceTicks = 0;
+    player.hpAcc = 0;
+    player.ammoFrac = {};
+    player.medkitSupplyTicks = 0;
+  }
+  player.slots = slots;
+  player.pack = next.packId;
+  player.ammo = ammo;
+  player.selected = keptSelected;
+  player.selectedIndex = keptSelected ? slots.indexOf(keptSelected) : -1;
+  if (!player.itemState) player.itemState = {};
+  for (const itemId of slots) {
+    if (itemId && !player.itemState[itemId]) player.itemState[itemId] = { cooldown: 0, shotIndex: 0 };
+  }
+  if (packChanged) player.shieldActive = false;
+  if (mode === 'refit') player.spin = 0;
+  return { ok: true, reason: '', preset: next };
 }
 
 export function createEquippedLoadout(suitId) {
