@@ -5,6 +5,7 @@ import { rechargeRate } from './resources.js';
 import { PRACTICE_TARGET_HP } from './weapons.js';
 import { grantSpawnHand } from './loadouts.js';
 import { cancelHandCharge } from './throwables.js';
+import { resetPickups, stepPickups } from './pickups.js';
 
 /** All objective/combat rules use simulation coordinates, never camera interpolation. */
 export function pointSegmentDistanceSquared(point, a, b) {
@@ -19,20 +20,24 @@ export function flagPosition(point) {
 }
 
 export function createGame() {
-  return {
+  const game = {
     phase: 'ready', elapsed: 0, hits: 0, cooldown: 0, nextId: 0, explosionId: 0,
     tick: 0, simTime: 0, projectiles: [], throwables: [], beacons: [], events: [],
     jetFraction: 0, shieldAbsorbed: false,
     lastRejectReason: '', lastRejectAt: -Infinity,
+    pickups: [],
     targets: [[-256, -25], [-218, 24], [-88, -88], [145, 72], [286, -30]].map(([x, z], id) => ({
       id, position: { x, y: heightAt(x, z) + 5, z }, radius: 3.7, respawn: 0,
       hp: PRACTICE_TARGET_HP, maxHp: PRACTICE_TARGET_HP, kind: 'practice', teamId: null,
     })),
   };
+  resetPickups(game);
+  return game;
 }
 
 export function resetGame(game) {
   Object.assign(game, createGame());
+  resetPickups(game);
 }
 
 /**
@@ -66,6 +71,15 @@ function releaseChargeOnFreeze(game, player) {
   else if (game.phase === 'complete' || game.phase === 'failed') cancelHandCharge(game, player, 'frozen');
 }
 
+function collectPickups(game, player, previous) {
+  if (frozen(game, player)) return;
+  const id = player.id != null ? player.id : 'player';
+  const from = previous || player.position;
+  stepPickups(game, [player], {
+    [id]: { x: from.x, y: from.y, z: from.z },
+  }, game.tick || 0);
+}
+
 function applyObjectives(game, player, previous, dt) {
   const position = player.position;
   if (game.phase === 'ready' && Math.hypot(position.x - HOME.x, position.z - HOME.z, position.y - heightAt(HOME.x, HOME.z)) > 12) {
@@ -95,6 +109,7 @@ export function stepGame(game, player, input, previousPosition, eyeHeight, dt) {
   beginCombatTick(game, player, input, dt, eyeHeight);
   if (!frozen(game, player)) endCombatTick(game, player, dt, { start, end: player.position });
   if (!frozen(game, player)) applyObjectives(game, player, start, dt);
+  collectPickups(game, player, start);
   releaseChargeOnFreeze(game, player);
   return game;
 }
@@ -128,6 +143,7 @@ export function stepSimulation(game, player, input = {}, dt = FIXED_DT) {
     player.energy = Math.min(1, player.energy + rechargeRate(armour, player.pack) * dt);
   }
   if (!frozen(game, player)) applyObjectives(game, player, start, dt);
+  collectPickups(game, player, start);
   releaseChargeOnFreeze(game, player);
   return game;
 }

@@ -425,7 +425,10 @@ export function explodeDisc(game, player, origin, surfaceNormal, motion = null, 
     let absorbed = 0;
     let impulse = { x: 0, y: 0, z: 0 };
     if (raw > 0 || result.impulseScale > 0) {
-      if (result.kind === 'player' && player.medkit && raw > 0) interruptMedkit(game, player, 'damage');
+      if (result.kind === 'player' && raw > 0) {
+        if (player.medkit) interruptMedkit(game, player, 'damage');
+        interruptPatchHeal(game, player);
+      }
       if (result.kind === 'player') {
         let hpRaw = raw;
         if (policy === 'hostile' && raw > 0) {
@@ -484,6 +487,19 @@ function interruptMedkit(game, player, reason) {
   game.events.push({ type: 'medkit_interrupted', tick: game.tick, reason });
 }
 
+/** Positive hostile or self damage, and death, drop the rest of a patch. Firing does not. */
+function interruptPatchHeal(game, player) {
+  if (!player?.patchHeal) return;
+  const remaining = player.patchHeal.remaining;
+  player.patchHeal = null;
+  game.events.push({
+    type: 'patch_heal_interrupted',
+    tick: game.tick,
+    actorId: player.id != null ? player.id : 'player',
+    remaining,
+  });
+}
+
 function killPlayer(game, player, cause) {
   if (player.alive === false) return;
   player.alive = false;
@@ -492,6 +508,7 @@ function killPlayer(game, player, cause) {
   player.shieldActive = false;
   player.spin = 0;
   interruptMedkit(game, player, 'death');
+  interruptPatchHeal(game, player);
   if (game.phase !== 'complete') game.phase = 'failed';
   game.events.push({ type: 'player_died', tick: game.tick, cause, position: { ...player.position } });
 }
@@ -508,6 +525,7 @@ export function divertShield(game, player, raw) {
 export function applyHostileDamage(game, player, raw) {
   if (!(raw > 0) || player.alive === false) return { absorbed: 0, hpDamage: 0, raw: 0 };
   if (player.medkit) interruptMedkit(game, player, 'damage');
+  interruptPatchHeal(game, player);
   const diverted = divertShield(game, player, raw);
   const hpDamage = Math.min(player.hp, Math.max(0, diverted.hpDamage));
   player.hp -= hpDamage;
@@ -601,6 +619,28 @@ function advanceMedkit(game, player, dt) {
   if (player.hp >= player.maxHp - 1e-8 || channel.delivered >= MEDKIT.heal - 1e-6 || channel.elapsed >= MEDKIT.duration - 1e-6) {
     player.hp = Math.min(player.maxHp, player.hp);
     player.medkit = null;
+  }
+}
+
+/** Patch heal follows the medkit in the same tick. Full HP ends both channels. */
+function advancePatchHeal(game, player, dt) {
+  const channel = player.patchHeal;
+  if (!channel || player.alive === false) return;
+  const rate = Number.isFinite(channel.rate) ? channel.rate : 25;
+  const room = Math.max(0, player.maxHp - player.hp);
+  const step = Math.max(0, Math.min(channel.remaining, rate * dt, room));
+  if (step > 0) {
+    player.hp += step;
+    channel.remaining -= step;
+    game.events.push({
+      type: 'healing_applied', tick: game.tick, source: 'med_patch', amount: step, hp: player.hp,
+    });
+  }
+  const full = player.hp >= player.maxHp - 1e-9;
+  if (full) player.hp = player.maxHp;
+  if (!(channel.remaining > 1e-9) || full) {
+    player.patchHeal = null;
+    if (full) player.medkit = null;
   }
 }
 
@@ -846,7 +886,10 @@ function applyBulletImpact(game, player, projectile, hit, weapon) {
   }
   if (hit.kind === 'player' && player.alive !== false) {
     const hpDamage = Math.min(player.hp, weapon.maxDamage);
-    if (player.medkit && weapon.maxDamage > 0) interruptMedkit(game, player, 'damage');
+    if (weapon.maxDamage > 0) {
+      if (player.medkit) interruptMedkit(game, player, 'damage');
+      interruptPatchHeal(game, player);
+    }
     player.hp -= hpDamage;
     player.lastDamageTick = game.tick;
     game.events.push({
@@ -1101,8 +1144,11 @@ export function endCombatTick(game, player, dt = 1 / 120, motion = null) {
   }
   game.projectiles = kept;
   advanceHandGrenades(game, player, dt, { start, end });
-  if (player.alive !== false && !game.events.some((event) => event.type === 'damage_applied' && event.kind === 'player' && event.rawDamage > 0)) {
+  const playerDamaged = game.events.some((event) => event.type === 'damage_applied' && event.kind === 'player' && event.rawDamage > 0);
+  if (playerDamaged) interruptPatchHeal(game, player);
+  if (player.alive !== false && !playerDamaged) {
     advanceMedkit(game, player, dt);
+    advancePatchHeal(game, player, dt);
   }
   return game;
 }
