@@ -14,7 +14,7 @@
 
 ## Deployment status
 
-**Live and verified on 1 December 2026.** Commit [`c3a8b6b`](https://github.com/ytubecoder/long-feud/commit/c3a8b6bd5db25f66ac36683ea454c1f758f1656c) integrates the five concept paintings into the game briefing, procedural art direction, illustrated lore guide, gallery and production workflow. The original art assets were added in [`fb352a4`](https://github.com/ytubecoder/long-feud/commit/fb352a4670ecb846562f5938ec9ab534deb158b8).
+**Live and verified on 1 December 2026.** Commit [`b3265f9`](https://github.com/ytubecoder/long-feud/commit/b3265f97587eb9c345ca0f1b92e7b723b0990c4c) integrates the five concept paintings into the game briefing, procedural art direction, illustrated lore guide, gallery and production workflow. The original art assets were added in [`b52ce3f`](https://github.com/ytubecoder/long-feud/commit/b52ce3f83a887af299690f97ed7adbb2a702949b).
 
 [GitHub Actions run 46629926590](https://github.com/ytubecoder/long-feud/actions/runs/46629926590) completed successfully for the integration commit. Both the **test** and **deploy** jobs passed, including **Configure Pages**, **Upload public site only** and **Deploy to GitHub Pages**.
 
@@ -31,7 +31,7 @@ The current site is already configured. These steps are retained for a new repos
 3. Open [Actions](https://github.com/ytubecoder/long-feud/actions), choose **Test and deploy public site**, and run it on `main` if the initial push occurred before Pages was enabled.
 4. After a successful deployment, follow the `github-pages` environment URL and verify the game, `/battlefield/`, `/art/` and `/lore/`.
 
-GitHub Pages availability for a private repository depends on the owner's GitHub plan. GitHub's documentation lists private-repository Pages support for Pro, Team and Enterprise plans. Preserve the existing repository visibility; do not make the entire repository public to solve a hosting limitation.
+GitHub Pages availability for a private repository depends on the owner's GitHub plan. GitHub's documentation lists private-repository Pages support for Pro, Team and Enterprise plans. This repository is public, so that restriction does not apply.
 
 ## Workflow behaviour
 
