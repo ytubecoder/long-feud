@@ -5,11 +5,19 @@
 import { WORLD_SIZE, GRID_SPACING, heightAt, normalAt, terrainTrianglesInCellRange } from './terrain.js';
 import {
   SUITS, WEAPONS, MEDKIT, MUZZLE, LIMITS, SEPARATION_SPEED, SURFACE_BIAS, PRACTICE_TARGET_HP,
-  SHIELD, REST_SPEED, SUPPORT_DOT, chaingunDirection,
+  REST_SPEED, SUPPORT_DOT, THROWABLES, chaingunDirection,
 } from './weapons.js';
-import { takeContinuous } from './resources.js';
+import { takeContinuous, toolDemand } from './resources.js';
+import {
+  PACKS, advancePackLockout, onPackDeath, onPackRestart, packUpkeepRequest, requestPackUse,
+  resolveShieldHit, settlePackFunding,
+} from './packs.js';
 import { cycleSlot, selectSlot } from './loadouts.js';
-import { boxColumnSamples, distanceToBox, firstRayHit, sweepSphereAabb, segmentBlockedBySolids } from './collision.js';
+import {
+  advanceThrowables, applyBlastPointTargets, applyThrowableChip, earliestThrowableHit, queueMineExplosion, resolveBeaconPlacement, resolveBeaconRemoval, resolveHandGrenade, resolveMineThrow,
+} from './throwables.js';
+import { dispatchFinder, stopFinder } from './targeting.js';
+import { boxColumnSamples, distanceToBox, firstRayHit, segmentBlockedBySolids, sweepSphereAabb } from './collision.js';
 import { applyStationDamage, applyStationRepair } from './stations.js';
 
 const DISC = WEAPONS.disc;
@@ -257,7 +265,27 @@ function sweepHorizontalPlane(a, b, radius, plane) {
  * Swept sphere from `a` to `b`. Returns the earliest terrain, target or player hit.
  * Owner grace skips the shooter's capsule only.
  */
-export function sweepProjectile(a, b, radius, { targets = [], player = null, playerMotion = null, ownerGrace = false, solids = [] } = {}) {
+function considerCapsule(consider, a, b, radius, subject, kind, id, start, end) {
+  if (!subject || subject.alive === false) return;
+  const poseStart = start || subject.position;
+  const poseEnd = end || poseStart;
+  const capsule = capsuleAt(subject, poseStart);
+  const localB = sub(b, sub(poseEnd, poseStart));
+  const t = sweepSphereSegment(a, localB, radius + capsule.radius, capsule.a, capsule.b);
+  if (t == null) return;
+  const centre = lerp(a, b, t);
+  const hitCapsule = capsuleAt(subject, lerp(poseStart, poseEnd, t));
+  const closest = closestOnSegment(centre, hitCapsule.a, hitCapsule.b).point;
+  const hit = {
+    t, id, kind,
+    normal: normalise(sub(centre, closest)) || { x: 0, y: 1, z: 0 },
+    point: closest,
+  };
+  if (kind === 'actor') hit.actorId = subject.id;
+  consider(hit);
+}
+
+export function sweepProjectile(a, b, radius, { targets = [], player = null, playerMotion = null, ownerGrace = false, solids = [], actors = [], ownerId = null } = {}) {
   let best = null;
   const consider = (hit) => {
     if (!hit || hit.t < 0 || hit.t > 1) return;
@@ -299,21 +327,36 @@ export function sweepProjectile(a, b, radius, { targets = [], player = null, pla
     // The capsule only translates. Sweep the projectile in the capsule's
     // frame so a long step cannot skip the body between pose samples, and
     // so the returned t is the shared impact time used for the blast.
-    const capsule = capsuleAt(player, start);
-    const localB = sub(b, sub(end, start));
-    const t = sweepSphereSegment(a, localB, radius + capsule.radius, capsule.a, capsule.b);
-    if (t != null) {
-      const centre = lerp(a, b, t);
-      const hitCapsule = capsuleAt(player, lerp(start, end, t));
-      const closest = closestOnSegment(centre, hitCapsule.a, hitCapsule.b).point;
-      consider({
-        t, id: 'player', kind: 'player',
-        normal: normalise(sub(centre, closest)) || { x: 0, y: 1, z: 0 },
-        point: closest,
-      });
-    }
+    considerCapsule(consider, a, b, radius, player, 'player', 'player', start, end);
+  }
+  for (const actor of actors) {
+    if (!actor || actor === player) continue;
+    const id = actor.id || 'actor';
+    if (ownerId && id === ownerId) continue;
+    considerCapsule(consider, a, b, radius, actor, 'actor', `actor:${id}`, actor.position, actor.position);
   }
   return best;
+}
+
+/**
+ * Authoritative aim ray. Same sweep as projectiles, with a zero radius.
+ * `hitKind` is `actor`, `target`, `terrain`, `solid` or `none`.
+ */
+export function castAimRay(origin, direction, range, query = {}) {
+  const dir = normalise(direction) || { x: 0, y: 0, z: -1 };
+  const limit = Math.max(0, range);
+  const far = add(origin, scale(dir, limit));
+  const hit = sweepProjectile(origin, far, 0, query);
+  if (!hit) return { hitKind: 'none', hitId: null, end: far, hit: null };
+  let hitKind = hit.kind;
+  if (hit.kind === 'plane' || hit.kind === 'solid' || hit.kind === 'station') hitKind = 'solid';
+  else if (hit.kind === 'player' || hit.kind === 'actor') hitKind = 'actor';
+  let hitId = null;
+  if (hit.kind === 'actor') hitId = hit.actorId ?? null;
+  else if (hit.kind === 'player') hitId = 'player';
+  else if (hit.kind === 'target') hitId = hit.targetId ?? null;
+  else hitId = hit.id ?? null;
+  return { hitKind, hitId, end: { ...hit.point }, hit };
 }
 
 function segmentBlocked(a, b, ignoreTargetId, targets, solids = [], ignoreSolidIds = null) {
@@ -332,6 +375,18 @@ function segmentBlocked(a, b, ignoreTargetId, targets, solids = [], ignoreSolidI
   }
   if (segmentBlockedBySolids(a, b, solids, { ignoreIds: ignoreSolidIds })) return true;
   return false;
+}
+
+/** Terrain, floors and box solids only. Practice targets and capsules stay out of this ray. */
+export function segmentHitsStaticWorld(game, a, b) {
+  const span = length(sub(b, a));
+  if (span < 1e-6) return false;
+  const padding = 0.02;
+  const solids = game.solids || [];
+  const floors = solids.filter((solid) => Number.isFinite(solid?.y) && !solid.min);
+  const hit = sweepProjectile(a, b, 0.001, { targets: [], solids: floors });
+  if (hit && hit.t * span > padding && hit.t < 1 - 1e-4) return true;
+  return segmentBlockedBySolids(a, b, solids);
 }
 
 function coverageOfPoints(origin, points, ignoreTargetId, targets, solids = [], ignoreSolidIds = null) {
@@ -368,11 +423,12 @@ export function blastPolicy(attacker, subject, self = false) {
  * call must pass `options.self = false` and a different `attackerTeam`.
  */
 export function explodeDisc(game, player, origin, surfaceNormal, motion = null, weapon = DISC, options = {}) {
-  const explosionId = game.explosionId++;
+  const explosionId = options.explosionId != null ? options.explosionId : game.explosionId++;
   const targets = game.targets || [];
   const results = [];
   const selfBlast = options.self !== false;
   const attacker = selfBlast ? player : { teamId: options.attackerTeam || 'hostile' };
+  const targetAttacker = options.queue && !selfBlast ? attacker : player;
   const playerPose = motion ? lerp(motion.start, motion.end, motion.t ?? 1) : player.position;
   const capsule = capsuleAt(player, playerPose);
   const centre = lerp(capsule.a, capsule.b, 0.5);
@@ -384,7 +440,7 @@ export function explodeDisc(game, player, origin, surfaceNormal, motion = null, 
     const f = clamp(1 - axisDistance / radius, 0, 1);
     const coverage = f > 0 ? coverageOfPoints(origin, samples, null, targets, game.solids || []) : 0;
     results.push({
-      id: 'player', kind: 'player', self: selfBlast, d: axisDistance, f, coverage,
+      id: 'player', kind: 'player', self: selfBlast, body: player, d: axisDistance, f, coverage,
       raw: weapon.maxDamage * f * coverage,
       impulseScale: weapon.maxImpulse * f * coverage / capsule.blastMass,
       direction: normalise(sub(centre, origin)),
@@ -419,50 +475,55 @@ export function explodeDisc(game, player, origin, surfaceNormal, motion = null, 
   }
   results.sort((a, b) => String(a.id).localeCompare(String(b.id)));
   for (const result of results) {
-    const subject = result.kind === 'player' ? player : result.kind === 'station' ? result.station : result.target;
-    const policy = blastPolicy(result.kind === 'player' ? attacker : player, subject, result.self);
+    const body = result.body || player;
+    const capsuleHit = result.kind === 'player' || result.kind === 'actor';
+    const subject = result.kind === 'station' ? result.station : result.kind === 'practice' ? result.target : body;
+    const policy = blastPolicy(capsuleHit ? attacker : targetAttacker, subject, result.self);
     result.policy = policy;
     const incoming = result.raw;
     if (policy === 'friendly') {
       result.raw = 0;
       result.impulseScale = 0;
     }
-    if (result.kind === 'player' && incoming > 0 && policy !== 'friendly') player.lastDamageAt = game.simTime || 0;
+    if (capsuleHit && incoming > 0 && policy !== 'friendly') body.lastDamageAt = game.simTime || 0;
     if (result.kind === 'station') {
       if (result.raw > 0) applyStationDamage(game, result.station, result.raw);
       continue;
     }
-    if (result.kind === 'player' && player.alive === false) continue;
+    if (capsuleHit && body.alive === false) continue;
     if (result.kind === 'practice' && (result.target.hp <= 0 || result.target.respawn > 0)) continue;
     const raw = result.raw;
     let hpDamage = 0;
     let absorbed = 0;
     let impulse = { x: 0, y: 0, z: 0 };
     if (raw > 0 || result.impulseScale > 0) {
-      if (result.kind === 'player' && player.medkit && raw > 0) interruptMedkit(game, player, 'damage');
-      if (result.kind === 'player') {
+      if (capsuleHit && raw > 0) {
+        if (body.medkit) interruptMedkit(game, body, 'damage');
+        interruptPatchHeal(game, body);
+      }
+      if (capsuleHit) {
         let hpRaw = raw;
         if (policy === 'hostile' && raw > 0) {
-          const diverted = divertShield(game, player, raw);
+          const diverted = divertShield(game, body, raw);
           absorbed = diverted.absorbed;
           hpRaw = diverted.hpDamage;
         }
-        hpDamage = Math.min(player.hp, Math.max(0, hpRaw));
-        player.hp -= hpDamage;
-        player.lastDamageTick = game.tick;
+        hpDamage = Math.min(body.hp, Math.max(0, hpRaw));
+        body.hp -= hpDamage;
+        body.lastDamageTick = game.tick;
         let direction = result.direction;
         if (!direction) direction = surfaceNormal ? normalise(surfaceNormal) : null;
         if (!direction) direction = { x: 0, y: 1, z: 0 };
         impulse = scale(direction, result.impulseScale);
-        player.velocity.x += impulse.x;
-        player.velocity.y += impulse.y;
-        player.velocity.z += impulse.z;
-        const groundNormal = normalAt(player.position.x, player.position.z);
-        if (dot(player.velocity, groundNormal) > SEPARATION_SPEED) {
-          player.grounded = false;
-          player.blastDetached = true;
+        body.velocity.x += impulse.x;
+        body.velocity.y += impulse.y;
+        body.velocity.z += impulse.z;
+        const groundNormal = normalAt(body.position.x, body.position.z);
+        if (dot(body.velocity, groundNormal) > SEPARATION_SPEED) {
+          body.grounded = false;
+          body.blastDetached = true;
         }
-        if (player.hp <= 0) killPlayer(game, player, 'blast');
+        if (body.hp <= 0) killPlayer(game, body, 'blast');
       } else {
         hpDamage = Math.min(result.target.hp, raw);
         result.target.hp -= hpDamage;
@@ -474,19 +535,23 @@ export function explodeDisc(game, player, origin, surfaceNormal, motion = null, 
       }
     }
     if (raw > 0 || impulse.x || impulse.y || impulse.z) {
-      game.events.push({
+      const damageEvent = {
         type: 'damage_applied', tick: game.tick, explosionId, targetId: result.id,
-        kind: result.kind, self: result.self, position: { ...origin },
+        kind: result.kind === 'actor' ? 'player' : result.kind, self: result.self, position: { ...origin },
         rawDamage: raw, absorbed, hpDamage, distance: result.d,
-        falloff: result.f, coverage: result.coverage,
-      });
+        falloff: result.f, coverage: result.coverage, itemId: weapon.id,
+      };
+      if (options.queue) damageEvent.causeExplosionId = options.causeExplosionId ?? null;
+      game.events.push(damageEvent);
     }
-    if (result.kind === 'player' && (impulse.x || impulse.y || impulse.z)) {
-      game.events.push({
-        type: 'impulse_applied', tick: game.tick, explosionId, targetId: 'player',
+    if (capsuleHit && (impulse.x || impulse.y || impulse.z)) {
+      const impulseEvent = {
+        type: 'impulse_applied', tick: game.tick, explosionId, targetId: result.id,
         position: { ...origin }, impulse: { ...impulse },
         rawDamage: raw, distance: result.d, falloff: result.f, coverage: result.coverage,
-      });
+      };
+      if (options.queue) impulseEvent.causeExplosionId = options.causeExplosionId ?? null;
+      game.events.push(impulseEvent);
     }
   }
   return { explosionId, origin: { ...origin }, results };
@@ -498,62 +563,74 @@ function interruptMedkit(game, player, reason) {
   game.events.push({ type: 'medkit_interrupted', tick: game.tick, reason });
 }
 
-function killPlayer(game, player, cause) {
+/** Positive hostile or self damage, and death, drop the rest of a patch. Firing does not. */
+function interruptPatchHeal(game, player) {
+  if (!player?.patchHeal) return;
+  const remaining = player.patchHeal.remaining;
+  player.patchHeal = null;
+  game.events.push({
+    type: 'patch_heal_interrupted',
+    tick: game.tick,
+    actorId: player.id != null ? player.id : 'player',
+    remaining,
+  });
+}
+
+export function killPlayer(game, player, cause) {
   if (player.alive === false) return;
   player.alive = false;
   player.hp = 0;
   player.jetting = false;
   player.shieldActive = false;
   player.spin = 0;
+  const veilEvent = onPackDeath(player, game.tick);
   interruptMedkit(game, player, 'death');
-  if (game.phase !== 'complete') game.phase = 'failed';
+  stopSustained(game, player, 'death');
+  stopFinder(game, player, 'death');
+  interruptPatchHeal(game, player);
+  const primaryDeath = game.primary == null || player === game.primary;
+  if (primaryDeath && game.phase !== 'complete') game.phase = 'failed';
+  if (veilEvent) game.events.push(veilEvent);
   game.events.push({ type: 'player_died', tick: game.tick, cause, position: { ...player.position } });
+}
+
+/** Restart hook for a pack record that is reset in place. */
+export function restartPackState(player) {
+  return onPackRestart(player);
 }
 
 /** Hostile shield math. Self blasts never call this. Energy stays on the one pool. */
 export function divertShield(game, player, raw) {
-  if (!(raw > 0) || !player.shieldActive) return { absorbed: 0, hpDamage: raw > 0 ? raw : 0 };
-  const energy = Math.max(0, player.energy);
-  const absorbed = Math.min(raw, energy / SHIELD.absorbPerHp);
-  player.energy = energy - SHIELD.absorbPerHp * absorbed;
-  if (absorbed > 0) {
-    game.shieldAbsorbed = true;
-    game.events.push({
-      type: 'shield_absorbed', tick: game.tick, amount: absorbed,
-      energy: player.energy, rawDamage: raw,
-    });
+  const result = resolveShieldHit(player, raw, game.tick);
+  if (result.absorbed > 0) {
+    player.absorbedThisTick = true;
+    if (game.primary == null || player === game.primary) game.shieldAbsorbed = true;
   }
-  if (player.energy <= 1e-12) {
-    player.energy = 0;
-    depleteShield(game, player);
-  }
-  return { absorbed, hpDamage: raw - absorbed };
+  for (const event of result.events) game.events.push(event);
+  return { absorbed: result.absorbed, hpDamage: result.hpDamage };
 }
 
 /** Full hostile hit: shield, then overflow HP. Used by tests and by explosions. */
-export function applyHostileDamage(game, player, raw) {
+export function applyHostileDamage(game, player, raw, details = null) {
   if (!(raw > 0) || player.alive === false) return { absorbed: 0, hpDamage: 0, raw: 0 };
   player.lastDamageAt = game.simTime || 0;
   if (player.medkit) interruptMedkit(game, player, 'damage');
+  interruptPatchHeal(game, player);
   const diverted = divertShield(game, player, raw);
   const hpDamage = Math.min(player.hp, Math.max(0, diverted.hpDamage));
   player.hp -= hpDamage;
   player.lastDamageTick = game.tick;
-  game.events.push({
-    type: 'damage_applied', tick: game.tick, targetId: 'player', kind: 'player', self: false,
+  const itemId = typeof details === 'string' ? details : details?.itemId;
+  const targetId = game.primary && player !== game.primary && player.id ? player.id : 'player';
+  const event = {
+    type: 'damage_applied', tick: game.tick, targetId, kind: 'player', self: false,
     rawDamage: raw, absorbed: diverted.absorbed, hpDamage, position: { ...player.position },
-  });
+  };
+  if (itemId) event.itemId = itemId;
+  if (details && typeof details === 'object' && details.projectileId != null) event.projectileId = details.projectileId;
+  game.events.push(event);
   if (player.hp <= 0) killPlayer(game, player, 'damage');
   return { absorbed: diverted.absorbed, hpDamage, raw };
-}
-
-function depleteShield(game, player) {
-  player.shieldActive = false;
-  player.shieldDepleted = true;
-  player.shieldLockout = SHIELD.lockout;
-  game.events.push({
-    type: 'shield_depleted', tick: game.tick, active: false, reason: 'depleted', lockout: SHIELD.lockout,
-  });
 }
 
 /**
@@ -613,7 +690,7 @@ function tryMedkit(game, player, input) {
   else if (!(player.hp < player.maxHp)) reason = 'full';
   else if (!(player.medkits > 0)) reason = 'empty';
   else if (player.medkit) reason = 'active';
-  else if (input.fire) reason = 'firing';
+  else if (countsAsFiring(player, input)) reason = 'firing';
   if (reason) {
     game.events.push({ type: 'medkit_rejected', tick: game.tick, reason });
     return;
@@ -640,6 +717,28 @@ function advanceMedkit(game, player, dt) {
   }
 }
 
+/** Patch heal follows the medkit in the same tick. Full HP ends both channels. */
+function advancePatchHeal(game, player, dt) {
+  const channel = player.patchHeal;
+  if (!channel || player.alive === false) return;
+  const rate = Number.isFinite(channel.rate) ? channel.rate : 25;
+  const room = Math.max(0, player.maxHp - player.hp);
+  const step = Math.max(0, Math.min(channel.remaining, rate * dt, room));
+  if (step > 0) {
+    player.hp += step;
+    channel.remaining -= step;
+    game.events.push({
+      type: 'healing_applied', tick: game.tick, source: 'med_patch', amount: step, hp: player.hp,
+    });
+  }
+  const full = player.hp >= player.maxHp - 1e-9;
+  if (full) player.hp = player.maxHp;
+  if (!(channel.remaining > 1e-9) || full) {
+    player.patchHeal = null;
+    if (full) player.medkit = null;
+  }
+}
+
 function normaliseProjectile(projectile) {
   if (projectile.aim && projectile.shooterVelocity) return projectile;
   const velocity = projectile.velocity || { x: 1, y: 0, z: 0 };
@@ -662,6 +761,12 @@ function itemClock(player, itemId) {
   return player.itemState[itemId];
 }
 
+/** Absolute tick set when a deployer consumes its pack. The item cannot fire before it. */
+function deployLocked(game, player, itemId) {
+  const ready = player?.itemState?.[itemId]?.readyTick;
+  return Number.isFinite(ready) && game.tick < ready;
+}
+
 /** Cooldowns keep running while holstered. An external game.cooldown still blocks the selected item. */
 function advanceClocks(game, player, dt) {
   const selected = player.selected || 'disc';
@@ -675,10 +780,7 @@ function advanceClocks(game, player, dt) {
     player.equipDelay = Math.max(0, player.equipDelay - dt);
     if (player.equipDelay < 1e-12) player.equipDelay = 0;
   }
-  if (player.shieldLockout > 0) {
-    player.shieldLockout = Math.max(0, player.shieldLockout - dt);
-    if (player.shieldLockout < 1e-12) player.shieldLockout = 0;
-  }
+  advancePackLockout(player, dt);
   game.cooldown = itemClock(player, player.selected || 'disc').cooldown;
 }
 
@@ -706,53 +808,397 @@ function trySelect(game, player, input) {
 
 function tryShield(game, player, input) {
   if (!input.shieldPressed) return;
-  if (player.armourId === 'light') {
-    game.events.push({ type: 'shot_rejected', tick: game.tick, reason: 'shield_illegal', itemId: 'shield' });
-    return;
+  // Live packs are still strings. Those Q presses keep the milestone D notices.
+  // A deployer string must reach requestPackUse. Passive packs still do not.
+  if (typeof player.pack !== 'object' && PACKS[player.pack]?.kind !== 'deploy') {
+    if (player.armourId === 'light') {
+      game.events.push({ type: 'shot_rejected', tick: game.tick, reason: 'shield_illegal', itemId: 'shield' });
+      return;
+    }
+    if (player.pack !== 'shield') {
+      game.events.push({ type: 'shot_rejected', tick: game.tick, reason: 'passive_pack', itemId: 'shield' });
+      return;
+    }
   }
-  if (player.pack !== 'shield') {
-    game.events.push({ type: 'shot_rejected', tick: game.tick, reason: 'passive_pack', itemId: 'shield' });
-    return;
+  const result = requestPackUse(game, player, game.tick);
+  if (typeof player.pack !== 'object' && !result.accepted) {
+    if (result.reason === 'shield_lockout' || result.reason === 'shield_energy' || result.reason === 'shield_illegal') {
+      game.events.push({ type: 'shot_rejected', tick: game.tick, reason: result.reason, itemId: 'shield' });
+    }
   }
-  if (player.shieldActive) {
-    player.shieldActive = false;
-    player.shieldLockout = SHIELD.lockout;
-    game.events.push({ type: 'shield_toggled', tick: game.tick, active: false, reason: 'manual', lockout: SHIELD.lockout });
-    return;
-  }
-  if (player.shieldLockout > 0) {
-    game.events.push({ type: 'shot_rejected', tick: game.tick, reason: 'shield_lockout', itemId: 'shield' });
-    return;
-  }
-  if (!(player.energy >= SHIELD.minEnergy)) {
-    game.events.push({ type: 'shot_rejected', tick: game.tick, reason: 'shield_energy', itemId: 'shield' });
-    return;
-  }
-  player.shieldActive = true;
-  player.shieldDepleted = false;
-  game.events.push({ type: 'shield_toggled', tick: game.tick, active: true, reason: 'manual' });
+  for (const event of result.events) game.events.push(event);
 }
 
-function allocateSuitEnergy(game, player, input, dt) {
-  const suit = SUITS[player.armourId] || SUITS.light;
+function ensureActor(actor) {
+  if (!actor.drainBeam) actor.drainBeam = { state: 'idle', targetId: null, startedTick: -1 };
+  if (actor.lastDisruptedTick == null) actor.lastDisruptedTick = -1;
+  if (actor.lanceLockTick == null) actor.lanceLockTick = -1;
+  return actor;
+}
+
+/** A held lance lock counts as firing. A lance with no target does not. */
+export function countsAsFiring(actor, input = {}) {
+  if (!actor || actor.alive === false) return false;
+  if (actor.drainBeam && actor.drainBeam.state !== 'idle') return true;
+  const held = WEAPONS[actor.selected];
+  if (held?.kind === 'beam') return false;
+  return Boolean(input.fire);
+}
+
+function stopBeam(game, actor, reason) {
+  const beam = actor?.drainBeam;
+  if (!beam || beam.state === 'idle') return;
+  const targetId = beam.targetId;
+  beam.state = 'idle';
+  beam.targetId = null;
+  actor.firing = false;
+  actor.beamDemand = 0;
+  game.events.push({
+    type: 'beam_stopped', tick: game.tick, shooterId: actorIdOf(actor), targetId, reason,
+  });
+}
+
+/** The tool-stop extended to a sustained beam. There is no separate tool channel yet. */
+export function stopSustained(game, actor, reason = 'reset') {
+  if (!actor) return;
+  ensureActor(actor);
+  stopBeam(game, actor, reason);
+}
+
+function fundActor(game, actor, input, dt) {
+  const suit = SUITS[actor.armourId] || SUITS.light;
   const jetHeld = Boolean(input.jet);
   const jet = jetHeld ? suit.drain * dt : 0;
-  const tool = Math.max(0, game.toolDemand || 0);
-  const shield = player.shieldActive ? SHIELD.upkeepPerSecond * dt : 0;
-  const allocated = takeContinuous(player.energy, { jet, tool, shield });
-  player.energy = allocated.energy;
-  game.toolPaid = allocated.paid.tool;
-  if (allocated.fraction < 1 && player.energy < 1e-9) player.energy = 0;
-  game.jetFraction = jetHeld ? allocated.fraction : 0;
-  if (shield > 0 && player.shieldActive && (allocated.fraction < 1 - 1e-12 || player.energy <= 1e-12)) {
-    if (player.energy < 1e-12) player.energy = 0;
-    depleteShield(game, player);
+  const shield = packUpkeepRequest(actor, dt);
+  const weaponBeam = actor.beamDemand || 0;
+  const finderTool = toolDemand(actor, dt);
+  // Repair and medical work is planned for the primary actor only.
+  const workTool = actor === game.primary ? Math.max(0, game.toolDemand || 0) : 0;
+  const tool = finderTool + workTool;
+  const allocated = takeContinuous(actor.energy, { jet, tool, shield, weaponBeam });
+  actor.energy = allocated.energy;
+  if (allocated.fraction < 1 && actor.energy < 1e-9) actor.energy = 0;
+  if (actor === game.primary) {
+    game.toolPaid = workTool * allocated.fraction;
+    game.jetFraction = jetHeld ? allocated.fraction : 0;
+    if (game.finderTick) {
+      game.finderTick.fraction = actor.finder?.active ? allocated.fraction : null;
+      game.finderTick.blocksRecharge = actor.finder?.active === true && finderTool > 0;
+    }
   }
+  actor.beamFraction = weaponBeam > 0 ? allocated.fraction : 0;
+  actor.beamPaid = allocated.paid.weaponBeam || 0;
+  if (shield > 0) {
+    const settled = settlePackFunding(actor, allocated.fraction, game.tick);
+    for (const event of settled.events) game.events.push(event);
+  }
+}
+
+function classifyLock(game, actor, cast) {
+  if (!cast || cast.hitKind === 'none' || cast.hitKind === 'solid' || cast.hitKind === 'terrain') return null;
+  if (cast.hitKind === 'target') {
+    const target = (game.targets || []).find((entry) => entry.id === cast.hitId);
+    if (!target || !(target.hp > 0) || target.respawn > 0) return null;
+    return { kind: 'target', targetId: `target:${target.id}`, target, hit: cast.hit };
+  }
+  if (cast.hitKind === 'actor') {
+    const subject = raySubject(game, game.primary, cast.hit);
+    if (!subject || subject.alive === false || !(subject.hp > 0)) return null;
+    if (blastPolicy(actor, subject) === 'friendly') return null;
+    return { kind: 'actor', targetId: actorIdOf(subject), target: subject, hit: cast.hit };
+  }
+  return null;
+}
+
+function prepareBeam(game, actor, input, dt) {
+  ensureActor(actor);
+  const beam = actor.drainBeam;
+  if (actor.alive === false) {
+    stopBeam(game, actor, 'death');
+    return;
+  }
+  if (input?.paused || game.paused) {
+    if (beam.state !== 'idle') stopBeam(game, actor, 'pause');
+    return;
+  }
+  const weapon = WEAPONS[actor.selected];
+  if (!weapon || weapon.kind !== 'beam') {
+    if (beam.state !== 'idle') stopBeam(game, actor, 'switched');
+    return;
+  }
+  if (actor.equipDelay > 0) return;
+  if (deployLocked(game, actor, actor.selected)) return;
+  if (!input?.fire) {
+    if (beam.state !== 'idle') {
+      actor.lanceLockTick = game.tick;
+      stopBeam(game, actor, 'released');
+    }
+    return;
+  }
+  const eyeHeight = SUITS[actor.armourId]?.eyeHeight || 1.7;
+  const { aim, eye } = muzzleOf(actor, input, eyeHeight);
+  const skipPrimary = game.primary == null || actor === game.primary;
+  const query = sweepContext(game, game.primary || actor, null, skipPrimary, actorIdOf(actor));
+  const short = castAimRay(eye, aim, weapon.range || 0, query);
+  let lock = classifyLock(game, actor, short);
+  if (!lock && beam.state !== 'idle') {
+    const far = castAimRay(eye, aim, 4096, query);
+    const still = classifyLock(game, actor, far);
+    const reason = still && still.targetId === beam.targetId ? 'out_of_range' : 'lost_target';
+    stopBeam(game, actor, reason);
+    return;
+  }
+  if (!lock) return;
+  if (beam.state !== 'idle' && beam.targetId !== lock.targetId) {
+    stopBeam(game, actor, 'lost_target');
+    return;
+  }
+  if (beam.state === 'idle') {
+    const minEnergy = weapon.minEnergy ?? 0.03;
+    if (!(actor.energy >= minEnergy - 1e-9)) return;
+    beam.state = 'active';
+    beam.targetId = lock.targetId;
+    beam.startedTick = game.tick;
+    game.events.push({
+      type: 'beam_started', tick: game.tick, shooterId: actorIdOf(actor), targetId: lock.targetId,
+    });
+  }
+  actor.beamTarget = lock;
+  actor.beamDemand = (weapon.drainPerSecond || 0) * dt;
+  actor.firing = true;
+  actor.lanceLockTick = game.tick;
+}
+
+function finalizeBeam(game, actor) {
+  if (!(actor.beamDemand > 0) || !actor.drainBeam || actor.drainBeam.state === 'idle') return;
+  const p = actor.beamFraction || 0;
+  actor.drainBeam.state = p > 0 ? 'active' : 'starved';
+  if (!game.pendingBeams) game.pendingBeams = [];
+  game.pendingBeams.push({
+    shooter: actor,
+    shooterId: actorIdOf(actor),
+    p,
+    paid: actor.beamPaid || 0,
+    target: actor.beamTarget,
+  });
+}
+
+function beamTargetAlive(beam) {
+  const subject = beam?.target?.target;
+  if (!subject) return false;
+  if (beam.target.kind === 'target') return subject.hp > 0 && !(subject.respawn > 0);
+  return subject.alive !== false && subject.hp > 0;
+}
+
+function sweepContext(game, player, motion, ownerGrace, ownerId) {
+  return {
+    targets: game.targets,
+    player,
+    playerMotion: motion,
+    ownerGrace,
+    solids: game.solids || [],
+    actors: game.actors || [],
+    ownerId,
+  };
+}
+
+function actorIdOf(actor) {
+  return actor?.id || 'player';
+}
+
+/**
+ * Atomic energy projectile. Debited against start-of-tick energy, before the allocator.
+ * Plasma is an ammo projectile on its own path. Rays and beams are separate paths.
+ */
+function tryBlaster(game, player, input, eyeHeight) {
+  if (!input.fire || player.alive === false) return;
+  const itemId = player.selected;
+  const weapon = WEAPONS[itemId];
+  if (!weapon || weapon.kind !== 'energyProjectile') return;
+  if (player.equipDelay > 0) return;
+  const clock = itemClock(player, itemId);
+  if (clock.cooldown > 0 || deployLocked(game, player, itemId)) return;
+  const minEnergy = weapon.minEnergy ?? weapon.energyPerShot;
+  if (!(player.energy >= minEnergy - 1e-9)) {
+    rejectShot(game, 'insufficient_energy', itemId);
+    return;
+  }
+  const ownerId = actorIdOf(player);
+  const owned = game.projectiles.reduce((count, projectile) => count + ((projectile.ownerId || 'player') === ownerId ? 1 : 0), 0);
+  if (owned >= LIMITS.maxProjectilesPerActor || game.projectiles.length >= LIMITS.maxProjectiles) {
+    rejectShot(game, 'projectile_cap', itemId);
+    return;
+  }
+  player.energy -= weapon.energyPerShot;
+  if (!(player.energy > 1e-12)) player.energy = 0;
+  clock.cooldown = weapon.shotInterval;
+  clock.shotIndex = (clock.shotIndex || 0) + 1;
+  game.cooldown = clock.cooldown;
+  const { aim, eye, muzzle } = muzzleOf(player, input, eyeHeight);
+  const blocked = sweepProjectile(eye, muzzle, weapon.radius, sweepContext(game, player, null, true, ownerId));
+  const velocity = {
+    x: aim.x * weapon.launchSpeed + player.velocity.x * weapon.inheritance,
+    y: aim.y * weapon.launchSpeed + player.velocity.y * weapon.inheritance,
+    z: aim.z * weapon.launchSpeed + player.velocity.z * weapon.inheritance,
+  };
+  if (blocked) {
+    const ghost = { id: null, weaponId: weapon.id, itemId: weapon.id, position: blocked.point };
+    game.events.push({
+      type: 'weapon_fired', tick: game.tick, itemId, shooterId: ownerId,
+      projectileId: null, energySpent: weapon.energyPerShot, ammoLeft: null,
+    });
+    applyBulletImpact(game, player, ghost, blocked, weapon);
+    return;
+  }
+  const projectile = {
+    id: game.nextId++,
+    weaponId: weapon.id,
+    itemId: weapon.id,
+    age: 0,
+    position: { ...muzzle },
+    aim: { ...aim },
+    shooterVelocity: { x: player.velocity.x, y: player.velocity.y, z: player.velocity.z },
+    velocity,
+    ownerId,
+    resting: false,
+    armed: true,
+  };
+  game.projectiles.push(projectile);
+  game.events.push({
+    type: 'weapon_fired', tick: game.tick, itemId, shooterId: ownerId,
+    projectileId: projectile.id, energySpent: weapon.energyPerShot, ammoLeft: null,
+  });
+}
+
+/**
+ * Ammo projectile with a blast. Debited before the allocator, same step as the blaster.
+ * A capped or empty shot spends nothing. A blocked muzzle detonates on the near face.
+ */
+function tryPlasma(game, player, input, eyeHeight) {
+  if (!input.fire || player.alive === false) return;
+  const itemId = player.selected;
+  const weapon = WEAPONS[itemId];
+  if (!weapon || weapon.kind !== 'ammoProjectile') return;
+  if (player.equipDelay > 0) return;
+  const clock = itemClock(player, itemId);
+  if (clock.cooldown > 0 || deployLocked(game, player, itemId)) return;
+  const resource = weapon.resource;
+  const ammo = resource ? (player.ammo?.[resource] ?? 0) : 0;
+  if (ammo < weapon.ammoPerShot) {
+    rejectShot(game, 'no_ammo', itemId);
+    return;
+  }
+  const ownerId = actorIdOf(player);
+  const owned = game.projectiles.reduce((count, projectile) => count + ((projectile.ownerId || 'player') === ownerId ? 1 : 0), 0);
+  if (owned >= LIMITS.maxProjectilesPerActor || game.projectiles.length >= LIMITS.maxProjectiles) {
+    rejectShot(game, 'projectile_cap', itemId);
+    return;
+  }
+  player.ammo[resource] = ammo - weapon.ammoPerShot;
+  clock.cooldown = weapon.shotInterval;
+  clock.shotIndex = (clock.shotIndex || 0) + 1;
+  game.cooldown = clock.cooldown;
+  const { aim, eye, muzzle } = muzzleOf(player, input, eyeHeight);
+  const blocked = sweepProjectile(eye, muzzle, weapon.radius, sweepContext(game, player, null, true, ownerId));
+  const velocity = {
+    x: aim.x * weapon.launchSpeed + player.velocity.x * weapon.inheritance,
+    y: aim.y * weapon.launchSpeed + player.velocity.y * weapon.inheritance,
+    z: aim.z * weapon.launchSpeed + player.velocity.z * weapon.inheritance,
+  };
+  const ammoLeft = player.ammo[resource];
+  if (blocked) {
+    const ghost = {
+      id: null, weaponId: weapon.id, itemId: weapon.id, ownerId,
+      position: { ...blocked.point }, age: 0,
+    };
+    game.events.push({
+      type: 'weapon_fired', tick: game.tick, itemId, shooterId: ownerId,
+      projectileId: null, energySpent: 0, ammoLeft,
+    });
+    detonateShell(game, player, ghost, blocked, { start: player.position, end: player.position, t: 1 }, weapon, { defer: true, timeOfImpact: 0 });
+    return;
+  }
+  const projectile = {
+    id: game.nextId++,
+    weaponId: weapon.id,
+    itemId: weapon.id,
+    age: 0,
+    position: { ...muzzle },
+    aim: { ...aim },
+    shooterVelocity: { x: player.velocity.x, y: player.velocity.y, z: player.velocity.z },
+    velocity,
+    ownerId,
+    resting: false,
+    armed: true,
+  };
+  game.projectiles.push(projectile);
+  game.events.push({
+    type: 'weapon_fired', tick: game.tick, itemId, shooterId: ownerId,
+    projectileId: projectile.id, energySpent: 0, ammoLeft,
+  });
+}
+
+/** Semi-automatic ray. The press is not queued when the rifle is waiting. */
+function tryRifle(game, player, input, eyeHeight) {
+  if (!input.firePressed || player.alive === false) return;
+  const itemId = player.selected;
+  const weapon = WEAPONS[itemId];
+  if (!weapon || weapon.kind !== 'ray') return;
+  if (player.equipDelay > 0) return;
+  const clock = itemClock(player, itemId);
+  if (clock.cooldown > 0 || deployLocked(game, player, itemId)) return;
+  if (weapon.requiresPack && player.pack !== weapon.requiresPack) {
+    rejectShot(game, 'pack_required', itemId);
+    return;
+  }
+  const minEnergy = weapon.minEnergy ?? 0;
+  if (!(player.energy >= minEnergy - 1e-9)) {
+    rejectShot(game, 'insufficient_energy', itemId);
+    return;
+  }
+  const cap = weapon.maxEnergy > 0 ? weapon.maxEnergy : 0;
+  const spent = Math.min(player.energy, cap);
+  player.energy -= spent;
+  if (!(player.energy > 1e-12)) player.energy = 0;
+  clock.cooldown = weapon.shotInterval;
+  clock.shotIndex = (clock.shotIndex || 0) + 1;
+  game.cooldown = clock.cooldown;
+  const rawDamage = cap > 0 ? weapon.maxDamage * spent / cap : 0;
+  const { aim, eye } = muzzleOf(player, input, eyeHeight);
+  const ownerId = actorIdOf(player);
+  const skipPrimary = game.primary == null || player === game.primary;
+  const cast = castAimRay(eye, aim, weapon.range || 0, sweepContext(game, player, null, skipPrimary, ownerId));
+  const subject = raySubject(game, player, cast.hit);
+  const friendly = Boolean(subject && blastPolicy(player, subject) === 'friendly');
+  const blocked = cast.hitKind === 'none' || cast.hitKind === 'solid' || cast.hitKind === 'terrain';
+  const reported = friendly || blocked ? 0 : rawDamage;
+  if (!game.pendingRays) game.pendingRays = [];
+  game.pendingRays.push({
+    shooter: player, shooterId: ownerId, weapon,
+    hit: cast.hit, rawDamage: reported,
+  });
+  game.events.push({
+    type: 'weapon_fired', tick: game.tick, itemId, shooterId: ownerId,
+    projectileId: null, energySpent: spent, ammoLeft: null,
+  });
+  game.events.push({
+    type: 'ray_fired', tick: game.tick, itemId, shooterId: ownerId,
+    origin: { ...eye }, end: { ...cast.end },
+    hitKind: cast.hitKind, hitId: cast.hitId, energySpent: spent, rawDamage: reported,
+  });
+}
+
+function raySubject(game, player, hit) {
+  if (!hit) return null;
+  if (hit.kind === 'player') return player;
+  if (hit.kind === 'actor') return (game.actors || []).find((entry) => entry.id === hit.actorId) || null;
+  return null;
 }
 
 function tryFire(game, player, input, dt, eyeHeight) {
   if (!input.fire || player.alive === false) return;
   const itemId = player.selected || 'disc';
+  if (itemId === 'finder') return;
   const weapon = WEAPONS[itemId];
   if (!weapon) {
     rejectShot(game, 'not_implemented', itemId);
@@ -762,13 +1208,14 @@ function tryFire(game, player, input, dt, eyeHeight) {
     if (game.toolReject) rejectShot(game, game.toolReject, itemId);
     return;
   }
+  if (weapon.kind === 'energyProjectile' || weapon.kind === 'ray' || weapon.kind === 'beam' || weapon.kind === 'ammoProjectile' || weapon.kind === 'unimplemented') return;
   if (player.equipDelay > 0) {
     rejectShot(game, 'equipping', itemId);
     return;
   }
   if (weapon.spinUp > 0 && (player.spin || 0) + 1e-12 < weapon.spinUp) return;
   const clock = itemClock(player, itemId);
-  if (clock.cooldown > 0) {
+  if (clock.cooldown > 0 || deployLocked(game, player, itemId)) {
     rejectShot(game, 'cooldown', itemId);
     return;
   }
@@ -805,7 +1252,20 @@ function tryFire(game, player, input, dt, eyeHeight) {
   if (blocked && weapon.id === 'disc') {
     const origin = shiftOrigin(blocked.point, blocked.normal);
     game.events.push({ type: 'impact', tick: game.tick, position: { ...origin }, blockedMuzzle: true });
-    explodeDisc(game, player, origin, blocked.normal, { start: player.position, end: player.position, t: 1 });
+    enqueueExplosion(game, {
+      sourceId: null,
+      sourceKind: 'disc',
+      ownerId: player.id || 'player',
+      teamId: player.teamId,
+      origin,
+      normal: blocked.normal,
+      maxDamage: DISC.maxDamage,
+      radius: DISC.blastRadius,
+      maxImpulse: DISC.maxImpulse,
+      causeExplosionId: null,
+      timeOfImpact: 0,
+      motion: { start: { ...player.position }, end: { ...player.position }, t: 1 },
+    });
     return;
   }
   if (blocked && weapon.id === 'chaingun') {
@@ -881,6 +1341,10 @@ function planTool(game, player, input, dt, eyeHeight) {
   if (!weapon || weapon.kind !== 'tool') return;
   if (player.equipDelay > 0) {
     game.toolReject = 'equipping';
+    return;
+  }
+  if (deployLocked(game, player, player.selected)) {
+    game.toolReject = 'cooldown';
     return;
   }
   const { aim, muzzle } = muzzleOf(player, input, eyeHeight);
@@ -985,18 +1449,58 @@ export function beginCombatTick(game, player, input = {}, dt = 1 / 120, eyeHeigh
   trySelect(game, player, input);
   tryShield(game, player, input);
   tryMedkit(game, player, input);
-  if (input.fire) interruptMedkit(game, player, 'fire');
+  if (countsAsFiring(player, input)) interruptMedkit(game, player, 'fire');
+  game.primary = player;
+  const combatants = [player, ...(game.actors || []).filter((actor) => actor && actor !== player)];
+  for (const actor of combatants) {
+    ensureActor(actor);
+    actor.firing = false;
+    actor.beamDemand = 0;
+    actor.beamPaid = 0;
+    actor.beamFraction = 0;
+    actor.absorbedThisTick = false;
+  }
+  tryBlaster(game, player, input, eyeHeight);
+  tryPlasma(game, player, input, eyeHeight);
+  tryRifle(game, player, input, eyeHeight);
+  for (const actor of combatants) {
+    const actorInput = actor === player ? input : (actor.control || {});
+    prepareBeam(game, actor, actorInput, dt);
+  }
+  dispatchFinder(game, player, 'edges', input);
   planTool(game, player, input, dt, eyeHeight);
-  allocateSuitEnergy(game, player, input, dt);
+  fundActor(game, player, input, dt);
+  for (const actor of combatants) {
+    if (actor !== player && actor.beamDemand > 0) fundActor(game, actor, actor.control || {}, dt);
+  }
+  for (const actor of combatants) finalizeBeam(game, actor);
   const held = WEAPONS[player.selected];
   if (held?.id === 'chaingun' && input.fire && !(player.equipDelay > 0)) player.spin = (player.spin || 0) + dt;
   else player.spin = 0;
   tryFire(game, player, input, dt, eyeHeight);
+  resolveHandGrenade(game, player, input, eyeHeight);
+  resolveMineThrow(game, player, input, eyeHeight);
+  resolveBeaconPlacement(game, player, input, eyeHeight);
+  resolveBeaconRemoval(game, player, input, eyeHeight);
   return game;
 }
 
 function applyBulletImpact(game, player, projectile, hit, weapon) {
   const point = hit.point || projectile.position;
+  if (hit.kind === 'actor') {
+    const actor = (game.actors || []).find((entry) => entry.id === hit.actorId);
+    if (!actor || actor.alive === false || !(actor.hp > 0)) return;
+    if (blastPolicy(player, actor) === 'friendly') {
+      game.events.push({
+        type: 'impact', tick: game.tick, position: { ...point },
+        projectileId: projectile.id, kind: 'actor', itemId: weapon.id,
+        blastRadius: 0, damage: 0, hitId: actor.id,
+      });
+      return;
+    }
+    applyHostileDamage(game, actor, weapon.maxDamage, { itemId: weapon.id, projectileId: projectile.id });
+    return;
+  }
   if (hit.kind === 'target') {
     const target = (game.targets || []).find((entry) => entry.id === hit.targetId);
     if (target && target.hp > 0 && target.respawn <= 0) {
@@ -1027,8 +1531,11 @@ function applyBulletImpact(game, player, projectile, hit, weapon) {
   }
   if (hit.kind === 'player' && player.alive !== false) {
     const hpDamage = Math.min(player.hp, weapon.maxDamage);
-    if (weapon.maxDamage > 0) player.lastDamageAt = game.simTime || 0;
-    if (player.medkit && weapon.maxDamage > 0) interruptMedkit(game, player, 'damage');
+    if (weapon.maxDamage > 0) {
+      player.lastDamageAt = game.simTime || 0;
+      if (player.medkit) interruptMedkit(game, player, 'damage');
+      interruptPatchHeal(game, player);
+    }
     player.hp -= hpDamage;
     player.lastDamageTick = game.tick;
     game.events.push({
@@ -1039,14 +1546,20 @@ function applyBulletImpact(game, player, projectile, hit, weapon) {
     if (player.hp <= 0) killPlayer(game, player, 'chaingun');
     return;
   }
-  game.events.push({
+  const impact = {
     type: 'impact', tick: game.tick, position: { ...point },
     projectileId: projectile.id, kind: hit.kind, itemId: weapon.id, blastRadius: 0,
-  });
+  };
+  if (weapon.id === 'blaster') {
+    impact.damage = 0;
+    impact.hitId = hit.id ?? null;
+    impact.hitKind = hit.kind;
+  }
+  game.events.push(impact);
 }
 
 /** Shell detonation. A lifetime timeout uses the projectile position, not a surface bias. Owner grace is not consulted. */
-export function detonateShell(game, player, projectile, hit = null, motion = null, weapon = WEAPONS[projectile.weaponId] || DISC) {
+export function detonateShell(game, player, projectile, hit = null, motion = null, weapon = WEAPONS[projectile.weaponId] || DISC, options = {}) {
   const timedOut = !hit || hit.kind === 'lifetime' || !hit.normal;
   const origin = timedOut ? { ...projectile.position } : shiftOrigin(hit.point, hit.normal);
   const pose = motion || { start: player.position, end: player.position, t: hit?.t ?? 1 };
@@ -1060,6 +1573,23 @@ export function detonateShell(game, player, projectile, hit = null, motion = nul
       projectileId: projectile.id, kind: hit?.kind || 'lifetime', itemId: weapon.id,
       blastRadius: weapon.blastRadius,
     });
+  }
+  if (options.defer) {
+    enqueueExplosion(game, {
+      sourceId: projectile.id,
+      sourceKind: weapon.id,
+      ownerId: projectile.ownerId || player.id || 'player',
+      teamId: projectile.teamId ?? player.teamId,
+      origin,
+      normal: hit?.normal || null,
+      maxDamage: weapon.maxDamage,
+      radius: weapon.blastRadius,
+      maxImpulse: weapon.maxImpulse,
+      causeExplosionId: null,
+      timeOfImpact: options.timeOfImpact ?? hit?.t ?? 1,
+      motion: pose,
+    });
+    return origin;
   }
   explodeDisc(game, player, origin, hit?.normal || null, pose, weapon);
   return origin;
@@ -1088,10 +1618,13 @@ function flyBullet(game, projectile, weapon, dt, player, motion) {
     game.events.push({ type: 'projectile_expired', tick: game.tick, projectileId: projectile.id, position: { ...from }, reason: 'bounds' });
     return { action: 'remove' };
   }
-  const hit = sweepProjectile(from, to, weapon.radius, {
-    targets: game.targets, player, playerMotion: motion, ownerGrace: true, solids: game.solids || [],
-  });
-  if (hit) return { action: 'bullet', hit, t: projectile.age + hit.t * step };
+  const withinGrace = projectile.age < weapon.ownerGrace;
+  const worldHit = sweepProjectile(from, to, weapon.radius, sweepContext(game, player, motion, withinGrace, projectile.ownerId || 'player'));
+  const bodyHit = earliestThrowableHit(from, to, weapon.radius, game);
+  if (bodyHit && (!worldHit || bodyHit.t < worldHit.t - 1e-9)) {
+    return { action: 'chip', hit: bodyHit, t: projectile.age + bodyHit.t * step };
+  }
+  if (worldHit) return { action: 'bullet', hit: worldHit, t: projectile.age + worldHit.t * step };
   if (outsideWorld(to)) {
     game.events.push({ type: 'projectile_expired', tick: game.tick, projectileId: projectile.id, position: { ...from }, reason: 'bounds' });
     return { action: 'remove' };
@@ -1142,9 +1675,14 @@ function flyExplosive(game, projectile, weapon, dt, player, motion) {
       return { action: 'remove' };
     }
     const withinGrace = projectile.age < weapon.ownerGrace;
-    const hit = sweepProjectile(projectile.position, chord.position, weapon.radius, {
+    let hit = sweepProjectile(projectile.position, chord.position, weapon.radius, {
       targets: game.targets, player, playerMotion: motion, ownerGrace: withinGrace, solids: game.solids || [],
     });
+    const bodyHit = earliestThrowableHit(projectile.position, chord.position, weapon.radius, game);
+    if (bodyHit) {
+      const bodyAge = projectile.age + bodyHit.t * left;
+      if (bodyAge + 1e-12 >= weapon.armingDelay && (!hit || bodyHit.t < hit.t - 1e-9)) hit = bodyHit;
+    }
     const impactAge = hit ? projectile.age + hit.t * left : projectile.age + left;
     const playerTooSoon = hit?.kind === 'player' && impactAge < weapon.ownerGrace;
     if (hit && !playerTooSoon) {
@@ -1211,6 +1749,304 @@ function flyExplosive(game, projectile, weapon, dt, player, motion) {
   return { action: 'keep' };
 }
 
+function damagePracticeTarget(game, target, raw, itemId) {
+  if (!target || target.respawn > 0 || !(target.hp > 0) || !(raw > 0)) return;
+  const hpDamage = Math.min(target.hp, raw);
+  target.hp -= hpDamage;
+  if (target.hp <= 0) {
+    target.hp = 0;
+    target.respawn = 2.2;
+    game.hits++;
+  }
+  game.events.push({
+    type: 'damage_applied', tick: game.tick, targetId: target.id, kind: 'practice',
+    self: false, rawDamage: raw, absorbed: 0, hpDamage, itemId,
+    position: { ...target.position },
+  });
+}
+
+/** Ray hits land at time 0, before projectile contacts. */
+function applyQueuedRays(game, player) {
+  const rays = game.pendingRays || [];
+  game.pendingRays = [];
+  for (const ray of rays) {
+    if (!(ray.rawDamage > 0) || !ray.hit) continue;
+    if (ray.hit.kind === 'target') {
+      const target = (game.targets || []).find((entry) => entry.id === ray.hit.targetId);
+      damagePracticeTarget(game, target, ray.rawDamage, ray.weapon.id);
+      continue;
+    }
+    const subject = raySubject(game, player, ray.hit);
+    if (!subject || subject.alive === false) continue;
+    if (blastPolicy(ray.shooter, subject) === 'friendly') continue;
+    applyHostileDamage(game, subject, ray.rawDamage, { itemId: ray.weapon.id });
+  }
+}
+
+/** Lance ticks land at time 0, after rays and before projectile contacts. Shooter id order. */
+function applyQueuedBeams(game) {
+  const beams = (game.pendingBeams || []).slice()
+    .sort((a, b) => String(a.shooterId).localeCompare(String(b.shooterId)));
+  game.pendingBeams = [];
+  const dead = new Set();
+  const weapon = WEAPONS.drainLance;
+  for (const beam of beams) {
+    const key = beam.target?.targetId;
+    if (!beamTargetAlive(beam) || dead.has(key)) {
+      const paid = beam.paid || 0;
+      if (paid > 0) beam.shooter.energy = Math.min(1, (beam.shooter.energy || 0) + paid);
+      beam.shooter.beamPaid = 0;
+      stopBeam(game, beam.shooter, 'target_dead');
+      continue;
+    }
+    const subject = beam.target.target;
+    const p = beam.p || 0;
+    if (p > 0) {
+      const raw = (weapon.maxDamage / 120) * p;
+      if (beam.target.kind === 'target') {
+        damagePracticeTarget(game, subject, raw, weapon.id);
+      } else {
+        applyHostileDamage(game, subject, raw, { itemId: weapon.id });
+        const disrupt = ((weapon.disruptPerSecond || 0) / 120) * p;
+        const before = Math.max(0, subject.energy || 0);
+        const removed = Math.min(before, disrupt);
+        subject.energy = before - removed;
+        if (!(subject.energy > 1e-12)) subject.energy = 0;
+        if (removed > 0) {
+          subject.lastDisruptedTick = game.tick;
+          game.events.push({
+            type: 'energy_disrupted', tick: game.tick,
+            targetId: key, shooterId: beam.shooterId, amount: removed,
+          });
+        }
+        if (subject.shieldActive && !(subject.energy > 1e-12)) {
+          subject.energy = 0;
+          for (const event of settlePackFunding(subject, 1, game.tick).events) game.events.push(event);
+        }
+      }
+    }
+    if (!beamTargetAlive(beam)) {
+      dead.add(key);
+      stopBeam(game, beam.shooter, 'target_dead');
+    }
+  }
+}
+
+function compareToi(a, b) {
+  const dt = (a.timeOfImpact ?? 1) - (b.timeOfImpact ?? 1);
+  if (dt !== 0) return dt;
+  return (Number(a.sourceId) || 0) - (Number(b.sourceId) || 0);
+}
+
+/** One FIFO record. Chains during resolve append to the live queue; everything else waits in incoming. */
+export function enqueueExplosion(game, spec) {
+  if (!game.explosionIncoming) game.explosionIncoming = [];
+  if (!game.explosionQueue) game.explosionQueue = [];
+  const entry = {
+    id: game.nextId++,
+    sourceId: spec.sourceId,
+    sourceKind: spec.sourceKind,
+    ownerId: spec.ownerId,
+    teamId: spec.teamId ?? null,
+    origin: { ...spec.origin },
+    normal: spec.normal ? { ...spec.normal } : null,
+    maxDamage: spec.maxDamage,
+    radius: spec.radius,
+    maxImpulse: spec.maxImpulse,
+    causeExplosionId: spec.causeExplosionId ?? null,
+    timeOfImpact: spec.timeOfImpact ?? 1,
+    motion: spec.motion || null,
+  };
+  if (game._resolvingExplosions) game.explosionQueue.push(entry);
+  else game.explosionIncoming.push(entry);
+  return entry;
+}
+
+function evaluateExtraActors(game, player, entry, weapon) {
+  const actors = game.actors;
+  if (!actors || actors.length === 0 || !(weapon.blastRadius > 0)) return;
+  const selfId = player.id || 'player';
+  const selfBlast = (entry.ownerId || selfId) === selfId;
+  const attacker = selfBlast ? player : { teamId: entry.teamId || 'hostile' };
+  const origin = entry.origin;
+  for (const actor of actors) {
+    if (!actor || actor === player || actor.alive === false || !(actor.hp > 0)) continue;
+    if (actor.id === selfId) continue;
+    const capsule = capsuleOf(actor);
+    const centre = lerp(capsule.a, capsule.b, 0.5);
+    const axisClosest = closestOnSegment(origin, capsule.a, capsule.b).point;
+    const axisDistance = Math.max(0, length(sub(origin, axisClosest)) - capsule.radius);
+    const f = clamp(1 - axisDistance / weapon.blastRadius, 0, 1);
+    const coverage = f > 0 ? coverageOfPoints(origin, playerSamples(capsule), null, game.targets || [], game.solids || []) : 0;
+    let raw = weapon.maxDamage * f * coverage;
+    let impulseScale = weapon.maxImpulse * f * coverage / capsule.blastMass;
+    const subjectSelf = actor.id != null && actor.id === entry.ownerId;
+    const policy = blastPolicy(attacker, actor, subjectSelf);
+    if (policy === 'friendly') {
+      raw = 0;
+      impulseScale = 0;
+    }
+    if (!(raw > 0 || impulseScale > 0)) continue;
+    let hpRaw = raw;
+    let absorbed = 0;
+    if (raw > 0) actor.lastDamageAt = game.simTime || 0;
+    if (policy === 'hostile' && raw > 0) {
+      const diverted = divertShield(game, actor, raw);
+      absorbed = diverted.absorbed;
+      hpRaw = diverted.hpDamage;
+    }
+    const hpDamage = Math.min(actor.hp, Math.max(0, hpRaw));
+    actor.hp -= hpDamage;
+    if (actor.hp <= 0) {
+      actor.hp = 0;
+      actor.alive = false;
+    }
+    let direction = normalise(sub(centre, origin));
+    if (!direction && entry.normal) direction = normalise(entry.normal);
+    if (!direction) direction = { x: 0, y: 1, z: 0 };
+    const impulse = scale(direction, impulseScale);
+    if (!actor.velocity) actor.velocity = { x: 0, y: 0, z: 0 };
+    actor.velocity.x += impulse.x;
+    actor.velocity.y += impulse.y;
+    actor.velocity.z += impulse.z;
+    game.events.push({
+      type: 'damage_applied', tick: game.tick, explosionId: entry.id, causeExplosionId: entry.causeExplosionId ?? null,
+      targetId: actor.id, kind: 'actor', self: subjectSelf, position: { ...origin },
+      rawDamage: raw, absorbed, hpDamage, distance: axisDistance, falloff: f, coverage, itemId: weapon.id,
+    });
+    if (impulse.x || impulse.y || impulse.z) {
+      game.events.push({
+        type: 'impulse_applied', tick: game.tick, explosionId: entry.id, causeExplosionId: entry.causeExplosionId ?? null,
+        targetId: actor.id, position: { ...origin }, impulse: { ...impulse },
+        rawDamage: raw, distance: axisDistance, falloff: f, coverage,
+      });
+    }
+  }
+}
+
+function resolveOneExplosion(game, player, entry) {
+  if (entry.sourceKind === 'handGrenade' || entry.sourceKind === 'mine') {
+    game.events.push({
+      type: 'throwable_detonated',
+      tick: game.tick,
+      kind: entry.sourceKind,
+      id: entry.sourceId,
+      explosionId: entry.id,
+      causeExplosionId: entry.causeExplosionId,
+      position: { ...entry.origin },
+    });
+  }
+  const weapon = {
+    id: entry.sourceKind,
+    maxDamage: entry.maxDamage,
+    blastRadius: entry.radius,
+    maxImpulse: entry.maxImpulse,
+  };
+  const selfId = player.id || 'player';
+  explodeDisc(game, player, entry.origin, entry.normal, entry.motion, weapon, {
+    explosionId: entry.id,
+    self: (entry.ownerId || selfId) === selfId,
+    attackerTeam: entry.teamId,
+    queue: true,
+    causeExplosionId: entry.causeExplosionId,
+  });
+  evaluateExtraActors(game, player, entry, weapon);
+  applyBlastPointTargets(game, entry);
+}
+
+/**
+ * Carry-over stays at the head. This tick's primaries are sorted by (TOI, sourceId)
+ * and follow it. Chains append. Bullet chips and proximity triggers join by TOI
+ * and do not spend the 128 budget.
+ */
+export function resolveExplosionQueue(game, player, motion = null) {
+  const incoming = game.explosionIncoming || [];
+  game.explosionIncoming = [];
+  incoming.sort(compareToi);
+  const carried = (game.explosionQueue || []).slice();
+  const queue = carried.concat(incoming);
+  game.explosionQueue = queue;
+  const carriedCount = carried.length;
+  let primaryEnd = queue.length;
+  const chips = (game._pendingChips || []).slice().sort(compareToi);
+  const triggers = game._pendingTriggers || [];
+  let index = 0;
+  let resolved = 0;
+  let chipIndex = 0;
+  let triggersFlushed = false;
+  const budget = THROWABLES.shared.explosionsPerTick;
+  const pose = motion ? { start: { ...motion.start }, end: { ...motion.end }, t: 1 } : null;
+  game._resolvingExplosions = true;
+  game._queueInsert = (entry, mode) => {
+    const removed = queue.pop();
+    if (removed !== entry && removed) queue.push(removed);
+    if (mode !== 'toi') {
+      queue.push(entry);
+      return;
+    }
+    let at = index;
+    while (at < primaryEnd && compareToi(queue[at], entry) <= 0) at++;
+    queue.splice(at, 0, entry);
+    primaryEnd += 1;
+  };
+  const flushTriggers = () => {
+    if (triggersFlushed) return;
+    triggersFlushed = true;
+    for (const trig of triggers) {
+      if (!trig.mine || trig.mine.destroyed || trig.mine._explosionQueued) continue;
+      queueMineExplosion(game, trig.mine, {
+        causeExplosionId: null,
+        timeOfImpact: 1,
+        place: 'toi',
+        actorId: trig.actorId,
+        motion: pose,
+      });
+    }
+  };
+  const applyChip = (chip) => {
+    applyThrowableChip(game, chip);
+  };
+  try {
+    while (resolved < budget && index < queue.length) {
+      if (index >= carriedCount && index < primaryEnd) {
+        while (chipIndex < chips.length && index < queue.length && index < primaryEnd
+            && compareToi(chips[chipIndex], queue[index]) <= 0) {
+          if (chips[chipIndex].timeOfImpact >= 1) flushTriggers();
+          applyChip(chips[chipIndex]);
+          chipIndex += 1;
+        }
+        if (index < queue.length && queue[index].timeOfImpact >= 1) flushTriggers();
+      } else if (index >= primaryEnd) {
+        while (chipIndex < chips.length) {
+          applyChip(chips[chipIndex]);
+          chipIndex += 1;
+        }
+        flushTriggers();
+      }
+      if (index >= queue.length) break;
+      resolveOneExplosion(game, player, queue[index]);
+      index += 1;
+      resolved += 1;
+    }
+    while (chipIndex < chips.length) {
+      applyChip(chips[chipIndex]);
+      chipIndex += 1;
+    }
+    if (!triggersFlushed && index >= carriedCount) flushTriggers();
+    while (resolved < budget && index < queue.length) {
+      resolveOneExplosion(game, player, queue[index]);
+      index += 1;
+      resolved += 1;
+    }
+    game.explosionQueue = queue.slice(index);
+  } finally {
+    game._resolvingExplosions = false;
+    delete game._queueInsert;
+    delete game._pendingChips;
+    delete game._pendingTriggers;
+  }
+}
+
 /** Advance projectiles, then apply at most one explosion evaluation per actor per blast. */
 function flushDamageQueue(game, player) {
   const queue = game.damageQueue || [];
@@ -1245,6 +2081,8 @@ function damageActor(game, actor, raw) {
 
 export function endCombatTick(game, player, dt = 1 / 120, motion = null) {
   if (game.phase === 'complete' || game.phase === 'failed' || player.alive === false) return game;
+  applyQueuedRays(game, player);
+  applyQueuedBeams(game);
   flushDamageQueue(game, player);
   if (player.alive === false) return game;
   const start = motion?.start || player.position;
@@ -1269,9 +2107,11 @@ export function endCombatTick(game, player, dt = 1 / 120, motion = null) {
         continue;
       }
       const withinGrace = projectile.age < DISC.ownerGrace;
-      const hit = sweepProjectile(from, to, DISC.radius, {
+      const worldHit = sweepProjectile(from, to, DISC.radius, {
         targets: game.targets, player, playerMotion, ownerGrace: withinGrace, solids: game.solids || [],
       });
+      const bodyHit = earliestThrowableHit(from, to, DISC.radius, game);
+      const hit = bodyHit && (!worldHit || bodyHit.t < worldHit.t - 1e-9) ? bodyHit : worldHit;
       const playerTooSoon = hit?.kind === 'player' && projectile.age + hit.t * step < DISC.ownerGrace;
       if (hit && !playerTooSoon) {
         impacts.push({ t: projectile.age + hit.t * step, projectile, hit, weapon: DISC, kind: 'disc' });
@@ -1292,10 +2132,28 @@ export function endCombatTick(game, player, dt = 1 / 120, motion = null) {
       : flyBullet(game, projectile, weapon, dt, player, playerMotion);
     if (flown.action === 'keep') kept.push(projectile);
     else if (flown.action === 'detonate') impacts.push({ t: flown.t, projectile, hit: flown.hit, weapon, kind: 'shell' });
-    else if (flown.action === 'bullet') impacts.push({ t: flown.t, projectile, hit: flown.hit, weapon, kind: 'bullet' });
+    else if (flown.action === 'bullet') {
+      const kind = weapon.blastRadius > 0 ? 'shell' : 'bullet';
+      impacts.push({ t: flown.t, projectile, hit: flown.hit, weapon, kind });
+    }
+    else if (flown.action === 'chip') impacts.push({ t: flown.t, projectile, hit: flown.hit, weapon, kind: 'chip' });
   }
   impacts.sort((a, b) => a.t - b.t || a.projectile.id - b.projectile.id);
+  game._pendingChips = [];
   for (const impact of impacts) {
+    if (impact.kind === 'chip') {
+      game._pendingChips.push({
+        timeOfImpact: impact.hit.t ?? 1,
+        sourceId: impact.projectile.id,
+        ownerId: impact.projectile.ownerId || player.id || 'player',
+        teamId: impact.projectile.teamId ?? player.teamId,
+        damage: impact.weapon.maxDamage,
+        targetKind: impact.hit.bodyKind,
+        targetId: impact.hit.bodyId,
+        motion: { start, end, t: impact.hit.t ?? 1 },
+      });
+      continue;
+    }
     if (impact.kind === 'bullet') {
       applyBulletImpact(game, player, impact.projectile, impact.hit, impact.weapon);
       continue;
@@ -1309,15 +2167,46 @@ export function endCombatTick(game, player, dt = 1 / 120, motion = null) {
           projectileId: impact.projectile.id, kind: hit.kind,
         });
       }
-      explodeDisc(game, player, origin, hit.normal, { start, end, t: hit.t });
+      enqueueExplosion(game, {
+        sourceId: impact.projectile.id,
+        sourceKind: 'disc',
+        ownerId: impact.projectile.ownerId || player.id || 'player',
+        teamId: impact.projectile.teamId ?? player.teamId,
+        origin,
+        normal: hit.normal,
+        maxDamage: DISC.maxDamage,
+        radius: DISC.blastRadius,
+        maxImpulse: DISC.maxImpulse,
+        causeExplosionId: null,
+        timeOfImpact: hit.t ?? 1,
+        motion: { start, end, t: hit.t ?? 1 },
+      });
       continue;
     }
-    detonateShell(game, player, impact.projectile, impact.hit, { start, end, t: impact.hit?.t ?? 1 }, impact.weapon);
+    detonateShell(game, player, impact.projectile, impact.hit, { start, end, t: impact.hit?.t ?? 1 }, impact.weapon, {
+      defer: true,
+      timeOfImpact: impact.hit?.t ?? 1,
+    });
   }
   game.projectiles = kept;
-  if (player.alive !== false && !game.events.some((event) => event.type === 'damage_applied' && event.kind === 'player' && event.rawDamage > 0)) {
+  advanceThrowables(game, player, dt, { start, end });
+  resolveExplosionQueue(game, player, { start, end });
+  const primaryId = actorIdOf(player);
+  const hurtPrimary = game.events.some((event) => event.type === 'damage_applied' && event.kind === 'player' && event.rawDamage > 0
+    && (event.targetId === 'player' || event.targetId === primaryId));
+  if (hurtPrimary) interruptPatchHeal(game, player);
+  if (player.alive !== false && !hurtPrimary) {
     advanceMedkit(game, player, dt);
+    advancePatchHeal(game, player, dt);
   }
+  for (const actor of game.actors || []) {
+    if (!actor || actor === player || actor.alive === false) continue;
+    const hurt = game.events.some((event) => event.type === 'damage_applied' && event.rawDamage > 0 && event.targetId === actor.id);
+    if (!hurt) advanceMedkit(game, actor, dt);
+  }
+  dispatchFinder(game, player, 'ray');
+  dispatchFinder(game, player, 'finish');
+  dispatchFinder(game, player, 'present');
   return game;
 }
 
@@ -1325,4 +2214,54 @@ export function ensureTargetCombat(target) {
   if (target.maxHp == null) target.maxHp = PRACTICE_TARGET_HP;
   if (target.hp == null) target.hp = target.maxHp;
   return target;
+}
+
+/**
+ * Side-effect-free grenade/mortar path for the ballistic helper.
+ * One 1/120 s ballisticChord per step, then the same static sweep D uses
+ * (terrain, floors and box solids). Stops at the first contact, at lifetime,
+ * or on world exit. Does not bounce, arm, detonate, emit events, or mutate
+ * `projectile`. Actors and mines are not queried.
+ */
+export function traceProjectilePath(projectile, world = {}) {
+  const dt = 1 / 120;
+  const gravity = projectile.gravity ?? 0;
+  const radius = projectile.radius;
+  const lifetime = projectile.lifetime ?? 10;
+  let position = { x: projectile.position.x, y: projectile.position.y, z: projectile.position.z };
+  let velocity = {
+    x: projectile.velocity.x, y: projectile.velocity.y, z: projectile.velocity.z,
+  };
+  const solids = world.solids || [];
+  let age = 0;
+  const limit = Math.ceil(lifetime / dt) + 1;
+  for (let step = 0; step < limit && age < lifetime - 1e-12; step++) {
+    const left = Math.min(dt, lifetime - age);
+    if (outsideWorld(position)) return { contact: null, age, position, reason: 'bounds' };
+    const chord = ballisticChord(position, velocity, left, gravity);
+    const best = sweepProjectile(position, chord.position, radius, {
+      targets: [], player: null, ownerGrace: true, solids,
+    });
+    if (best) {
+      const impactAge = age + best.t * left;
+      return {
+        contact: {
+          point: best.point ? { x: best.point.x, y: best.point.y, z: best.point.z } : lerp(position, chord.position, best.t),
+          normal: best.normal ? { x: best.normal.x, y: best.normal.y, z: best.normal.z } : null,
+          kind: best.kind || 'solid',
+          id: best.id ?? null,
+          age: impactAge,
+          tick: step,
+        },
+        age: impactAge,
+        position: lerp(position, chord.position, best.t),
+        reason: 'contact',
+      };
+    }
+    if (outsideWorld(chord.position)) return { contact: null, age, position, reason: 'bounds' };
+    position = chord.position;
+    velocity = chord.velocity;
+    age += left;
+  }
+  return { contact: null, age, position, reason: 'lifetime' };
 }

@@ -4,8 +4,9 @@
  */
 import { heightAt } from './terrain.js';
 import { bases, inStartRegion } from './levels/relay-valley.js';
-import { AMMO_CAPACITY, SUITS, WEAPONS } from './weapons.js';
-import { applyPreset, defaultPresetRecord, normalisePreset, sameEquipment, validateLoadout } from './loadouts.js';
+import { SUITS, WEAPONS } from './weapons.js';
+import { applyPreset, defaultPresetRecord, handCapacity, normalisePreset, refitHandPools, sameEquipment, validateLoadout } from './loadouts.js';
+import { advanceDeployerRestock, ammoCapacity, packIdOf } from './packs.js';
 import { createPlayer } from './physics.js';
 import { resetGame } from './game.js';
 import {
@@ -137,6 +138,21 @@ function makeRefit(game, actor) {
   };
 }
 
+/**
+ * Friendly service volume owns the use key, including when the station will
+ * deny the press. An enemy volume does not.
+ */
+export function stationClaimsUse(game, actor) {
+  if (!actor?.position || actor.teamId == null) return false;
+  for (const station of game?.stations || []) {
+    if (!station || station.teamId !== actor.teamId) continue;
+    const layout = layoutById(station.id);
+    if (!layout?.service) continue;
+    if (inHorizontalRect(actor.position.x, actor.position.z, layout.service)) return true;
+  }
+  return false;
+}
+
 /** Latch one manual refit edge. Invalid presses deny and do not arm a timer. */
 export function noteRefitPress(game, actor, input) {
   if (!input?.refitPressed || !actor || actor.refit) return;
@@ -182,7 +198,7 @@ export function queuePreset(actor, preset) {
   return { ok: true, changed: true, preset: next, cancelled };
 }
 
-function grantSupply(actor) {
+function grantSupply(actor, game) {
   const suit = SUITS[actor.armourId] || SUITS.light;
   const rate = suit.maxHp * 0.2;
   const room = Math.max(0, actor.maxHp - actor.hp);
@@ -217,6 +233,23 @@ function grantSupply(actor) {
     actor.ammo[resource] = ammo;
     actor.ammoFrac[resource] = frac;
   }
+  if (actor.hand) {
+    if (!actor.handSupply) actor.handSupply = { handGrenade: 0, mine: 0, beacon: 0 };
+    const pools = handCapacity(actor.armourId, packIdOf(actor));
+    for (const key of ['handGrenade', 'mine', 'beacon']) {
+      const cap = pools[key];
+      if (!(cap > 0)) continue;
+      let frac = (actor.handSupply[key] || 0) + cap;
+      let count = actor.hand[key] || 0;
+      while (frac >= SUPPLY_SCALE && count < cap) {
+        count += 1;
+        frac -= SUPPLY_SCALE;
+      }
+      if (count >= cap) frac = 0;
+      actor.hand[key] = count;
+      actor.handSupply[key] = frac;
+    }
+  }
   if ((actor.medkits || 0) < 1) {
     actor.medkitSupplyTicks = (actor.medkitSupplyTicks || 0) + 1;
     if (actor.medkitSupplyTicks >= SUPPLY_SCALE) {
@@ -224,14 +257,21 @@ function grantSupply(actor) {
       actor.medkitSupplyTicks = 0;
     }
   } else actor.medkitSupplyTicks = 0;
+  advanceDeployerRestock(game, actor);
 }
 
-function resetSupply(actor) {
+function resetSupply(actor, options = {}) {
   actor.serviceTicks = 0;
   actor.serviceStationId = null;
   actor.hpAcc = 0;
   actor.ammoFrac = {};
   actor.medkitSupplyTicks = 0;
+  if (actor.handSupply) actor.handSupply = { handGrenade: 0, mine: 0, beacon: 0 };
+  // Pause keeps deployer restock progress. Every other break starts it over.
+  if (!options.keepPackRestock && actor.packRestockTicks) {
+    actor.packRestockTicks = 0;
+    actor.packRestockHeld = false;
+  }
 }
 
 function finishRefit(game, actor, station) {
@@ -242,7 +282,8 @@ function finishRefit(game, actor, station) {
     cancelRefit(game, actor, 'preset_changed');
     return;
   }
-  const valid = validateLoadout(preset.armourId, { items: preset.items, pack: preset.packId, medkits: 0 });
+  const registry = game.packRegistry || null;
+  const valid = validateLoadout(preset.armourId, { items: preset.items, pack: preset.packId, medkits: 0 }, registry);
   if (!valid.ok) {
     cancelRefit(game, actor, 'illegal_preset');
     game.events.push({
@@ -266,12 +307,13 @@ function finishRefit(game, actor, station) {
     });
     return;
   }
-  const applied = applyPreset(actor, preset, 'refit');
+  const applied = applyPreset(actor, preset, 'refit', registry);
   actor.refit = null;
   if (!applied.ok) {
     cancelRefit(game, actor, applied.reason || 'illegal_preset');
     return;
   }
+  refitHandPools(actor, actor.armourId, game);
   actor.refitCooldownTicks = REFIT_COOLDOWN_TICKS;
   game.events.push({
     type: 'refit_committed', tick: game.tick, actorId: actor.id, requestId: request.id,
@@ -374,12 +416,14 @@ export function stepStations(game, actors, input = null, dt = 1 / 120) {
         }
         if (actor.refit && actor.refit.ticks === WAIT_TICKS) finishRefit(game, actor, station);
       }
-      if (actor.serviceStationId !== station.id) resetSupply(actor);
+      if (actor.serviceStationId !== station.id) {
+        resetSupply(actor, { keepPackRestock: actor.packRestockHeld === true });
+      }
       actor.serviceStationId = station.id;
       actor.serviceTicks = (actor.serviceTicks || 0) + 1;
       if (actor.serviceTicks > WAIT_TICKS) {
         rememberCapacities(actor);
-        grantSupply(actor);
+        grantSupply(actor, game);
       }
     }
   }
@@ -389,6 +433,16 @@ export function stepStations(game, actors, input = null, dt = 1 / 120) {
       inHorizontalRect(actor.position.x, actor.position.z, layoutById(station.id).service)
     ));
     if (!insideAny) cancelRefit(game, actor, 'outside');
+  }
+  for (const actor of list) {
+    if (!actor?.packRestockHeld) continue;
+    const inside = (game.stations || []).some((station) => (
+      inHorizontalRect(actor.position.x, actor.position.z, layoutById(station.id).service)
+    ));
+    if (!inside) {
+      actor.packRestockTicks = 0;
+      actor.packRestockHeld = false;
+    }
   }
   return game;
 }
@@ -400,7 +454,7 @@ function rememberCapacities(actor) {
   for (const itemId of actor.slots || []) {
     const item = WEAPONS[itemId];
     if (!item || item.kind === 'tool' || !item.resource) continue;
-    const capacity = AMMO_CAPACITY[item.resource]?.[suitId] || 0;
+    const capacity = ammoCapacity(item.resource, suitId, packIdOf(actor));
     if (capacity > 0) next[item.resource] = capacity;
   }
   for (const resource of Object.keys(actor.ammoFrac || {})) {
@@ -467,7 +521,8 @@ export function pauseStations(game, actors = []) {
   for (const actor of list) {
     if (!actor) continue;
     if (actor.refit) cancelRefit(game, actor, 'paused');
-    resetSupply(actor);
+    resetSupply(actor, { keepPackRestock: true });
+    if ((actor.packRestockTicks || 0) > 0) actor.packRestockHeld = true;
   }
 }
 
@@ -479,8 +534,9 @@ export function restartExercise(player, game, preset = null) {
   const fresh = createPlayer(SUITS[chosen.armourId] ? chosen.armourId : 'light');
   for (const key of Object.keys(player)) if (!(key in fresh)) delete player[key];
   Object.assign(player, fresh);
-  const applied = applyPreset(player, chosen, 'spawn');
-  if (!applied.ok) applyPreset(player, defaultPresetRecord('light'), 'spawn');
+  const registry = game.packRegistry || null;
+  const applied = applyPreset(player, chosen, 'spawn', registry);
+  if (!applied.ok) applyPreset(player, defaultPresetRecord('light'), 'spawn', registry);
   player.pendingPreset = normalisePreset(applied.ok ? chosen : defaultPresetRecord('light'));
   player.autoRefit = keepAuto;
   player.resupplyOnly = keepResupply;

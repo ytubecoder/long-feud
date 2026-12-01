@@ -97,6 +97,24 @@ export const practiceTargets = Object.freeze([
   Object.freeze({ x: 690, z: 24 }),
 ]);
 
+/**
+ * Med Patch and Supply Crate points (packs plan 4.4): 26 m from each flag
+ * toward the map centre, 16 m either side of the base-to-base axis, on the
+ * line from the apron into the bowl. Outside the apron, buildings and bay
+ * approach. The enemy pair is the home pair after a half-turn. Heights come
+ * from the heightfield (public/pickups.js adds 0.6 m).
+ */
+const homePickups = Object.freeze([
+  Object.freeze({ id: 'home-med-patch', type: 'med_patch', x: homeFlag.x + 26, z: 16 }),
+  Object.freeze({ id: 'home-supply-crate', type: 'supply_crate', x: homeFlag.x + 26, z: -16 }),
+]);
+export const pickups = Object.freeze([
+  ...homePickups,
+  ...homePickups.map((entry) => Object.freeze({
+    ...entry, id: entry.id.replace(/^home-/, 'enemy-'), ...halfTurnPoint(entry),
+  })),
+]);
+
 /** Flush north-inner-flank cues. The direct saddle line is intentionally unmarked. */
 export const routeMarkers = Object.freeze([
   Object.freeze({ x: -820, z: 70 }),

@@ -1,9 +1,12 @@
 /**
  * Versioned combat and suit configuration. Units are metres, seconds, HP and
  * the normalised energy fraction [0,1]. Chaingun, grenade, mortar, the shield
- * pack and the repair and medical tools read these numbers.
+ * pack, the arsenal weapons and the repair and medical tools read these
+ * numbers. Carried throwables and the laser finder read THROWABLES and FINDER
+ * (version lf-throwables-1). Plasma fires as an ammo projectile. `released`
+ * stays false, so the preset editor still omits it.
  */
-export const COMBAT_CONFIG_VERSION = 1;
+export const COMBAT_CONFIG_VERSION = 2;
 
 /** Outward ground speed above which boots leave the walking assignment (m/s). */
 export const SEPARATION_SPEED = 0.02;
@@ -47,7 +50,8 @@ export const SUITS = Object.freeze({
   }),
 });
 
-const weapon = (fields) => Object.freeze(fields);
+/** `released: false` on a row stays unreleased. Omitted means released. */
+const weapon = (fields) => Object.freeze({ released: true, ...fields });
 
 export const WEAPONS = Object.freeze({
   disc: weapon({
@@ -104,6 +108,44 @@ export const WEAPONS = Object.freeze({
     maxDamage: 0, blastRadius: 0, maxImpulse: 0,
     range: 5, energyPerSecond: 0.15, restorePerSecond: 15,
   }),
+  blaster: weapon({
+    id: 'blaster', name: 'Blaster', suits: Object.freeze(['light', 'medium', 'heavy']),
+    slotCost: 1, resource: null, kind: 'energyProjectile', released: false,
+    fireMode: 'auto', shotInterval: 0.3, spinUp: 0,
+    launchSpeed: 200, acceleration: 0, terminalSpeed: 200, inheritance: 0.5,
+    gravity: 0, radius: 0.03, ownerGrace: Infinity, armingDelay: 0, lifetime: 2,
+    expiry: 'remove', ammoPerShot: 0, energyPerShot: 0.08, minEnergy: 0.08,
+    maxDamage: 20, blastRadius: 0, maxImpulse: 0,
+  }),
+  plasma: weapon({
+    id: 'plasma', name: 'Plasma gun', suits: Object.freeze(['light', 'medium', 'heavy']),
+    slotCost: 1, resource: 'plasma', kind: 'ammoProjectile', released: false,
+    fireMode: 'auto', shotInterval: 0.6, spinUp: 0,
+    launchSpeed: 55, acceleration: 0, terminalSpeed: 55, inheritance: 0.3,
+    gravity: 0, radius: 0.12, ownerGrace: 0.25, armingDelay: 0, lifetime: 3,
+    expiry: 'remove', ammoPerShot: 1, energyPerShot: 0, minEnergy: 0,
+    maxDamage: 55, blastRadius: 4, maxImpulse: 0,
+  }),
+  laserRifle: weapon({
+    id: 'laserRifle', name: 'Laser rifle', suits: Object.freeze(['light']),
+    requiresSuit: 'light', requiresPack: 'energy',
+    slotCost: 1, resource: null, kind: 'ray', released: false,
+    fireMode: 'semi', shotInterval: 1, spinUp: 0,
+    launchSpeed: 0, acceleration: 0, terminalSpeed: 0, inheritance: 0,
+    gravity: 0, radius: 0, ownerGrace: 0, armingDelay: 0, lifetime: 0,
+    expiry: 'remove', ammoPerShot: 0, energyPerShot: 0, minEnergy: 0.2, maxEnergy: 0.6,
+    maxDamage: 75, range: 500, blastRadius: 0, maxImpulse: 0,
+  }),
+  drainLance: weapon({
+    id: 'drainLance', name: 'Drain lance', suits: Object.freeze(['light', 'medium', 'heavy']),
+    slotCost: 1, resource: null, kind: 'beam', released: false,
+    fireMode: 'beam', shotInterval: 0, spinUp: 0,
+    launchSpeed: 0, acceleration: 0, terminalSpeed: 0, inheritance: 0,
+    gravity: 0, radius: 0, ownerGrace: 0, armingDelay: 0, lifetime: 0,
+    expiry: 'remove', ammoPerShot: 0, energyPerShot: 0, minEnergy: 0.03,
+    maxDamage: 8, range: 35, drainPerSecond: 0.12, disruptPerSecond: 0.4,
+    blastRadius: 0, maxImpulse: 0,
+  }),
 });
 
 export const AMMO_CAPACITY = Object.freeze({
@@ -111,6 +153,7 @@ export const AMMO_CAPACITY = Object.freeze({
   bullet: Object.freeze({ light: 100, medium: 150, heavy: 200 }),
   grenade: Object.freeze({ light: 10, medium: 10, heavy: 15 }),
   mortar: Object.freeze({ light: 0, medium: 0, heavy: 8 }),
+  plasma: Object.freeze({ light: 30, medium: 40, heavy: 50 }),
 });
 
 export const MEDKIT = Object.freeze({ heal: 35, duration: 2, rate: 17.5 });
@@ -137,6 +180,100 @@ export const SUPPORT_DOT = 0.7;
 
 export const PRACTICE_TARGET_HP = 100;
 
+/**
+ * Carried pools and throwable bodies. Version lf-throwables-1.
+ * Pools are not held slots: every suit carries them, with no preset choice.
+ */
+export const THROWABLES = Object.freeze({
+  version: 'lf-throwables-1',
+  pools: Object.freeze({
+    // count. Lower than T1 5/6/8 so the blast count stays small.
+    handGrenade: Object.freeze({ light: 3, medium: 4, heavy: 5 }),
+    // count. Lower than T1 3/3/3.
+    mine: Object.freeze({ light: 2, medium: 2, heavy: 3 }),
+    // count. = T1, deliberate.
+    beacon: Object.freeze({ light: 3, medium: 3, heavy: 3 }),
+  }),
+  handGrenade: Object.freeze({
+    chargeTicks: 120, // ticks (1.0 s). = T1, deliberate.
+    strengthMin: 0.3, // multiplier. = T1, deliberate.
+    strengthMax: 1.0, // multiplier. = T1, deliberate.
+    maxLaunchSpeed: 30, // m/s
+    inheritance: 1, // fraction of shooter velocity. = T1, deliberate.
+    upBias: 0.25, // × world up
+    gravity: 20, // m/s²
+    radius: 0.12, // m
+    restitution: 0.15, // bounce, core formula
+    tangentRetention: 0.75, // bounce, core formula
+    ownerGraceTicks: 30, // ticks (0.25 s). Collision only, never blast immunity.
+    fuseTicks: 240, // ticks (2.0 s) from release. = T1, deliberate.
+    maxDamage: 75, // HP
+    blastRadius: 10, // m. = T1, deliberate.
+    maxImpulse: 18, // m/s on a light suit
+    damageable: false, // never detonated by other blasts
+    livePerOwner: 5, // count
+    liveWorld: 32, // count
+    // Left-hand mirror of the core muzzle. Section 2.4.
+    originForward: 0.45, // m along aim
+    originRight: 0.16, // m subtracted along camera right
+    originDown: 0.15, // m along world up
+    blockedClearance: 0.13, // m. Nearer than this rejects the throw.
+  }),
+  mine: Object.freeze({
+    launchSpeed: 12, // m/s. Fixed strength, no charge.
+    inheritance: 1, // fraction of shooter velocity
+    upBias: 0.25, // × world up
+    gravity: 20, // m/s²
+    radius: 0.15, // m
+    restitution: 0.1, // bounce, core formula
+    tangentRetention: 0.6, // bounce, core formula
+    ownerGraceTicks: 30, // ticks
+    restSpeed: 0.5, // m/s. Core resting rule.
+    supportDot: 0.7, // dot(normal, world up). Core resting rule.
+    settleTicks: 120, // continuous resting ticks (1.0 s)
+    unarmedTimeoutTicks: 1200, // ticks (10 s) after throw
+    crowdingRadius: 1, // m at arming. Newer mine fizzles.
+    triggerRadius: 2.5, // m, centre to hostile capsule surface. = T1, deliberate.
+    durability: 30, // HP
+    mineDamageFactor: 0.25, // multiplier. = T1, deliberate.
+    maxDamage: 110, // HP
+    blastRadius: 10, // m. = T1, deliberate.
+    maxImpulse: 24, // m/s on a light suit
+    livePerOwner: 3, // count
+    liveWorld: 24, // count
+  }),
+  beacon: Object.freeze({
+    rayLength: 3, // m from the eye. = T1, deliberate.
+    supportDot: 0.5, // dot(normal, world up). Terrain or static solid.
+    clearanceBeacon: 1, // m from any beacon or mine
+    clearanceCapsule: 0.3, // m from any capsule surface
+    targetLift: 0.3, // m along the surface normal
+    durability: 10, // HP
+    expiryTicks: 14400, // ticks (120 s)
+    removalReach: 3, // m, aimed, clear line of sight
+    deployedPerOwner: 3, // count
+    deployedWorld: 24, // count
+  }),
+  shared: Object.freeze({
+    throwLockTicks: 60, // ticks (0.5 s). Grenade and mine share it. = T1, deliberate.
+    rejectionIntervalTicks: 60, // ticks. At most 2 rejection notices per second per reason.
+    explosionsPerTick: 128, // count. The rest carry, in order.
+  }),
+});
+
+/** Laser finder. Held tool, one slot, every suit. Not a damaging weapon. */
+export const FINDER = Object.freeze({
+  version: 'lf-throwables-1',
+  id: 'finder',
+  slotCost: 1, // held slot
+  minEnergy: 0.05, // fraction. = T1's 5/100, deliberate.
+  demandPerSecond: 0.15, // energy fraction per second, gross, through the allocator
+  rayLength: 1000, // m
+  cueCooldownTicks: 1800, // ticks (15 s)
+  helperIntervalTicks: 12, // ticks (10 Hz). Presentation only.
+  helperRange: 1000, // m. All team points.
+});
+
 /** Canonical presets. Item order is slot-key order. */
 export const DEFAULT_PRESETS = Object.freeze({
   light: Object.freeze({ slots: Object.freeze(['disc', 'chaingun', 'grenade']), pack: 'energy', medkits: 1 }),
@@ -158,6 +295,8 @@ export const COMBAT_CONFIG = Object.freeze({
   presets: DEFAULT_PRESETS,
   muzzle: MUZZLE,
   limits: LIMITS,
+  throwables: THROWABLES,
+  finder: FINDER,
 });
 
 export function defaultAmmo(suitId) {
