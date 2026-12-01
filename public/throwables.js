@@ -1,14 +1,14 @@
 /**
- * Hand-grenade charge, throw and flight. Mines, beacons, the finder and the
- * explosion queue are later increments. Blasts use the single-pass evaluator.
+ * Hand grenades, proximity mines, marker beacons and blast point-targets.
+ * Detonations enter the explosion queue; direct explodeDisc callers stay immediate.
  */
 import { WORLD_SIZE } from './terrain.js';
 import {
-  SURFACE_BIAS, SUPPORT_DOT, REST_SPEED, THROWABLES,
+  SURFACE_BIAS, SUPPORT_DOT, REST_SPEED, SUITS, THROWABLES,
 } from './weapons.js';
 import { ensureHandState } from './loadouts.js';
 import {
-  aimFromAngles, ballisticChord, bounceVelocity, cameraRight, explodeDisc, sweepProjectile,
+  aimFromAngles, ballisticChord, bounceVelocity, cameraRight, enqueueExplosion, segmentHitsStaticWorld, sweepProjectile,
 } from './combat.js';
 
 const HALF = WORLD_SIZE / 2;
@@ -16,8 +16,11 @@ const BOUNCE_SPEED = 2; // m/s. Below this, no bounce notice.
 const BOUNCE_GAP = 12; // ticks. At most one notice per object in this window.
 
 const add = (a, b) => ({ x: a.x + b.x, y: a.y + b.y, z: a.z + b.z });
+const sub = (a, b) => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
 const scale = (a, s) => ({ x: a.x * s, y: a.y * s, z: a.z * s });
+const dot = (a, b) => a.x * b.x + a.y * b.y + a.z * b.z;
 const length = (a) => Math.hypot(a.x, a.y, a.z);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => ({
   x: a.x + (b.x - a.x) * t,
   y: a.y + (b.y - a.y) * t,
@@ -47,14 +50,14 @@ export function cancelHandCharge(game, player, reason) {
   return true;
 }
 
-function rejectThrow(game, player, reason) {
+function rejectThrow(game, player, reason, item = 'handGrenade') {
   const notices = player.rejectNoticeTick || (player.rejectNoticeTick = {});
   const last = notices[reason];
   const gap = THROWABLES.shared.rejectionIntervalTicks;
   if (Number.isFinite(last) && game.tick - last < gap) return;
   notices[reason] = game.tick;
   game.events.push({
-    type: 'throw_rejected', tick: game.tick, item: 'handGrenade', reason,
+    type: 'throw_rejected', tick: game.tick, item, reason,
   });
 }
 
@@ -226,9 +229,23 @@ export function resolveHandGrenade(game, player, input = {}, eyeHeight = 1.7) {
   if (!held) player.throwLatch = false;
 }
 
-function removeThrowable(game, grenade) {
-  const index = game.throwables.indexOf(grenade);
+function removeThrowable(game, body) {
+  const index = game.throwables.indexOf(body);
   if (index >= 0) game.throwables.splice(index, 1);
+}
+
+function exitWorld(game, body) {
+  const position = { ...body.position };
+  removeThrowable(game, body);
+  if (body.kind === 'mine') {
+    game.events.push({
+      type: 'mine_fizzled', tick: game.tick, id: body.id, reason: 'world_exit', position,
+    });
+    return;
+  }
+  game.events.push({
+    type: 'throwable_removed', tick: game.tick, id: body.id, reason: 'world_exit', position,
+  });
 }
 
 function noteBounce(game, grenade, hit, incoming, bounced) {
@@ -248,104 +265,699 @@ function noteBounce(game, grenade, hit, incoming, bounced) {
   });
 }
 
-function flyGrenade(game, grenade, dt, player, motion) {
-  if (grenade.state === 'resting') return;
-  const cfg = THROWABLES.handGrenade;
-  if (outsideWorld(grenade.position)) {
-    const position = { ...grenade.position };
-    removeThrowable(game, grenade);
-    game.events.push({
-      type: 'throwable_removed', tick: game.tick, id: grenade.id, reason: 'world_exit', position,
-    });
+function flyBody(game, body, cfg, dt, player, motion) {
+  if (body.state === 'resting' || body.state === 'settling' || body.state === 'armed') return;
+  const supportDot = cfg.supportDot ?? SUPPORT_DOT;
+  const restSpeed = cfg.restSpeed ?? REST_SPEED;
+  if (outsideWorld(body.position)) {
+    exitWorld(game, body);
     return;
   }
   let left = dt;
   for (let n = 0; n < 4 && left > 1e-10; n++) {
-    const chord = ballisticChord(grenade.position, grenade.velocity, left, cfg.gravity);
-    const grace = game.tick < grenade.graceUntilTick;
-    const hit = sweepGrenade(grenade.position, chord.position, cfg.radius, game, player, motion, grace);
+    const chord = ballisticChord(body.position, body.velocity, left, cfg.gravity);
+    const grace = game.tick < body.graceUntilTick;
+    const hit = sweepGrenade(body.position, chord.position, cfg.radius, game, player, motion, grace);
     if (hit) {
       const incoming = {
-        x: grenade.velocity.x + (chord.velocity.x - grenade.velocity.x) * hit.t,
-        y: grenade.velocity.y + (chord.velocity.y - grenade.velocity.y) * hit.t,
-        z: grenade.velocity.z + (chord.velocity.z - grenade.velocity.z) * hit.t,
+        x: body.velocity.x + (chord.velocity.x - body.velocity.x) * hit.t,
+        y: body.velocity.y + (chord.velocity.y - body.velocity.y) * hit.t,
+        z: body.velocity.z + (chord.velocity.z - body.velocity.z) * hit.t,
       };
       const colliderVelocity = hit.kind === 'player' ? player.velocity : null;
       const bounced = bounceVelocity(incoming, hit.normal, cfg.restitution, cfg.tangentRetention, colliderVelocity);
-      grenade.position = lerp(grenade.position, chord.position, hit.t);
-      noteBounce(game, grenade, hit, incoming, bounced);
-      const support = (hit.normal?.y || 0) >= SUPPORT_DOT && hit.kind !== 'player' && hit.kind !== 'target';
-      if (support && length(bounced) < REST_SPEED) {
-        grenade.state = 'resting';
-        grenade.supportNormal = { ...hit.normal };
-        grenade.velocity = { x: 0, y: 0, z: 0 };
+      body.position = lerp(body.position, chord.position, hit.t);
+      noteBounce(game, body, hit, incoming, bounced);
+      const support = (hit.normal?.y || 0) >= supportDot && hit.kind !== 'player' && hit.kind !== 'target';
+      if (support && length(bounced) < restSpeed) {
+        body.state = 'resting';
+        body.supportNormal = { ...hit.normal };
+        body.velocity = { x: 0, y: 0, z: 0 };
         // Terrain and sloped planes already report the sphere centre. A horizontal
         // floor reports the surface, one radius below that centre.
         const sunk = length({
-          x: grenade.position.x - hit.point.x,
-          y: grenade.position.y - hit.point.y,
-          z: grenade.position.z - hit.point.z,
+          x: body.position.x - hit.point.x,
+          y: body.position.y - hit.point.y,
+          z: body.position.z - hit.point.z,
         });
-        grenade.position = sunk > cfg.radius * 0.5
+        body.position = sunk > cfg.radius * 0.5
           ? add(hit.point, scale(hit.normal, cfg.radius))
-          : { ...grenade.position };
+          : { ...body.position };
         return;
       }
-      grenade.state = 'flight';
-      grenade.supportNormal = null;
-      grenade.velocity = bounced;
-      grenade.position = add(grenade.position, scale(hit.normal, 0.002));
+      body.state = body.kind === 'mine' ? 'thrown' : 'flight';
+      body.supportNormal = null;
+      body.velocity = bounced;
+      body.position = add(body.position, scale(hit.normal, 0.002));
       left *= (1 - Math.min(hit.t, 0.999999));
       continue;
     }
     if (outsideWorld(chord.position)) {
-      const position = { ...grenade.position };
-      removeThrowable(game, grenade);
-      game.events.push({
-        type: 'throwable_removed', tick: game.tick, id: grenade.id, reason: 'world_exit', position,
-      });
+      exitWorld(game, body);
       return;
     }
-    grenade.position = chord.position;
-    grenade.velocity = chord.velocity;
+    body.position = chord.position;
+    body.velocity = chord.velocity;
     return;
   }
 }
 
-function detonateGrenade(game, player, grenade, motion) {
+function detonateGrenade(game, grenade, motion) {
   const cfg = THROWABLES.handGrenade;
   const normal = grenade.state === 'resting' ? (grenade.supportNormal || { x: 0, y: 1, z: 0 }) : null;
   const origin = normal ? add(grenade.position, scale(normal, SURFACE_BIAS)) : { ...grenade.position };
   removeThrowable(game, grenade);
-  const weapon = {
-    id: 'handGrenade',
+  const pose = motion ? { start: { ...motion.start }, end: { ...motion.end }, t: 1 } : null;
+  enqueueExplosion(game, {
+    sourceId: grenade.id,
+    sourceKind: 'handGrenade',
+    ownerId: grenade.ownerId,
+    teamId: grenade.teamId,
+    origin,
+    normal,
     maxDamage: cfg.maxDamage,
-    blastRadius: cfg.blastRadius,
+    radius: cfg.blastRadius,
     maxImpulse: cfg.maxImpulse,
-  };
-  const pose = motion ? { start: motion.start, end: motion.end, t: 1 } : null;
-  const blast = explodeDisc(game, player, origin, normal, pose, weapon);
-  game.events.push({
-    type: 'throwable_detonated',
-    tick: game.tick,
-    kind: 'handGrenade',
-    id: grenade.id,
-    explosionId: blast.explosionId,
     causeExplosionId: null,
-    position: { ...origin },
+    timeOfImpact: 1,
+    motion: pose,
   });
+}
+
+function liveMines(game) {
+  return (game.throwables || []).filter((item) => item.kind === 'mine' && !item.destroyed);
+}
+
+function fizzleMine(game, mine, reason) {
+  const position = { ...mine.position };
+  mine.destroyed = true;
+  removeThrowable(game, mine);
+  game.events.push({
+    type: 'mine_fizzled', tick: game.tick, id: mine.id, reason, position,
+  });
+}
+
+function tryArmMine(game, mine) {
+  const cfg = THROWABLES.mine;
+  const crowded = (game.throwables || []).some((other) => (
+    other !== mine && other.kind === 'mine' && !other.destroyed
+    && length(sub(other.position, mine.position)) <= cfg.crowdingRadius
+  ));
+  if (crowded) {
+    fizzleMine(game, mine, 'crowded');
+    return;
+  }
+  mine.state = 'armed';
+  mine.velocity = { x: 0, y: 0, z: 0 };
+  game.events.push({
+    type: 'mine_armed', tick: game.tick, id: mine.id, position: { ...mine.position },
+  });
+}
+
+function advanceMine(game, mine, dt, player, motion) {
+  if (mine.destroyed) return;
+  const cfg = THROWABLES.mine;
+  if (mine.state === 'armed') {
+    mine.velocity = { x: 0, y: 0, z: 0 };
+    return;
+  }
+  const speed = length(mine.velocity || { x: 0, y: 0, z: 0 });
+  const bump = mine.state === 'settling' && speed >= cfg.restSpeed;
+  if (mine.state === 'settling' && !bump) {
+    mine.velocity = { x: 0, y: 0, z: 0 };
+    mine.settleTicks = (mine.settleTicks || 0) + 1;
+    if (mine.settleTicks >= cfg.settleTicks) tryArmMine(game, mine);
+  } else {
+    if (bump) {
+      mine.settleTicks = 0;
+      mine.state = 'thrown';
+    }
+    flyBody(game, mine, cfg, dt, player, motion);
+    if (!game.throwables.includes(mine) || mine.destroyed) return;
+    if (mine.state === 'resting') {
+      mine.state = 'settling';
+      if (bump) mine.settleTicks = 0;
+      else {
+        mine.settleTicks = (mine.settleTicks || 0) + 1;
+        if (mine.settleTicks >= cfg.settleTicks) tryArmMine(game, mine);
+      }
+    } else if (mine.state !== 'armed') {
+      mine.settleTicks = 0;
+      mine.state = 'thrown';
+    }
+  }
+  if (mine.state !== 'armed' && game.throwables.includes(mine) && !mine.destroyed
+      && game.tick >= (mine.spawnTick || 0) + cfg.unarmedTimeoutTicks) {
+    fizzleMine(game, mine, 'unsettled');
+  }
+}
+
+function actorIdOf(actor, player) {
+  if (actor.id) return actor.id;
+  if (actor === player) return player.id || 'player';
+  return null;
+}
+
+function capsuleQuery(origin, actor) {
+  const suit = SUITS[actor.armourId] || SUITS.light;
+  const feet = actor.position;
+  const a = { x: feet.x, y: feet.y + suit.capsuleRadius, z: feet.z };
+  const b = { x: feet.x, y: feet.y + suit.capsuleHeight - suit.capsuleRadius, z: feet.z };
+  const ab = sub(b, a);
+  const len2 = dot(ab, ab);
+  const t = len2 > 1e-12 ? clamp(dot(sub(origin, a), ab) / len2, 0, 1) : 0;
+  const q = {
+    x: a.x + ab.x * t, y: a.y + ab.y * t, z: a.z + ab.z * t,
+  };
+  return { q, surface: Math.max(0, length(sub(origin, q)) - suit.capsuleRadius) };
+}
+
+function triggerActors(game, player) {
+  const list = [];
+  if (player && player.alive !== false && player.hp > 0) list.push(player);
+  for (const actor of game.actors || []) {
+    if (!actor || actor === player || actor.alive === false || !(actor.hp > 0)) continue;
+    if (actorIdOf(actor, player) === (player?.id || 'player')) continue;
+    list.push(actor);
+  }
+  return list;
+}
+
+function canTriggerMine(mine, actor, player) {
+  const id = actorIdOf(actor, player);
+  if (id != null && id === mine.ownerId) return false;
+  if (actor.teamId === mine.teamId) return false;
+  return true;
+}
+
+/** Armed mines that a hostile is touching at the end of movement. Enqueued at TOI 1 during resolve. */
+function collectMineTriggers(game, player) {
+  const pending = [];
+  const cfg = THROWABLES.mine;
+  const mines = liveMines(game)
+    .filter((mine) => mine.state === 'armed')
+    .sort((a, b) => a.id - b.id);
+  const actors = triggerActors(game, player);
+  for (const mine of mines) {
+    const normal = mine.supportNormal || { x: 0, y: 1, z: 0 };
+    const from = add(mine.position, scale(normal, 0.05));
+    for (const actor of actors) {
+      if (!canTriggerMine(mine, actor, player)) continue;
+      const { q, surface } = capsuleQuery(mine.position, actor);
+      if (surface > cfg.triggerRadius) continue;
+      if (segmentHitsStaticWorld(game, from, q)) continue;
+      pending.push({ mine, actorId: actorIdOf(actor, player) });
+      break;
+    }
+  }
+  game._pendingTriggers = pending;
+}
+
+/**
+ * Toss one mine from the tick-start pose. Rejection consumes nothing.
+ * Order: charging, lock, empty pool, dead, owner cap, world cap, blocked origin.
+ */
+export function resolveMineThrow(game, player, input = {}, eyeHeight = 1.7) {
+  if (!input.minePressed) return;
+  ensureHandState(player);
+  if (!game.throwables) game.throwables = [];
+  const cfg = THROWABLES.mine;
+  const ownerId = player.id || 'player';
+  if (player.throwCharge) {
+    rejectThrow(game, player, 'busy_throwing', 'mine');
+    return;
+  }
+  if (game.tick < (player.throwReadyTick || 0)) {
+    rejectThrow(game, player, 'not_ready', 'mine');
+    return;
+  }
+  if (!(player.hand.mine > 0)) {
+    rejectThrow(game, player, 'none_carried', 'mine');
+    return;
+  }
+  if (player.alive === false || game.phase === 'failed' || game.phase === 'complete') {
+    rejectThrow(game, player, 'dead', 'mine');
+    return;
+  }
+  const live = liveMines(game);
+  if (live.filter((item) => item.ownerId === ownerId).length >= cfg.livePerOwner) {
+    rejectThrow(game, player, 'owner_cap', 'mine');
+    return;
+  }
+  if (live.length >= cfg.liveWorld) {
+    rejectThrow(game, player, 'world_cap', 'mine');
+    return;
+  }
+  const hand = THROWABLES.handGrenade;
+  const aim = aimFromAngles(input.yaw || 0, input.pitch || 0);
+  const right = cameraRight(input.yaw || 0);
+  const eye = {
+    x: player.position.x,
+    y: player.position.y + eyeHeight,
+    z: player.position.z,
+  };
+  const origin = {
+    x: eye.x + aim.x * hand.originForward - right.x * hand.originRight,
+    y: eye.y + aim.y * hand.originForward - right.y * hand.originRight - hand.originDown,
+    z: eye.z + aim.z * hand.originForward - right.z * hand.originRight,
+  };
+  // Any obstruction rejects. A mine pinned in geometry is unreadable.
+  if (sweepGrenade(eye, origin, cfg.radius, game, player, null, true)) {
+    rejectThrow(game, player, 'blocked', 'mine');
+    return;
+  }
+  const biased = { x: aim.x, y: aim.y + cfg.upBias, z: aim.z };
+  const u = scale(biased, 1 / length(biased));
+  const velocity = {
+    x: cfg.launchSpeed * u.x + player.velocity.x * cfg.inheritance,
+    y: cfg.launchSpeed * u.y + player.velocity.y * cfg.inheritance,
+    z: cfg.launchSpeed * u.z + player.velocity.z * cfg.inheritance,
+  };
+  player.hand.mine -= 1;
+  player.throwReadyTick = game.tick + THROWABLES.shared.throwLockTicks;
+  if (player.medkit) {
+    player.medkit = null;
+    game.events.push({ type: 'medkit_interrupted', tick: game.tick, reason: 'fire' });
+  }
+  const mine = {
+    id: game.nextId++,
+    kind: 'mine',
+    ownerId,
+    teamId: player.teamId ?? null,
+    position: { ...origin },
+    velocity,
+    spawnTick: game.tick,
+    state: 'thrown',
+    settleTicks: 0,
+    hp: cfg.durability,
+    destroyed: false,
+    supportNormal: null,
+    graceUntilTick: game.tick + cfg.ownerGraceTicks,
+    lastBounceTick: -BOUNCE_GAP,
+  };
+  game.throwables.push(mine);
+  game.events.push({
+    type: 'mine_thrown',
+    tick: game.tick,
+    id: mine.id,
+    position: { ...mine.position },
+    velocity: { ...mine.velocity },
+  });
+}
+
+/** Section 2.6 point-target radii. Not on the THROWABLES record. */
+const BEACON_HIT_RADIUS = 0.12;
+const BEACON_HIT_LIFT = 0.25;
+
+function beaconCentre(beacon) {
+  const normal = beacon.normal || { x: 0, y: 1, z: 0 };
+  return add(beacon.position, scale(normal, BEACON_HIT_LIFT));
+}
+
+function sweepSpherePoint(a, b, radius, point) {
+  const ab = sub(b, a);
+  const len2 = dot(ab, ab);
+  const ap = sub(a, point);
+  if (len2 < 1e-12) return dot(ap, ap) <= radius * radius ? 0 : null;
+  const B = 2 * dot(ap, ab);
+  const C = dot(ap, ap) - radius * radius;
+  const disc = B * B - 4 * len2 * C;
+  if (disc < 0) return null;
+  const t = (-B - Math.sqrt(disc)) / (2 * len2);
+  if (t >= 0 && t <= 1) return t;
+  return null;
+}
+
+/** Earliest mine or beacon sphere on a projectile segment. Grenades do not call this. */
+export function earliestThrowableHit(a, b, radius, game) {
+  let best = null;
+  const consider = (hit) => {
+    if (!hit || hit.t < 0 || hit.t > 1) return;
+    if (!best || hit.t < best.t - 1e-9) best = hit;
+  };
+  for (const mine of game.throwables || []) {
+    if (mine.kind !== 'mine' || mine.destroyed) continue;
+    const reach = radius + THROWABLES.mine.radius;
+    const t = sweepSpherePoint(a, b, reach, mine.position);
+    if (t == null) continue;
+    const centre = lerp(a, b, t);
+    const outward = normalise(sub(centre, mine.position)) || { x: 0, y: 1, z: 0 };
+    consider({
+      t, kind: 'mine', bodyKind: 'mine', bodyId: mine.id,
+      normal: outward, point: add(mine.position, scale(outward, THROWABLES.mine.radius)),
+    });
+  }
+  for (const beacon of game.beacons || []) {
+    if (beacon.destroyed) continue;
+    const centre = beaconCentre(beacon);
+    const t = sweepSpherePoint(a, b, radius + BEACON_HIT_RADIUS, centre);
+    if (t == null) continue;
+    const at = lerp(a, b, t);
+    const outward = normalise(sub(at, centre)) || { x: 0, y: 1, z: 0 };
+    consider({
+      t, kind: 'beacon', bodyKind: 'beacon', bodyId: beacon.id,
+      normal: outward, point: add(centre, scale(outward, BEACON_HIT_RADIUS)),
+    });
+  }
+  return best;
+}
+
+function pointPolicy(explosion, item) {
+  if (item.ownerId != null && item.ownerId === explosion.ownerId) return 'owner';
+  if (explosion.teamId && item.teamId && explosion.teamId === item.teamId) return 'friendly';
+  return 'hostile';
+}
+
+/**
+ * Mine explosion origin is the mine centre. The chain formula needs
+ * |origin − neighbour| to be the centre separation, with no surface bias.
+ */
+export function queueMineExplosion(game, mine, options = {}) {
+  if (!mine || mine._explosionQueued) return null;
+  mine.destroyed = true;
+  mine._explosionQueued = true;
+  const cfg = THROWABLES.mine;
+  const entry = enqueueExplosion(game, {
+    sourceId: mine.id,
+    sourceKind: 'mine',
+    ownerId: mine.ownerId,
+    teamId: mine.teamId,
+    origin: { x: mine.position.x, y: mine.position.y, z: mine.position.z },
+    normal: mine.supportNormal ? { ...mine.supportNormal } : { x: 0, y: 1, z: 0 },
+    maxDamage: cfg.maxDamage,
+    radius: cfg.blastRadius,
+    maxImpulse: cfg.maxImpulse,
+    causeExplosionId: options.causeExplosionId ?? null,
+    timeOfImpact: options.timeOfImpact ?? 1,
+    motion: options.motion || null,
+  });
+  if (options.place === 'toi' && game._queueInsert) game._queueInsert(entry, 'toi');
+  const index = (game.throwables || []).indexOf(mine);
+  if (index >= 0) game.throwables.splice(index, 1);
+  if (options.actorId != null) {
+    game.events.push({
+      type: 'mine_triggered',
+      tick: game.tick,
+      mineId: mine.id,
+      actorId: options.actorId,
+      position: { ...entry.origin },
+    });
+  }
+  return entry;
+}
+
+export function destroyBeacon(game, beacon, cause = null) {
+  if (!beacon || beacon.destroyed) return;
+  beacon.destroyed = true;
+  if (beacon.hp > 0) beacon.hp = 0;
+  const index = (game.beacons || []).indexOf(beacon);
+  if (index >= 0) game.beacons.splice(index, 1);
+  game.events.push({
+    type: 'beacon_destroyed',
+    tick: game.tick,
+    id: beacon.id,
+    position: { ...beacon.position },
+    causeExplosionId: cause?.id ?? null,
+  });
+}
+
+/** Mines and beacons after the actor blast. Chains append; bullet kills pass place 'toi'. */
+export function applyBlastPointTargets(game, explosion) {
+  const radius = explosion.radius;
+  if (!(radius > 0)) return;
+  const bodies = [];
+  for (const item of game.throwables || []) {
+    if (item.kind === 'mine' && !item.destroyed && !item._explosionQueued) {
+      bodies.push({ kind: 'mine', item, c: item.position, r: THROWABLES.mine.radius });
+    }
+  }
+  for (const beacon of game.beacons || []) {
+    if (!beacon.destroyed) bodies.push({ kind: 'beacon', item: beacon, c: beaconCentre(beacon), r: BEACON_HIT_RADIUS });
+  }
+  for (const body of bodies) {
+    if (body.item.id === explosion.sourceId && explosion.sourceKind === body.kind) continue;
+    const d = Math.max(0, length(sub(explosion.origin, body.c)) - body.r);
+    const f = clamp(1 - d / radius, 0, 1);
+    if (!(f > 0)) continue;
+    const blocked = segmentHitsStaticWorld(game, explosion.origin, body.c);
+    const coverage = blocked ? 0 : 1;
+    let damage = explosion.maxDamage * f * coverage;
+    if (explosion.sourceKind === 'mine' && body.kind === 'mine') damage *= THROWABLES.mine.mineDamageFactor;
+    if (pointPolicy(explosion, body.item) === 'friendly') damage = 0;
+    if (!(damage > 0)) continue;
+    body.item.hp -= damage;
+    if (body.item.hp <= 0) {
+      if (body.kind === 'mine') {
+        queueMineExplosion(game, body.item, {
+          causeExplosionId: explosion.id,
+          timeOfImpact: explosion.timeOfImpact,
+          motion: explosion.motion || null,
+        });
+      } else {
+        destroyBeacon(game, body.item, explosion);
+      }
+    }
+  }
+}
+
+/** Chaingun impact on a mine or beacon. A killing mine shot is a primary, not a chain. */
+export function applyThrowableChip(game, chip) {
+  const list = chip.targetKind === 'beacon' ? (game.beacons || []) : (game.throwables || []);
+  const body = list.find((item) => item.id === chip.targetId && !item.destroyed && !item._explosionQueued);
+  if (!body) return null;
+  const policy = pointPolicy(chip, body);
+  const damage = policy === 'friendly' ? 0 : chip.damage;
+  if (!(damage > 0)) return null;
+  body.hp -= damage;
+  if (body.hp > 0) return null;
+  if (chip.targetKind === 'beacon' || body.kind === 'beacon') {
+    destroyBeacon(game, body, null);
+    return null;
+  }
+  return queueMineExplosion(game, body, {
+    causeExplosionId: null,
+    timeOfImpact: chip.timeOfImpact,
+    place: 'toi',
+    motion: chip.motion || null,
+  });
+}
+
+function rejectPlacement(game, player, reason) {
+  const notices = player.rejectNoticeTick || (player.rejectNoticeTick = {});
+  const last = notices[reason];
+  const gap = THROWABLES.shared.rejectionIntervalTicks;
+  if (Number.isFinite(last) && game.tick - last < gap) return;
+  notices[reason] = game.tick;
+  game.events.push({ type: 'placement_rejected', tick: game.tick, item: 'beacon', reason });
+}
+
+/** Ray from the eye. Terrain and static solids only; capsules are not a surface. */
+function castBeaconRay(game, eye, aim) {
+  const end = add(eye, scale(aim, THROWABLES.beacon.rayLength));
+  const floors = (game.solids || []).filter((solid) => solid.y != null && !solid.normal);
+  let best = sweepProjectile(eye, end, 0, { targets: [], solids: floors });
+  for (const plane of game.solids || []) {
+    if (!plane.normal || !Number.isFinite(plane.distance)) continue;
+    const hit = sweepSpherePlane(eye, end, 0, plane);
+    if (!hit || hit.t < 0 || hit.t > 1) continue;
+    if (!best || hit.t < best.t - 1e-9) best = hit;
+  }
+  if (!best || !(best.t > 1e-8) || best.t > 1 || !best.normal) return null;
+  if (!best.point) best.point = lerp(eye, end, best.t);
+  return best;
+}
+
+function beaconTargetPoint(beacon) {
+  const normal = beacon.normal || { x: 0, y: 1, z: 0 };
+  return add(beacon.position, scale(normal, THROWABLES.beacon.targetLift));
+}
+
+/**
+ * Clearance is strict: exactly 1.0 m from a beacon or mine, and exactly 0.3 m
+ * from a capsule, is allowed. The placing actor's own capsule is not a crowd,
+ * so a beacon can sit at their feet.
+ */
+function beaconCrowded(game, player, position) {
+  const cfg = THROWABLES.beacon;
+  for (const beacon of game.beacons || []) {
+    if (beacon.destroyed) continue;
+    if (length(sub(beacon.position, position)) < cfg.clearanceBeacon) return true;
+  }
+  for (const mine of game.throwables || []) {
+    if (mine.kind !== 'mine' || mine.destroyed) continue;
+    if (length(sub(mine.position, position)) < cfg.clearanceBeacon) return true;
+  }
+  for (const body of game.actors || []) {
+    if (!body || body === player || body.alive === false || !(body.hp > 0)) continue;
+    if (capsuleQuery(position, body).surface < cfg.clearanceCapsule) return true;
+  }
+  return false;
+}
+
+/** Team target points for live beacons. `point` is `position + 0.30·n`. */
+export function getTeamTargetPoints(game, teamId) {
+  return (game.beacons || [])
+    .filter((beacon) => !beacon.destroyed && beacon.teamId === teamId)
+    .sort((a, b) => a.id - b.id)
+    .map((beacon) => ({
+      id: beacon.id,
+      kind: 'beacon',
+      ownerId: beacon.ownerId,
+      teamId: beacon.teamId,
+      point: beaconTargetPoint(beacon),
+    }));
+}
+
+/**
+ * Place one beacon from the tick-start pose. Not a firing action.
+ * Order: dead, empty pool, no surface, too steep, crowded, owner cap, world cap.
+ */
+export function resolveBeaconPlacement(game, player, input = {}, eyeHeight = 1.7) {
+  if (!input.beaconPressed) return;
+  ensureHandState(player);
+  if (!game.beacons) game.beacons = [];
+  const cfg = THROWABLES.beacon;
+  const ownerId = player.id || 'player';
+  if (player.alive === false || game.phase === 'failed' || game.phase === 'complete') {
+    rejectPlacement(game, player, 'dead');
+    return;
+  }
+  if (!(player.hand.beacon > 0)) {
+    rejectPlacement(game, player, 'none_carried');
+    return;
+  }
+  const aim = aimFromAngles(input.yaw || 0, input.pitch || 0);
+  const eye = {
+    x: player.position.x,
+    y: player.position.y + eyeHeight,
+    z: player.position.z,
+  };
+  const hit = castBeaconRay(game, eye, aim);
+  if (!hit) {
+    rejectPlacement(game, player, 'no_surface');
+    return;
+  }
+  const normal = normalise(hit.normal) || { x: 0, y: 1, z: 0 };
+  if (normal.y < cfg.supportDot) {
+    rejectPlacement(game, player, 'too_steep');
+    return;
+  }
+  const position = add(hit.point, scale(normal, SURFACE_BIAS));
+  if (beaconCrowded(game, player, position)) {
+    rejectPlacement(game, player, 'crowded');
+    return;
+  }
+  const live = (game.beacons || []).filter((beacon) => !beacon.destroyed);
+  if (live.filter((beacon) => beacon.ownerId === ownerId).length >= cfg.deployedPerOwner) {
+    rejectPlacement(game, player, 'owner_cap');
+    return;
+  }
+  if (live.length >= cfg.deployedWorld) {
+    rejectPlacement(game, player, 'world_cap');
+    return;
+  }
+  player.hand.beacon -= 1;
+  const beacon = {
+    id: game.nextId++,
+    ownerId,
+    teamId: player.teamId ?? null,
+    position,
+    normal,
+    hp: cfg.durability,
+    placedTick: game.tick,
+    expireTick: game.tick + cfg.expiryTicks,
+    destroyed: false,
+  };
+  game.beacons.push(beacon);
+  game.events.push({
+    type: 'beacon_placed',
+    tick: game.tick,
+    id: beacon.id,
+    position: { ...beacon.position },
+    normal: { ...beacon.normal },
+  });
+}
+
+const REMOVAL_COS = Math.cos(10 * Math.PI / 180);
+
+/**
+ * Remove the nearest aimed own beacon. Station refit is not available here,
+ * so this runs only when the caller sets `beaconRemovePressed`.
+ */
+export function resolveBeaconRemoval(game, player, input = {}, eyeHeight = 1.7) {
+  if (!input.beaconRemovePressed) return;
+  if (!player || player.alive === false || game.phase === 'failed' || game.phase === 'complete') return;
+  const aim = aimFromAngles(input.yaw || 0, input.pitch || 0);
+  const eye = {
+    x: player.position.x,
+    y: player.position.y + eyeHeight,
+    z: player.position.z,
+  };
+  const ownerId = player.id || 'player';
+  const reach = THROWABLES.beacon.removalReach;
+  let best = null;
+  let bestDist = Infinity;
+  for (const beacon of game.beacons || []) {
+    if (!beacon || beacon.destroyed || beacon.ownerId !== ownerId) continue;
+    const point = beaconTargetPoint(beacon);
+    const delta = sub(point, eye);
+    const dist = length(delta);
+    if (!(dist > 1e-8) || dist > reach) continue;
+    if (dot(scale(delta, 1 / dist), aim) + 1e-12 < REMOVAL_COS) continue;
+    if (segmentHitsStaticWorld(game, eye, point)) continue;
+    if (dist < bestDist) {
+      best = beacon;
+      bestDist = dist;
+    }
+  }
+  if (!best) return;
+  best.destroyed = true;
+  best.hp = 0;
+  const index = game.beacons.indexOf(best);
+  if (index >= 0) game.beacons.splice(index, 1);
+  game.events.push({
+    type: 'beacon_removed',
+    tick: game.tick,
+    id: best.id,
+    position: { ...best.position },
+  });
+}
+
+function expireBeacons(game) {
+  if (!game.beacons) return;
+  for (const beacon of [...game.beacons]) {
+    if (!beacon || beacon.destroyed || game.tick < beacon.expireTick) continue;
+    beacon.destroyed = true;
+    const index = game.beacons.indexOf(beacon);
+    if (index >= 0) game.beacons.splice(index, 1);
+    game.events.push({
+      type: 'beacon_expired',
+      tick: game.tick,
+      id: beacon.id,
+      position: { ...beacon.position },
+    });
+  }
+}
+
+/** Fly throwables, arm or fizzle mines, expire beacons, and collect fuse and trigger primaries. */
+export function advanceThrowables(game, player, dt, motion = null) {
+  if (game.phase === 'complete' || game.phase === 'failed') return;
+  if (!game.throwables) game.throwables = [];
+  const bodies = game.throwables.filter((item) => !item.destroyed).sort((a, b) => a.id - b.id);
+  for (const body of bodies) {
+    if (!game.throwables.includes(body) || body.destroyed) continue;
+    if (body.kind === 'mine') advanceMine(game, body, dt, player, motion);
+    else if (body.kind === 'handGrenade') flyBody(game, body, THROWABLES.handGrenade, dt, player, motion);
+  }
+  const due = game.throwables
+    .filter((item) => item.kind === 'handGrenade' && !item.destroyed && item.fuseTick === game.tick)
+    .sort((a, b) => a.id - b.id);
+  for (const grenade of due) detonateGrenade(game, grenade, motion);
+  expireBeacons(game);
+  collectMineTriggers(game, player);
 }
 
 /** Fly every live hand grenade, then detonate fuses that land on this tick. */
 export function advanceHandGrenades(game, player, dt, motion = null) {
-  if (!game.throwables || game.throwables.length === 0) return;
-  if (game.phase === 'complete' || game.phase === 'failed') return;
-  const flying = game.throwables
-    .filter((item) => item.kind === 'handGrenade' && !item.destroyed)
-    .sort((a, b) => a.id - b.id);
-  for (const grenade of flying) flyGrenade(game, grenade, dt, player, motion);
-  const due = game.throwables
-    .filter((item) => item.kind === 'handGrenade' && !item.destroyed && item.fuseTick === game.tick)
-    .sort((a, b) => a.id - b.id);
-  for (const grenade of due) detonateGrenade(game, player, grenade, motion);
+  advanceThrowables(game, player, dt, motion);
 }

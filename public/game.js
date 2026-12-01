@@ -22,6 +22,7 @@ export function createGame() {
   return {
     phase: 'ready', elapsed: 0, hits: 0, cooldown: 0, nextId: 0, explosionId: 0,
     tick: 0, simTime: 0, projectiles: [], throwables: [], beacons: [], events: [],
+    explosionQueue: [], explosionIncoming: [],
     jetFraction: 0, shieldAbsorbed: false,
     lastRejectReason: '', lastRejectAt: -Infinity,
     targets: [[-256, -25], [-218, 24], [-88, -88], [145, 72], [286, -30]].map(([x, z], id) => ({

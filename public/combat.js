@@ -5,14 +5,16 @@
 import { WORLD_SIZE, GRID_SPACING, heightAt, normalAt, getTerrainMeshData } from './terrain.js';
 import {
   SUITS, WEAPONS, MEDKIT, MUZZLE, LIMITS, SEPARATION_SPEED, SURFACE_BIAS, PRACTICE_TARGET_HP,
-  REST_SPEED, SUPPORT_DOT, chaingunDirection,
+  REST_SPEED, SUPPORT_DOT, THROWABLES, chaingunDirection,
 } from './weapons.js';
 import { takeContinuous } from './resources.js';
 import {
   advancePackLockout, packUpkeepRequest, requestPackUse, resolveShieldHit, settlePackFunding,
 } from './packs.js';
 import { cycleSlot, selectSlot } from './loadouts.js';
-import { advanceHandGrenades, resolveHandGrenade } from './throwables.js';
+import {
+  advanceThrowables, applyBlastPointTargets, applyThrowableChip, earliestThrowableHit, queueMineExplosion, resolveBeaconPlacement, resolveBeaconRemoval, resolveHandGrenade, resolveMineThrow,
+} from './throwables.js';
 
 const DISC = WEAPONS.disc;
 const HALF = WORLD_SIZE / 2;
@@ -341,6 +343,24 @@ function segmentBlocked(a, b, ignoreTargetId, targets) {
   return false;
 }
 
+/** Terrain and static solids only. Practice targets and capsules stay out of this ray. */
+export function segmentHitsStaticWorld(game, a, b) {
+  const span = length(sub(b, a));
+  if (span < 1e-6) return false;
+  const padding = 0.02;
+  const floors = (game.solids || []).filter((solid) => solid.y != null && !solid.normal);
+  const hit = sweepProjectile(a, b, 0.001, { targets: [], solids: floors });
+  if (hit && hit.t * span > padding && hit.t < 1 - 1e-4) return true;
+  for (const plane of game.solids || []) {
+    if (!plane.normal || !Number.isFinite(plane.distance)) continue;
+    const n = normalise(plane.normal);
+    if (!n) continue;
+    const signed = (point) => point.x * n.x + point.y * n.y + point.z * n.z - plane.distance;
+    if (signed(a) * signed(b) < 0) return true;
+  }
+  return false;
+}
+
 function coverageOfPoints(origin, points, ignoreTargetId, targets) {
   let visible = 0;
   for (const point of points) if (!segmentBlocked(origin, point, ignoreTargetId, targets)) visible++;
@@ -373,11 +393,12 @@ export function blastPolicy(attacker, subject, self = false) {
  * call must pass `options.self = false` and a different `attackerTeam`.
  */
 export function explodeDisc(game, player, origin, surfaceNormal, motion = null, weapon = DISC, options = {}) {
-  const explosionId = game.explosionId++;
+  const explosionId = options.explosionId != null ? options.explosionId : game.explosionId++;
   const targets = game.targets || [];
   const results = [];
   const selfBlast = options.self !== false;
   const attacker = selfBlast ? player : { teamId: options.attackerTeam || 'hostile' };
+  const targetAttacker = options.queue && !selfBlast ? attacker : player;
   const playerPose = motion ? lerp(motion.start, motion.end, motion.t ?? 1) : player.position;
   const capsule = capsuleAt(player, playerPose);
   const centre = lerp(capsule.a, capsule.b, 0.5);
@@ -412,7 +433,7 @@ export function explodeDisc(game, player, origin, surfaceNormal, motion = null, 
   results.sort((a, b) => String(a.id).localeCompare(String(b.id)));
   for (const result of results) {
     const subject = result.kind === 'player' ? player : result.target;
-    const policy = blastPolicy(result.kind === 'player' ? attacker : player, subject, result.self);
+    const policy = blastPolicy(result.kind === 'player' ? attacker : targetAttacker, subject, result.self);
     result.policy = policy;
     if (policy === 'friendly') {
       result.raw = 0;
@@ -460,19 +481,23 @@ export function explodeDisc(game, player, origin, surfaceNormal, motion = null, 
       }
     }
     if (raw > 0 || impulse.x || impulse.y || impulse.z) {
-      game.events.push({
+      const damageEvent = {
         type: 'damage_applied', tick: game.tick, explosionId, targetId: result.id,
         kind: result.kind, self: result.self, position: { ...origin },
         rawDamage: raw, absorbed, hpDamage, distance: result.d,
         falloff: result.f, coverage: result.coverage,
-      });
+      };
+      if (options.queue) damageEvent.causeExplosionId = options.causeExplosionId ?? null;
+      game.events.push(damageEvent);
     }
     if (result.kind === 'player' && (impulse.x || impulse.y || impulse.z)) {
-      game.events.push({
+      const impulseEvent = {
         type: 'impulse_applied', tick: game.tick, explosionId, targetId: 'player',
         position: { ...origin }, impulse: { ...impulse },
         rawDamage: raw, distance: result.d, falloff: result.f, coverage: result.coverage,
-      });
+      };
+      if (options.queue) impulseEvent.causeExplosionId = options.causeExplosionId ?? null;
+      game.events.push(impulseEvent);
     }
   }
   return { explosionId, origin: { ...origin }, results };
@@ -821,6 +846,9 @@ export function beginCombatTick(game, player, input = {}, dt = 1 / 120, eyeHeigh
   else player.spin = 0;
   tryFire(game, player, input, dt, eyeHeight);
   resolveHandGrenade(game, player, input, eyeHeight);
+  resolveMineThrow(game, player, input, eyeHeight);
+  resolveBeaconPlacement(game, player, input, eyeHeight);
+  resolveBeaconRemoval(game, player, input, eyeHeight);
   return game;
 }
 
@@ -864,7 +892,7 @@ function applyBulletImpact(game, player, projectile, hit, weapon) {
 }
 
 /** Shell detonation. A lifetime timeout uses the projectile position, not a surface bias. Owner grace is not consulted. */
-export function detonateShell(game, player, projectile, hit = null, motion = null, weapon = WEAPONS[projectile.weaponId] || DISC) {
+export function detonateShell(game, player, projectile, hit = null, motion = null, weapon = WEAPONS[projectile.weaponId] || DISC, options = {}) {
   const timedOut = !hit || hit.kind === 'lifetime' || !hit.normal;
   const origin = timedOut ? { ...projectile.position } : shiftOrigin(hit.point, hit.normal);
   const pose = motion || { start: player.position, end: player.position, t: hit?.t ?? 1 };
@@ -878,6 +906,23 @@ export function detonateShell(game, player, projectile, hit = null, motion = nul
       projectileId: projectile.id, kind: hit?.kind || 'lifetime', itemId: weapon.id,
       blastRadius: weapon.blastRadius,
     });
+  }
+  if (options.defer) {
+    enqueueExplosion(game, {
+      sourceId: projectile.id,
+      sourceKind: weapon.id,
+      ownerId: projectile.ownerId || player.id || 'player',
+      teamId: projectile.teamId ?? player.teamId,
+      origin,
+      normal: hit?.normal || null,
+      maxDamage: weapon.maxDamage,
+      radius: weapon.blastRadius,
+      maxImpulse: weapon.maxImpulse,
+      causeExplosionId: null,
+      timeOfImpact: options.timeOfImpact ?? hit?.t ?? 1,
+      motion: pose,
+    });
+    return origin;
   }
   explodeDisc(game, player, origin, hit?.normal || null, pose, weapon);
   return origin;
@@ -906,10 +951,14 @@ function flyBullet(game, projectile, weapon, dt, player, motion) {
     game.events.push({ type: 'projectile_expired', tick: game.tick, projectileId: projectile.id, position: { ...from }, reason: 'bounds' });
     return { action: 'remove' };
   }
-  const hit = sweepProjectile(from, to, weapon.radius, {
+  const worldHit = sweepProjectile(from, to, weapon.radius, {
     targets: game.targets, player, playerMotion: motion, ownerGrace: true, solids: game.solids || [],
   });
-  if (hit) return { action: 'bullet', hit, t: projectile.age + hit.t * step };
+  const bodyHit = earliestThrowableHit(from, to, weapon.radius, game);
+  if (bodyHit && (!worldHit || bodyHit.t < worldHit.t - 1e-9)) {
+    return { action: 'chip', hit: bodyHit, t: projectile.age + bodyHit.t * step };
+  }
+  if (worldHit) return { action: 'bullet', hit: worldHit, t: projectile.age + worldHit.t * step };
   if (outsideWorld(to)) {
     game.events.push({ type: 'projectile_expired', tick: game.tick, projectileId: projectile.id, position: { ...from }, reason: 'bounds' });
     return { action: 'remove' };
@@ -960,9 +1009,14 @@ function flyExplosive(game, projectile, weapon, dt, player, motion) {
       return { action: 'remove' };
     }
     const withinGrace = projectile.age < weapon.ownerGrace;
-    const hit = sweepProjectile(projectile.position, chord.position, weapon.radius, {
+    let hit = sweepProjectile(projectile.position, chord.position, weapon.radius, {
       targets: game.targets, player, playerMotion: motion, ownerGrace: withinGrace, solids: game.solids || [],
     });
+    const bodyHit = earliestThrowableHit(projectile.position, chord.position, weapon.radius, game);
+    if (bodyHit) {
+      const bodyAge = projectile.age + bodyHit.t * left;
+      if (bodyAge + 1e-12 >= weapon.armingDelay && (!hit || bodyHit.t < hit.t - 1e-9)) hit = bodyHit;
+    }
     const impactAge = hit ? projectile.age + hit.t * left : projectile.age + left;
     const playerTooSoon = hit?.kind === 'player' && impactAge < weapon.ownerGrace;
     if (hit && !playerTooSoon) {
@@ -1029,6 +1083,212 @@ function flyExplosive(game, projectile, weapon, dt, player, motion) {
   return { action: 'keep' };
 }
 
+function compareToi(a, b) {
+  const dt = (a.timeOfImpact ?? 1) - (b.timeOfImpact ?? 1);
+  if (dt !== 0) return dt;
+  return (Number(a.sourceId) || 0) - (Number(b.sourceId) || 0);
+}
+
+/** One FIFO record. Chains during resolve append to the live queue; everything else waits in incoming. */
+export function enqueueExplosion(game, spec) {
+  if (!game.explosionIncoming) game.explosionIncoming = [];
+  if (!game.explosionQueue) game.explosionQueue = [];
+  const entry = {
+    id: game.nextId++,
+    sourceId: spec.sourceId,
+    sourceKind: spec.sourceKind,
+    ownerId: spec.ownerId,
+    teamId: spec.teamId ?? null,
+    origin: { ...spec.origin },
+    normal: spec.normal ? { ...spec.normal } : null,
+    maxDamage: spec.maxDamage,
+    radius: spec.radius,
+    maxImpulse: spec.maxImpulse,
+    causeExplosionId: spec.causeExplosionId ?? null,
+    timeOfImpact: spec.timeOfImpact ?? 1,
+    motion: spec.motion || null,
+  };
+  if (game._resolvingExplosions) game.explosionQueue.push(entry);
+  else game.explosionIncoming.push(entry);
+  return entry;
+}
+
+function evaluateExtraActors(game, player, entry, weapon) {
+  const actors = game.actors;
+  if (!actors || actors.length === 0 || !(weapon.blastRadius > 0)) return;
+  const selfId = player.id || 'player';
+  const selfBlast = (entry.ownerId || selfId) === selfId;
+  const attacker = selfBlast ? player : { teamId: entry.teamId || 'hostile' };
+  const origin = entry.origin;
+  for (const actor of actors) {
+    if (!actor || actor === player || actor.alive === false || !(actor.hp > 0)) continue;
+    if (actor.id === selfId) continue;
+    const capsule = capsuleOf(actor);
+    const centre = lerp(capsule.a, capsule.b, 0.5);
+    const axisClosest = closestOnSegment(origin, capsule.a, capsule.b).point;
+    const axisDistance = Math.max(0, length(sub(origin, axisClosest)) - capsule.radius);
+    const f = clamp(1 - axisDistance / weapon.blastRadius, 0, 1);
+    const coverage = f > 0 ? coverageOfPoints(origin, playerSamples(capsule), null, game.targets || []) : 0;
+    let raw = weapon.maxDamage * f * coverage;
+    let impulseScale = weapon.maxImpulse * f * coverage / capsule.blastMass;
+    const subjectSelf = actor.id != null && actor.id === entry.ownerId;
+    if (blastPolicy(attacker, actor, subjectSelf) === 'friendly') {
+      raw = 0;
+      impulseScale = 0;
+    }
+    if (!(raw > 0 || impulseScale > 0)) continue;
+    const hpDamage = Math.min(actor.hp, Math.max(0, raw));
+    actor.hp -= hpDamage;
+    if (actor.hp <= 0) {
+      actor.hp = 0;
+      actor.alive = false;
+    }
+    let direction = normalise(sub(centre, origin));
+    if (!direction && entry.normal) direction = normalise(entry.normal);
+    if (!direction) direction = { x: 0, y: 1, z: 0 };
+    const impulse = scale(direction, impulseScale);
+    if (!actor.velocity) actor.velocity = { x: 0, y: 0, z: 0 };
+    actor.velocity.x += impulse.x;
+    actor.velocity.y += impulse.y;
+    actor.velocity.z += impulse.z;
+    game.events.push({
+      type: 'damage_applied', tick: game.tick, explosionId: entry.id, causeExplosionId: entry.causeExplosionId ?? null,
+      targetId: actor.id, kind: 'actor', self: subjectSelf, position: { ...origin },
+      rawDamage: raw, absorbed: 0, hpDamage, distance: axisDistance, falloff: f, coverage,
+    });
+    if (impulse.x || impulse.y || impulse.z) {
+      game.events.push({
+        type: 'impulse_applied', tick: game.tick, explosionId: entry.id, causeExplosionId: entry.causeExplosionId ?? null,
+        targetId: actor.id, position: { ...origin }, impulse: { ...impulse },
+        rawDamage: raw, distance: axisDistance, falloff: f, coverage,
+      });
+    }
+  }
+}
+
+function resolveOneExplosion(game, player, entry) {
+  if (entry.sourceKind === 'handGrenade' || entry.sourceKind === 'mine') {
+    game.events.push({
+      type: 'throwable_detonated',
+      tick: game.tick,
+      kind: entry.sourceKind,
+      id: entry.sourceId,
+      explosionId: entry.id,
+      causeExplosionId: entry.causeExplosionId,
+      position: { ...entry.origin },
+    });
+  }
+  const weapon = {
+    id: entry.sourceKind,
+    maxDamage: entry.maxDamage,
+    blastRadius: entry.radius,
+    maxImpulse: entry.maxImpulse,
+  };
+  const selfId = player.id || 'player';
+  explodeDisc(game, player, entry.origin, entry.normal, entry.motion, weapon, {
+    explosionId: entry.id,
+    self: (entry.ownerId || selfId) === selfId,
+    attackerTeam: entry.teamId,
+    queue: true,
+    causeExplosionId: entry.causeExplosionId,
+  });
+  evaluateExtraActors(game, player, entry, weapon);
+  applyBlastPointTargets(game, entry);
+}
+
+/**
+ * Carry-over stays at the head. This tick's primaries are sorted by (TOI, sourceId)
+ * and follow it. Chains append. Bullet chips and proximity triggers join by TOI
+ * and do not spend the 128 budget.
+ */
+export function resolveExplosionQueue(game, player, motion = null) {
+  const incoming = game.explosionIncoming || [];
+  game.explosionIncoming = [];
+  incoming.sort(compareToi);
+  const carried = (game.explosionQueue || []).slice();
+  const queue = carried.concat(incoming);
+  game.explosionQueue = queue;
+  const carriedCount = carried.length;
+  let primaryEnd = queue.length;
+  const chips = (game._pendingChips || []).slice().sort(compareToi);
+  const triggers = game._pendingTriggers || [];
+  let index = 0;
+  let resolved = 0;
+  let chipIndex = 0;
+  let triggersFlushed = false;
+  const budget = THROWABLES.shared.explosionsPerTick;
+  const pose = motion ? { start: { ...motion.start }, end: { ...motion.end }, t: 1 } : null;
+  game._resolvingExplosions = true;
+  game._queueInsert = (entry, mode) => {
+    const removed = queue.pop();
+    if (removed !== entry && removed) queue.push(removed);
+    if (mode !== 'toi') {
+      queue.push(entry);
+      return;
+    }
+    let at = index;
+    while (at < primaryEnd && compareToi(queue[at], entry) <= 0) at++;
+    queue.splice(at, 0, entry);
+    primaryEnd += 1;
+  };
+  const flushTriggers = () => {
+    if (triggersFlushed) return;
+    triggersFlushed = true;
+    for (const trig of triggers) {
+      if (!trig.mine || trig.mine.destroyed || trig.mine._explosionQueued) continue;
+      queueMineExplosion(game, trig.mine, {
+        causeExplosionId: null,
+        timeOfImpact: 1,
+        place: 'toi',
+        actorId: trig.actorId,
+        motion: pose,
+      });
+    }
+  };
+  const applyChip = (chip) => {
+    applyThrowableChip(game, chip);
+  };
+  try {
+    while (resolved < budget && index < queue.length) {
+      if (index >= carriedCount && index < primaryEnd) {
+        while (chipIndex < chips.length && index < queue.length && index < primaryEnd
+            && compareToi(chips[chipIndex], queue[index]) <= 0) {
+          if (chips[chipIndex].timeOfImpact >= 1) flushTriggers();
+          applyChip(chips[chipIndex]);
+          chipIndex += 1;
+        }
+        if (index < queue.length && queue[index].timeOfImpact >= 1) flushTriggers();
+      } else if (index >= primaryEnd) {
+        while (chipIndex < chips.length) {
+          applyChip(chips[chipIndex]);
+          chipIndex += 1;
+        }
+        flushTriggers();
+      }
+      if (index >= queue.length) break;
+      resolveOneExplosion(game, player, queue[index]);
+      index += 1;
+      resolved += 1;
+    }
+    while (chipIndex < chips.length) {
+      applyChip(chips[chipIndex]);
+      chipIndex += 1;
+    }
+    if (!triggersFlushed && index >= carriedCount) flushTriggers();
+    while (resolved < budget && index < queue.length) {
+      resolveOneExplosion(game, player, queue[index]);
+      index += 1;
+      resolved += 1;
+    }
+    game.explosionQueue = queue.slice(index);
+  } finally {
+    game._resolvingExplosions = false;
+    delete game._queueInsert;
+    delete game._pendingChips;
+    delete game._pendingTriggers;
+  }
+}
+
 /** Advance projectiles, then apply at most one explosion evaluation per actor per blast. */
 export function endCombatTick(game, player, dt = 1 / 120, motion = null) {
   if (game.phase === 'complete' || game.phase === 'failed' || player.alive === false) return game;
@@ -1054,9 +1314,11 @@ export function endCombatTick(game, player, dt = 1 / 120, motion = null) {
         continue;
       }
       const withinGrace = projectile.age < DISC.ownerGrace;
-      const hit = sweepProjectile(from, to, DISC.radius, {
+      const worldHit = sweepProjectile(from, to, DISC.radius, {
         targets: game.targets, player, playerMotion, ownerGrace: withinGrace, solids: game.solids || [],
       });
+      const bodyHit = earliestThrowableHit(from, to, DISC.radius, game);
+      const hit = bodyHit && (!worldHit || bodyHit.t < worldHit.t - 1e-9) ? bodyHit : worldHit;
       const playerTooSoon = hit?.kind === 'player' && projectile.age + hit.t * step < DISC.ownerGrace;
       if (hit && !playerTooSoon) {
         impacts.push({ t: projectile.age + hit.t * step, projectile, hit, weapon: DISC, kind: 'disc' });
@@ -1078,9 +1340,24 @@ export function endCombatTick(game, player, dt = 1 / 120, motion = null) {
     if (flown.action === 'keep') kept.push(projectile);
     else if (flown.action === 'detonate') impacts.push({ t: flown.t, projectile, hit: flown.hit, weapon, kind: 'shell' });
     else if (flown.action === 'bullet') impacts.push({ t: flown.t, projectile, hit: flown.hit, weapon, kind: 'bullet' });
+    else if (flown.action === 'chip') impacts.push({ t: flown.t, projectile, hit: flown.hit, weapon, kind: 'chip' });
   }
   impacts.sort((a, b) => a.t - b.t || a.projectile.id - b.projectile.id);
+  game._pendingChips = [];
   for (const impact of impacts) {
+    if (impact.kind === 'chip') {
+      game._pendingChips.push({
+        timeOfImpact: impact.hit.t ?? 1,
+        sourceId: impact.projectile.id,
+        ownerId: impact.projectile.ownerId || player.id || 'player',
+        teamId: impact.projectile.teamId ?? player.teamId,
+        damage: impact.weapon.maxDamage,
+        targetKind: impact.hit.bodyKind,
+        targetId: impact.hit.bodyId,
+        motion: { start, end, t: impact.hit.t ?? 1 },
+      });
+      continue;
+    }
     if (impact.kind === 'bullet') {
       applyBulletImpact(game, player, impact.projectile, impact.hit, impact.weapon);
       continue;
@@ -1094,14 +1371,31 @@ export function endCombatTick(game, player, dt = 1 / 120, motion = null) {
           projectileId: impact.projectile.id, kind: hit.kind,
         });
       }
-      explodeDisc(game, player, origin, hit.normal, { start, end, t: hit.t });
+      enqueueExplosion(game, {
+        sourceId: impact.projectile.id,
+        sourceKind: 'disc',
+        ownerId: impact.projectile.ownerId || player.id || 'player',
+        teamId: impact.projectile.teamId ?? player.teamId,
+        origin,
+        normal: hit.normal,
+        maxDamage: DISC.maxDamage,
+        radius: DISC.blastRadius,
+        maxImpulse: DISC.maxImpulse,
+        causeExplosionId: null,
+        timeOfImpact: hit.t ?? 1,
+        motion: { start, end, t: hit.t ?? 1 },
+      });
       continue;
     }
-    detonateShell(game, player, impact.projectile, impact.hit, { start, end, t: impact.hit?.t ?? 1 }, impact.weapon);
+    detonateShell(game, player, impact.projectile, impact.hit, { start, end, t: impact.hit?.t ?? 1 }, impact.weapon, {
+      defer: true,
+      timeOfImpact: impact.hit?.t ?? 1,
+    });
   }
   game.projectiles = kept;
-  advanceHandGrenades(game, player, dt, { start, end });
-  if (player.alive !== false && !game.events.some((event) => event.type === 'damage_applied' && event.kind === 'player' && event.rawDamage > 0)) {
+  advanceThrowables(game, player, dt, { start, end });
+  resolveExplosionQueue(game, player, { start, end });
+  if (player.alive !== false && !game.events.some((event) => event.type === 'damage_applied' && (event.kind === 'player') && event.rawDamage > 0)) {
     advanceMedkit(game, player, dt);
   }
   return game;
