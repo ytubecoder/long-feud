@@ -3,9 +3,14 @@
  * It does not import the simulation and it does not change gameplay.
  *
  * Layout numbers in HUD_METRICS are the same quantities as the CSS variables
- * on :root. UI-3 can retune --hud-backing later. This file does not build
- * that slider or a station prompt. Objective, local-result and refusal
- * notes are the UI-2 channels.
+ * on :root. Preferences drive --hud-backing. This file does not build the
+ * slider or a station prompt. Objective, local-result and refusal notes
+ * are the UI-2 channels.
+ *
+ * hudScale, textScale and safeInset on layoutBands shrink the instrument
+ * boxes. Scale 1, text 1 and inset 0 return the same rectangles. The allowed
+ * ranges live in public/ui/preferences.js (scale 0.94–1, text 0.85–1,
+ * safe inset 0–12). Growing past 1 collides at 568×320 and 667×375.
  */
 
 export const HUD_METRICS = Object.freeze({
@@ -831,7 +836,7 @@ export function layoutBands(viewport, options = {}) {
     actions: controls ? controls.actions : null,
   });
 
-  return {
+  return applyLayoutTune({
     clock,
     objective,
     wordmark: chrome.wordmark,
@@ -861,7 +866,69 @@ export function layoutBands(viewport, options = {}) {
     titleCompact: !chrome.showSubtitle,
     stackGap: chosen.stackGap,
     safe,
+  }, { width, height }, options);
+}
+
+const TUNE_BOXES = ['clock', 'objective', 'resource', 'equipment', 'hint', 'notice', 'objectiveNote', 'localResults', 'refusal'];
+
+function scaleAboutCenter(rect, sx, sy) {
+  const width = rect.width * sx;
+  const height = rect.height * sy;
+  return {
+    ...rect,
+    x: rect.x + (rect.width - width) / 2,
+    y: rect.y + (rect.height - height) / 2,
+    width,
+    height,
   };
+}
+
+/** Cut the part of a box that sits outside the safe margin. The rest stays put. */
+function pullInside(rect, viewport, margin) {
+  let { x, y, width, height } = rect;
+  if (x < margin) {
+    width -= margin - x;
+    x = margin;
+  }
+  const right = viewport.width - margin;
+  if (x + width > right) width = right - x;
+  if (y < margin) {
+    height -= margin - y;
+    y = margin;
+  }
+  const bottom = viewport.height - margin;
+  if (y + height > bottom) height = bottom - y;
+  return {
+    ...rect,
+    x,
+    y,
+    width: Math.max(0, width),
+    height: Math.max(0, height),
+  };
+}
+
+/**
+ * Identity tune (scale 1, text 1, inset 0) returns the same object.
+ * Factors below 1 only shrink a box about its centre, which cannot create
+ * an overlap. The inset only removes the outer strip.
+ */
+export function applyLayoutTune(bands, viewport, options = {}) {
+  const hudScale = options.hudScale == null ? 1 : options.hudScale;
+  const textScale = options.textScale == null ? 1 : options.textScale;
+  const safeInset = options.safeInset == null ? 0 : options.safeInset;
+  if (hudScale === 1 && textScale === 1 && safeInset === 0) return bands;
+  const next = { ...bands };
+  const sx = hudScale;
+  const sy = hudScale * textScale;
+  for (const key of TUNE_BOXES) {
+    if (!next[key]) continue;
+    next[key] = scaleAboutCenter(next[key], sx, sy);
+    if (safeInset) next[key] = pullInside(next[key], viewport, HUD_METRICS.safe + safeInset);
+  }
+  const text = hudScale * textScale;
+  next.slotFontSize = bands.slotFontSize * text;
+  next.slotAdvance = bands.slotAdvance * text;
+  return next;
 }
 
 function clamp(value, min, max) {
@@ -994,14 +1061,18 @@ export function projectHud(view, frame = {}) {
   const viewport = frame.viewport || { width: 1280, height: 720 };
   const coarse = frame.coarse === true;
   const showMarker = !exclusive && objective.marker && !result;
+  const layout = { coarse };
+  if (Number.isFinite(frame.hudScale)) layout.hudScale = frame.hudScale;
+  if (Number.isFinite(frame.textScale)) layout.textScale = frame.textScale;
+  if (Number.isFinite(frame.safeInset)) layout.safeInset = frame.safeInset;
   const placement = showMarker
-    ? placeMarker(frame.markerScreen || null, viewport, { coarse })
+    ? placeMarker(frame.markerScreen || null, viewport, layout)
     : null;
   const distance = markerDistance(objective.marker);
   const markerLabel = objective.marker
     ? (distance ? `${objective.marker.label} · ${distance}` : objective.marker.label)
     : '';
-  const bands = layoutBands(viewport, { coarse });
+  const bands = layoutBands(viewport, layout);
   const movementHidden = Boolean(result);
   return {
     exerciseHidden: objective.mode != null && objective.mode !== 'exercise',
@@ -1443,6 +1514,8 @@ export function createHud(doc, options = {}) {
     writeCssVar(doc, '--hud-corner-equipment-width', `${projected.equipmentWidth}px`);
     writeCssVar(doc, '--hud-corner-equipment-height', `${projected.equipmentBlock}px`);
     writeCssVar(doc, '--hud-slot-size', `${projected.slotFontSize}px`);
+    writeCssVar(doc, '--hud-resource-width', `${projected.resourceWidth}px`);
+    writeCssVar(doc, '--hud-equipment-width', `${projected.equipmentWidth}px`);
     const pin = projected.corner;
     writeStyle(nodes.resources, 'top', pin ? `${projected.resourceTop}px` : '');
     writeStyle(nodes.resources, 'left', pin ? `${projected.resourceLeft}px` : '');

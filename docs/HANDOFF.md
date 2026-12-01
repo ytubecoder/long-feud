@@ -16,6 +16,8 @@ The [HUD/UI recommendation](HUD_AND_UI_SPEC.md) is supported by [Tribes 1, Venge
 
 UI-0 adds `public/ui/state.js` and `public/ui/events.js`. They adapt the live exercise and accepted events and do not draw. Repair and Medical report selection, energy funding and the last rejection reason. Station facts are copied read-only and station presentation is off. UI-1 adds `public/ui/hud.js` and replaces the live exercise markup. `main.js` renders that view each frame. The result screen is one Restart control. UI-2 removes `#notice` and routes objective, local-result and refusal rows from the event log. Pickup and capture audio play once from `sound.present`. Station presentation stays off. Names, DOM ids and the not-checked-in-a-browser list are in [IMPLEMENTATION_NOTES.md](hud-ui/IMPLEMENTATION_NOTES.md). UI-2 was not opened in a browser. The standalone page was not regenerated: `esbuild` is not installed in this worktree.
 
+UI-3 adds `public/ui/controller.js` and `public/ui/preferences.js`. Gameplay, menu, dead and result, and the WebGL error own input. Later modes are named and refused. Exclusive transitions clear held movement, fire and jet and request one movement-loop stop. Settings is a dialog reached from the header, with HUD scale 94–100%, text size 85–100%, safe inset 0–12 px, palette, reticle, reduced motion and flash, the existing master volume, and HUD background opacity 0–60% (default 18%). High contrast forces 95% backing and restores the saved slider. UI-3 was not opened in a browser. `esbuild` is still absent, so `public/standalone.html` was not regenerated.
+
 ## Publication and identity
 
 The package was published from commit [`8d5fafe`](https://github.com/ytubecoder/long-feud/commit/8d5fafe8a5cf60891981c91e37256be3a580cc0d) using authenticated Git. It preserves the remote's existing history and deployment-document corrections. Both author and committer use the separate automation identity. See [deployment evidence](DEPLOYMENT.md) for the successful workflow and hosted checks.
@@ -35,17 +37,19 @@ Use **Long Feud Agent <long-feud-agent@users.noreply.github.com>** for both auth
 | `public/collision.js` | AABB capsule resolution, swept projectile hits and segment line-of-sight over those boxes |
 | `public/stations.js` | Station HP, eligibility, timed supply, refit transaction, pause, spawn grants and the repair drill |
 | `public/combat.js` | Disc, chaingun, grenade and mortar flight, swept collision, one-evaluation blasts, shield absorption, medkit, repair and medical tools, and death |
-| `public/input.js` | Keyboard, pointer lock, drag fallback, touch controls and input edges. Refit fields are passed through and default off |
+| `public/input.js` | Keyboard, pointer lock, drag fallback, touch controls and input edges. Mode changes go through `public/ui/controller.js`. Refit fields are passed through and default off |
 | `public/game.js` | Run state, `stepSimulation` tick order, swept flag proximity, staging union and attempt reset |
-| `public/main.js` | Renderer, camera, interpolation, projectile meshes, untextured bay boxes and visual events. Each completed tick is ingested by the presentation log, then `public/ui/hud.js` draws the view |
+| `public/main.js` | Renderer, camera, interpolation, projectile meshes, untextured bay boxes and visual events. Each completed tick is ingested by the presentation log, then `public/ui/hud.js` draws the view. Settings and the binding-map hints are wired here |
 | `public/ui/state.js` | Pure snapshot-to-view-model adapter. No DOM and no gameplay writes. Station rows are data only. A finished attempt carries the elapsed clock string and one restart action |
 | `public/ui/events.js` | Pure accepted-event translation, stable ids, bounded queues, pause clock and channel lifetimes. No DOM |
-| `public/ui/hud.js` | Live exercise HUD and the three notification channels. Cached DOM writes. No gameplay writes |
+| `public/ui/hud.js` | Live exercise HUD and the three notification channels. Cached DOM writes. No gameplay writes. Optional scale, text size and safe inset shrink the layout rectangles |
+| `public/ui/controller.js` | Input-mode state machine and the binding map used by the hint and the control grid. Unshipped modes are refused |
+| `public/ui/preferences.js` | Versioned display and master-volume preferences. Storage failures return defaults. No gameplay writes |
 | `public/world-art.js` | Presentation-only palette, sky/lighting, distant industrial scenery and procedural launcher; no simulation or collision authority |
-| `public/index.html`, `public/styles.css` | Game briefing, controls, the `#hud` mount and accessible links to the wider site. The old objective, telemetry and run-stat blocks are gone |
+| `public/index.html`, `public/styles.css` | Game briefing, controls, the `#hud` mount, the settings dialog and accessible links to the wider site. The old objective, telemetry and run-stat blocks are gone. `#menu` markup is unchanged |
 | `public/lore/index.html`, `public/art/index.html` | Illustrated setting and visual references, usable independently of WebGL |
 | `public/art/manifest.json` | Versioned concept-image paths, dimensions, sizes and checksums |
-| `public/audio.js` | Gesture-unlocked playback, motion-driven loops, event cues, bounded voices and lifecycle cleanup |
+| `public/audio.js` | Gesture-unlocked playback, motion-driven loops, event cues, bounded voices and lifecycle cleanup. `stopLoops()` stops movement loops only; `pause()` still silences every voice |
 | `public/audio/v1/`, `public/audio/index.html` | Eleven original WAV assets, manifest and independent audition page |
 | `tools/generate-audio.py` | Reproducible original synthesis and signal checks; no runtime dependency |
 | `tools/analyze-relay-valley.mjs`, `tools/render-terrain-review.py` | Source-derived terrain/replay measurements and review figure |
@@ -116,4 +120,4 @@ The [terrain review](maps/terrain-review.json) is generated from the actual heig
 11. Check the briefing's site links, concept-art labels, sound controls and WebGL fallback. Verify the standalone export separately after installing esbuild and regenerating it. This branch ran `npm run export -- public/standalone.html` and it failed because `esbuild` is not installed. The committed standalone file was not regenerated. Bay boxes and station colours are in the renderer and were not observed.
 12. Listen to contact, wind and actual jets independently and in combination; verify mute/pause/reset, launcher, impact, target and flag cues. Record both headphone and modest-speaker results.
 
-A read-only browser console helper, `longFeudDiagnostics()`, returns the objective phase, position, velocity, energy, HP, disc ammo, the full ammo pools, selected item, slots, shield flag, pack, medkit count, alive flag, suit, hits, elapsed time, exercise mode, each station's HP, operational latch and claimant, renderer counters and audio loading/enabled/volume status.
+A read-only browser console helper, `longFeudDiagnostics()`, returns the objective phase, position, velocity, energy, HP, disc ammo, the full ammo pools, selected item, slots, shield flag, pack, medkit count, alive flag, suit, hits, elapsed time, exercise mode, input mode, each station's HP, operational latch and claimant, renderer counters, audio loading/enabled/volume status and the display preferences.

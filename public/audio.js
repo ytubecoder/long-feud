@@ -273,6 +273,20 @@ export function createGameAudio({ onStatus = () => {} } = {}) {
     unlock, event, update, landing, present,
     start() { active = true; previous = null; return unlock(); },
     pause() { active = false; silence(); },
+    /**
+     * Stop movement loops once per exclusive transition.
+     * One-shot voices stay so a capture cue started on the completion frame can finish.
+     * pause() still silences everything, for hide and page teardown.
+     */
+    stopLoops() {
+      if (context) {
+        for (const voice of loops.values()) stopVoice(voice);
+      }
+      loops.clear();
+      previous = null;
+      lastJetEdge = -Infinity;
+      active = false;
+    },
     reset() { silence(); playedObjectiveIds.clear(); },
     setEnabled(value) {
       settings.enabled = Boolean(value);

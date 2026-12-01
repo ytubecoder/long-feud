@@ -14,6 +14,7 @@
   <header id="topbar">
     <div class="wordmark">THE LONG FEUD<span>RELAY VALLEY / MOVEMENT PROTOTYPE</span></div>
     <button id="pause-button" class="quiet-button" aria-label="Pause and open controls">Menu <kbd>Esc</kbd></button>
+    <button id="open-settings" class="quiet-button" type="button" aria-haspopup="dialog" aria-controls="hud-settings-panel">Settings</button>
   </header>
   <div id="hud" aria-label="Exercise status"></div>
   <div id="crosshair" aria-hidden="true"><span></span><span></span><i id="spread-cone" hidden></i></div>
@@ -62,6 +63,48 @@
       <nav data-site-nav aria-label="Landscape reference"><a data-site-link href="./art/#relay-valley">View the landscape study</a></nav>
     </aside>
   </section>
+  <div id="hud-settings" hidden>
+    <div id="hud-settings-panel" role="dialog" aria-modal="true" aria-labelledby="hud-settings-title">
+      <h2 id="hud-settings-title">Settings</h2>
+      <div class="hud-settings-group">
+        <label for="hud-scale">HUD scale <output id="hud-scale-value" for="hud-scale">100%</output></label>
+        <input id="hud-scale" type="range" min="94" max="100" step="1" value="100">
+        <label for="hud-text">Text size <output id="hud-text-value" for="hud-text">100%</output></label>
+        <input id="hud-text" type="range" min="85" max="100" step="1" value="100">
+        <label for="hud-safe">Safe-area inset <output id="hud-safe-value" for="hud-safe">0 px</output></label>
+        <input id="hud-safe" type="range" min="0" max="12" step="1" value="0">
+        <label for="hud-opacity">HUD background opacity <output id="hud-opacity-value" for="hud-opacity">18%</output></label>
+        <input id="hud-opacity" type="range" min="0" max="60" step="1" value="18">
+      </div>
+      <div class="hud-settings-group">
+        <label for="hud-palette">Palette</label>
+        <select id="hud-palette">
+          <option value="field">Field</option>
+          <option value="night">Night</option>
+          <option value="high">High contrast</option>
+        </select>
+        <label for="hud-reticle">Reticle</label>
+        <select id="hud-reticle">
+          <option value="cross">Cross</option>
+          <option value="dot">Dot</option>
+          <option value="chevron">Chevron</option>
+        </select>
+      </div>
+      <div class="hud-settings-group">
+        <label class="hud-settings-check" for="hud-reduced-motion"><input id="hud-reduced-motion" type="checkbox"> Reduced motion</label>
+        <label class="hud-settings-check" for="hud-reduced-flash"><input id="hud-reduced-flash" type="checkbox"> Reduced flash</label>
+      </div>
+      <div class="hud-settings-group">
+        <button id="settings-sound-toggle" class="quiet-button" type="button" aria-pressed="true">Sound on</button>
+        <label for="settings-volume">Volume <output id="settings-volume-value" for="settings-volume">60%</output></label>
+        <input id="settings-volume" type="range" min="0" max="100" step="5" value="60" aria-label="Sound volume">
+      </div>
+      <div class="hud-settings-actions">
+        <button id="settings-back" type="button">Back</button>
+        <button id="settings-reset" type="button">Reset defaults</button>
+      </div>
+    </div>
+  </div>
   <section id="failure" role="alert" hidden>
     <div class="failure-card">
       <span class="eyebrow">THE LONG FEUD · RELAY VALLEY</span>
