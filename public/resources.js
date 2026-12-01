@@ -1,7 +1,7 @@
 /**
- * One normalised suit-energy pool, fraction [0,1]. Jets, tools and Shield
- * share it. This milestone only requests jet thrust; the split is already the
- * one every later consumer must use.
+ * One normalised suit-energy pool, fraction [0,1]. Jets, tool work and Shield
+ * upkeep are continuous requests on this allocator. Shield absorption debits
+ * the same pool afterwards; there is no second battery.
  */
 
 /** Passive Energy-pack rate is `suit.recharge`. Any other pack uses intrinsic recharge. */

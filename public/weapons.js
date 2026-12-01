@@ -1,8 +1,7 @@
 /**
  * Versioned combat and suit configuration. Units are metres, seconds, HP and
- * the normalised energy fraction [0,1]. Milestones C–D own every weapon
- * behaviour except the disc; their numbers live here so they are not retuned
- * in scattered code.
+ * the normalised energy fraction [0,1]. Chaingun, grenade, mortar and the
+ * shield pack read these numbers. Repair and medical use is not implemented.
  */
 export const COMBAT_CONFIG_VERSION = 1;
 
@@ -87,6 +86,22 @@ export const WEAPONS = Object.freeze({
     maxDamage: 160, blastRadius: 20, maxImpulse: 32,
     restitution: 0.1, tangentRetention: 0.75,
   }),
+  repair: weapon({
+    id: 'repair', name: 'Repair tool', suits: Object.freeze(['light', 'medium', 'heavy']),
+    slotCost: 1, resource: null, kind: 'tool', shotInterval: 0, spinUp: 0,
+    launchSpeed: 0, acceleration: 0, terminalSpeed: 0, inheritance: 0,
+    gravity: 0, radius: 0, ownerGrace: 0, armingDelay: 0, lifetime: 0,
+    expiry: 'remove', ammoPerShot: 0, energyPerShot: 0,
+    maxDamage: 0, blastRadius: 0, maxImpulse: 0,
+  }),
+  medical: weapon({
+    id: 'medical', name: 'Medical tool', suits: Object.freeze(['light', 'medium', 'heavy']),
+    slotCost: 1, resource: null, kind: 'tool', shotInterval: 0, spinUp: 0,
+    launchSpeed: 0, acceleration: 0, terminalSpeed: 0, inheritance: 0,
+    gravity: 0, radius: 0, ownerGrace: 0, armingDelay: 0, lifetime: 0,
+    expiry: 'remove', ammoPerShot: 0, energyPerShot: 0,
+    maxDamage: 0, blastRadius: 0, maxImpulse: 0,
+  }),
 });
 
 export const AMMO_CAPACITY = Object.freeze({
@@ -98,9 +113,29 @@ export const AMMO_CAPACITY = Object.freeze({
 
 export const MEDKIT = Object.freeze({ heal: 35, duration: 2, rate: 17.5 });
 
+/** Held-item change locks the new item for this long. Exact multiple of 1/120 s. */
+export const EQUIP_DELAY = 0.25;
+
+/**
+ * Shield pack. Upkeep and absorption debit the one shared energy pool.
+ * `absorbPerHp` is energy per absorbed hit point.
+ */
+export const SHIELD = Object.freeze({
+  upkeepPerSecond: 0.06,
+  absorbPerHp: 0.01,
+  minEnergy: 0.05,
+  lockout: 1,
+});
+
+/** A shell slower than this on a supporting surface is resting, not bouncing. */
+export const REST_SPEED = 0.5;
+
+/** Minimum world-up component for a surface that can support a resting shell. */
+export const SUPPORT_DOT = 0.7;
+
 export const PRACTICE_TARGET_HP = 100;
 
-/** Canonical presets. Only the disc is usable until later milestones. */
+/** Canonical presets. Item order is slot-key order. */
 export const DEFAULT_PRESETS = Object.freeze({
   light: Object.freeze({ slots: Object.freeze(['disc', 'chaingun', 'grenade']), pack: 'energy', medkits: 1 }),
   medium: Object.freeze({ slots: Object.freeze(['disc', 'chaingun', 'grenade', 'repair', 'medical']), pack: 'energy', medkits: 1 }),
@@ -128,9 +163,44 @@ export function defaultAmmo(suitId) {
   const ammo = {};
   for (const itemId of DEFAULT_PRESETS[id].slots) {
     const item = WEAPONS[itemId];
-    if (!item || item.energyPerShot > 0 && !item.resource) continue;
+    if (!item || item.kind === 'tool' || !item.resource) continue;
     const table = AMMO_CAPACITY[item.resource];
     if (table && table[id] > 0) ammo[item.resource] = table[id];
   }
   return ammo;
+}
+
+const cross3 = (a, b) => ({
+  x: a.y * b.z - a.z * b.y,
+  y: a.z * b.x - a.x * b.z,
+  z: a.x * b.y - a.y * b.x,
+});
+
+function unit(v) {
+  const len = Math.hypot(v.x, v.y, v.z);
+  return len > 1e-8 ? { x: v.x / len, y: v.y / len, z: v.z / len } : { x: 0, y: 0, z: 1 };
+}
+
+/**
+ * Deterministic chaingun direction.
+ * Sample i = shotIndex mod 16. Offset length is
+ * sqrt((i+0.5)/16) * tan(1°), rotated by i * spreadGoldenAngle
+ * in the right/up basis of the aim, then normalised.
+ * Right is aim × world up (fallback aim × world X when the aim is vertical).
+ * Up is right × aim.
+ */
+export function chaingunDirection(aim, shotIndex = 0) {
+  const samples = WEAPONS.chaingun.spreadSamples;
+  const i = ((shotIndex % samples) + samples) % samples;
+  const forward = unit(aim || { x: 0, y: 0, z: -1 });
+  let right = cross3(forward, { x: 0, y: 1, z: 0 });
+  if (Math.hypot(right.x, right.y, right.z) < 1e-8) right = cross3(forward, { x: 1, y: 0, z: 0 });
+  right = unit(right);
+  const up = unit(cross3(right, forward));
+  const radius = Math.sqrt((i + 0.5) / samples) * Math.tan(WEAPONS.chaingun.spreadHalfAngleDegrees * Math.PI / 180);
+  const angle = i * WEAPONS.chaingun.spreadGoldenAngle;
+  const ox = forward.x + right.x * Math.cos(angle) * radius + up.x * Math.sin(angle) * radius;
+  const oy = forward.y + right.y * Math.cos(angle) * radius + up.y * Math.sin(angle) * radius;
+  const oz = forward.z + right.z * Math.cos(angle) * radius + up.z * Math.sin(angle) * radius;
+  return unit({ x: ox, y: oy, z: oz });
 }

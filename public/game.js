@@ -1,7 +1,7 @@
 import { HOME, ENEMY, heightAt } from './terrain.js';
 import { ARMOURS, createPlayer, stepPlayer, FIXED_DT } from './physics.js';
 import { beginCombatTick, endCombatTick } from './combat.js';
-import { rechargeRate, takeContinuous } from './resources.js';
+import { rechargeRate } from './resources.js';
 import { PRACTICE_TARGET_HP } from './weapons.js';
 
 /** All objective/combat rules use simulation coordinates, never camera interpolation. */
@@ -20,6 +20,7 @@ export function createGame() {
   return {
     phase: 'ready', elapsed: 0, hits: 0, cooldown: 0, nextId: 0, explosionId: 0,
     tick: 0, simTime: 0, projectiles: [], events: [],
+    jetFraction: 0, shieldAbsorbed: false,
     lastRejectReason: '', lastRejectAt: -Infinity,
     targets: [[-256, -25], [-218, 24], [-88, -88], [145, 72], [286, -30]].map(([x, z], id) => ({
       id, position: { x, y: heightAt(x, z) + 5, z }, radius: 3.7, respawn: 0,
@@ -78,8 +79,10 @@ export function stepGame(game, player, input, previousPosition, eyeHeight, dt) {
 }
 
 /**
- * Canonical tick: edges and disc spawn from the start pose, then movement,
- * then projectiles, damage, healing, recharge and objectives.
+ * Canonical tick: edges and shots from the start pose, one shared energy
+ * allocation, then movement, projectiles, damage, healing, recharge, objectives.
+ * Jets and Shield upkeep are paid inside beginCombatTick. Recharge waits until
+ * jets are released, Shield is off, and this tick absorbed no Shield damage.
  */
 export function stepSimulation(game, player, input = {}, dt = FIXED_DT) {
   if (frozen(game, player)) {
@@ -89,20 +92,15 @@ export function stepSimulation(game, player, input = {}, dt = FIXED_DT) {
   const eyeHeight = ARMOURS[player.armourId]?.eyeHeight || ARMOURS.light.eyeHeight;
   const start = { x: player.position.x, y: player.position.y, z: player.position.z };
   const armour = ARMOURS[player.armourId] || ARMOURS.light;
-  const jetHeld = Boolean(input.jet);
-  let jetFraction = 0;
-  if (jetHeld) {
-    const allocated = takeContinuous(player.energy, { jet: armour.drain * dt });
-    player.energy = allocated.energy;
-    jetFraction = allocated.fraction;
-  }
   beginCombatTick(game, player, input, dt, eyeHeight);
   if (player.alive !== false && game.phase !== 'failed') {
-    stepPlayer(player, input, dt, { energyManaged: true, jetFraction });
+    stepPlayer(player, input, dt, { energyManaged: true, jetFraction: game.jetFraction || 0 });
   }
   if (player.recovering) return game;
   if (!frozen(game, player)) endCombatTick(game, player, dt, { start, end: player.position });
-  if (!jetHeld && player.alive !== false && game.phase !== 'failed' && game.phase !== 'complete') {
+  const jetHeld = Boolean(input.jet);
+  const shieldBusy = player.shieldActive || game.shieldAbsorbed;
+  if (!jetHeld && !shieldBusy && player.alive !== false && game.phase !== 'failed' && game.phase !== 'complete') {
     player.energy = Math.min(1, player.energy + rechargeRate(armour, player.pack) * dt);
   }
   if (!frozen(game, player)) applyObjectives(game, player, start, dt);
