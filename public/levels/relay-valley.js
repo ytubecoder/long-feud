@@ -2,8 +2,8 @@
  * Relay Valley level definition.
  * Plain data and pure functions only: no renderer and no DOM.
  * Stage 1 owns the landform, bases and boundary. The presentation block is the
- * ground, sun, fill and haze for stage 2. Backdrop art and solid pieces are
- * recorded here and are not drawn yet.
+ * ground, sun, fill and haze for stage 2. The backdrop recipe is drawn by
+ * public/backdrop.js. Solid pieces are recorded here and are not drawn yet.
  */
 
 const PAD_HEIGHT = 55;
@@ -183,9 +183,210 @@ export const presentation = Object.freeze({
     apronSlopeLimit: 0.2,
     apronSlopeSoft: 0.1,
   }),
+  /**
+   * Backdrop recipe. Distances are metres. Ridge `outward` is measured from the
+   * terrain-square edge, not from the map centre. The sky glow direction is the
+   * sun position above, so the halo stays on the light.
+   * Colours: peach horizon and lilac zenith (plates 06 and 08); pale ceramic,
+   * graphite and warm occupation light (plates 01 and 08).
+   */
   backdrop: Object.freeze({
-    stage: 'placeholder-ridge',
-    skyRadius: 16000,
+    stage: 'shader-sky-ridges-works',
+    budget: 60000,
+    /** Ridge vertex colours fade toward this. Matches presentation.haze.color. */
+    haze: '#e4c3a6',
+    sky: Object.freeze({
+      radius: 16000,
+      widthSegments: 48,
+      heightSegments: 24,
+      zenith: '#b7a4c6',
+      horizon: '#e4c3a6',
+      nadir: '#5e566c',
+      cloud: '#f6dccb',
+      sun: '#ffd3aa',
+      cloudFrequency: 9.5,
+      cloudWarp: 6.5,
+      cloudCoverage: 0.42,
+      cloudSoftness: 0.38,
+      cloudStrength: 0.55,
+      sunPower: 48,
+      sunStrength: 1.15,
+      haloPower: 6,
+      haloStrength: 0.28,
+      /** Height above the horizon where the zenith colour is fully in. */
+      zenithReach: 0.62,
+      /** Depth below the horizon where the nadir colour is fully in. */
+      nadirReach: 0.55,
+      cloudFloor: 0.02,
+      cloudFloorFade: 0.18,
+      cloudCrown: 0.92,
+      cloudCrownFade: 0.47,
+    }),
+    materials: Object.freeze({
+      shell: Object.freeze({ color: '#c6beb0', roughness: 0.78, metalness: 0.1 }),
+      structure: Object.freeze({ color: '#474653', roughness: 0.72, metalness: 0.26 }),
+      copper: Object.freeze({ color: '#98694f' }),
+      occupation: Object.freeze({ color: '#d7a16b' }),
+      ridge: Object.freeze({ roughness: 1, metalness: 0 }),
+    }),
+    /**
+     * Three rounded ranges. The near layer starts on the terrain perimeter
+     * (`outward` 0, `seam`) so the edge has no gap. `shelf` rises first and
+     * holds, which is the ground the works stand on. The hump crests behind them.
+     * The far lift is tall enough that its crest clears the middle crest from
+     * the valley, so the third range reads above the second.
+     * `phaseTurns` is the along-ridge wave offset, in turns.
+     */
+    ridges: Object.freeze([
+      Object.freeze({
+        name: 'near',
+        outward: 0,
+        reach: 980,
+        rings: 14,
+        sideSteps: 256,
+        cornerSteps: 8,
+        shelf: 18,
+        shelfEnd: 0.35,
+        humpStart: 0.62,
+        lift: 120,
+        valley: -28,
+        power: 3.2,
+        lobes: 5,
+        undulation: 34,
+        phaseTurns: 0.18,
+        color: '#b3a3ad',
+        haze: 0.2,
+        seam: true,
+      }),
+      Object.freeze({
+        name: 'middle',
+        outward: 1080,
+        reach: 760,
+        rings: 8,
+        sideSteps: 128,
+        cornerSteps: 6,
+        shelf: 0,
+        shelfEnd: 1,
+        humpStart: 0,
+        lift: 250,
+        valley: -40,
+        power: 2.2,
+        lobes: 4,
+        undulation: 48,
+        phaseTurns: 0.62,
+        color: '#cbbec6',
+        haze: 0.46,
+        seam: false,
+      }),
+      Object.freeze({
+        name: 'far',
+        outward: 1960,
+        reach: 900,
+        rings: 6,
+        sideSteps: 80,
+        cornerSteps: 4,
+        shelf: 0,
+        shelfEnd: 1,
+        humpStart: 0,
+        lift: 520,
+        valley: -30,
+        power: 2,
+        lobes: 3,
+        undulation: 40,
+        phaseTurns: 0.33,
+        color: '#e3d4d2',
+        haze: 0.7,
+        seam: false,
+      }),
+    ]),
+    /** Quiet Works, east of the terrain square. Plates 01, 06 and 08. */
+    quietWorks: Object.freeze({
+      name: 'Quiet Works',
+      side: 'east',
+      viaduct: Object.freeze({
+        outward: 370,
+        depth: 200,
+        length: 1500,
+        thickness: 24,
+        deckLift: 78,
+        cap: 6,
+        capInsetDepth: 10,
+        capInsetLength: 20,
+      }),
+      piers: Object.freeze({
+        along: Object.freeze([-680, -500, -60, 540, 740]),
+        baseX: 52,
+        baseZ: 38,
+        topX: 26,
+        topZ: 20,
+        bury: 10,
+      }),
+      conduits: Object.freeze({ radius: 9, belowDeck: 16, spacing: 24, segments: 10, endInset: 48 }),
+      reservoirs: Object.freeze({
+        along: Object.freeze([-640, 40, 680]),
+        radius: 36,
+        height: 46,
+        segments: 16,
+        embed: 1,
+      }),
+      towers: Object.freeze({
+        main: Object.freeze({
+          along: -320, outward: 600, bottom: 76, top: 22, height: 700, segments: 8,
+        }),
+        pair: Object.freeze({
+          along: 360, outward: 600, bottom: 62, top: 18, height: 660, segments: 8,
+        }),
+      }),
+      footing: Object.freeze({ extra: 16, bury: 14, rise: 8, topScale: 0.4 }),
+      arch: Object.freeze({
+        depth: 50,
+        thickness: 34,
+        segments: 40,
+        springLift: 300,
+        embed: 0.45,
+        lights: Object.freeze({
+          fractions: Object.freeze([0.28, 0.5, 0.72]),
+          width: 14,
+          height: 5,
+          depth: 1.2,
+          standoff: 0.8,
+          drop: 0.35,
+        }),
+      }),
+      ring: Object.freeze({
+        radius: 200,
+        tube: 12,
+        radialSegments: 8,
+        tubularSegments: 64,
+        heightFraction: 0.74,
+        nodes: Object.freeze({ width: 6, height: 3.5, depth: 6, lift: 1.2 }),
+      }),
+      collar: Object.freeze({ extra: 14, height: 20 }),
+      spokes: Object.freeze({ thickness: 8, count: 4 }),
+      gallery: Object.freeze({ height: 7, depth: 1.6, margin: 70, standoff: 0.4 }),
+      towerLights: Object.freeze({
+        width: 16, height: 11, depth: 1.4, standoff: 0.3, fractions: Object.freeze([0.34, 0.5, 0.64]),
+      }),
+      copper: Object.freeze({
+        width: 12, height: 52, depth: 1.1, offset: 22, fraction: 0.42, standoff: 0.3,
+      }),
+    }),
+    /** Minor works, west. A bastion and mast, not a second Quiet Works. */
+    minorWorks: Object.freeze({
+      name: 'West bastion',
+      side: 'west',
+      along: -240,
+      outward: 390,
+      length: 360,
+      depth: 210,
+      faceHeight: 36,
+      backHeight: 118,
+      deckReach: 52,
+      deckThickness: 9,
+      bury: 6,
+      mast: Object.freeze({ width: 16, depth: 16, height: 84 }),
+      gallery: Object.freeze({ height: 6, width: 128, depth: 1.4, standoff: 0.4 }),
+    }),
   }),
   camera: Object.freeze({ near: 0.08, far: 40000, logarithmicDepth: true }),
   /**
