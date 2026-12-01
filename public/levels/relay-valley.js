@@ -194,13 +194,13 @@ export const presentation = Object.freeze({
     stage: 'shader-sky-ridges-works',
     budget: 60000,
     /** Ridge vertex colours fade toward this. Matches presentation.haze.color. */
-    haze: '#e4c3a6',
+    haze: '#e8c4a8',
     sky: Object.freeze({
       radius: 16000,
       widthSegments: 48,
       heightSegments: 24,
       zenith: '#b7a4c6',
-      horizon: '#e4c3a6',
+      horizon: '#e8c4a8',
       nadir: '#5e566c',
       cloud: '#f6dccb',
       sun: '#ffd3aa',

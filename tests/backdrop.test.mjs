@@ -222,8 +222,10 @@ test('the sky shader follows the recipe and does not use scene fog', () => {
 test('world art keeps the lights and fog and no longer builds the placeholder ridge', () => {
   const scene = new THREE.Scene();
   const world = addWorldArt(scene, { worldSize: WORLD_SIZE, heightAt });
-  assert.equal(scene.fog.isFogExp2, true);
-  assert.equal(scene.fog.density, presentation.haze.density);
+  // Stage 2 made the haze linear so the nearest 600 m stays clear.
+  assert.equal(scene.fog.isFog, true);
+  assert.equal(scene.fog.near, presentation.haze.near);
+  assert.equal(scene.fog.far, presentation.haze.far);
   const haze = new THREE.Color(presentation.haze.color);
   assert.equal(scene.fog.color.getHexString(), haze.getHexString());
   assert.equal(scene.background.getHexString(), haze.getHexString());
