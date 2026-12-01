@@ -9,7 +9,7 @@ import {
 } from './weapons.js';
 import { takeContinuous, toolDemand } from './resources.js';
 import {
-  advancePackLockout, onPackDeath, onPackRestart, packUpkeepRequest, requestPackUse,
+  PACKS, advancePackLockout, onPackDeath, onPackRestart, packUpkeepRequest, requestPackUse,
   resolveShieldHit, settlePackFunding,
 } from './packs.js';
 import { cycleSlot, selectSlot } from './loadouts.js';
@@ -843,6 +843,12 @@ function itemClock(player, itemId) {
   return player.itemState[itemId];
 }
 
+/** Absolute tick set when a deployer consumes its pack. The item cannot fire before it. */
+function deployLocked(game, player, itemId) {
+  const ready = player?.itemState?.[itemId]?.readyTick;
+  return Number.isFinite(ready) && game.tick < ready;
+}
+
 /** Cooldowns keep running while holstered. An external game.cooldown still blocks the selected item. */
 function advanceClocks(game, player, dt) {
   const selected = player.selected || 'disc';
@@ -885,8 +891,8 @@ function trySelect(game, player, input) {
 function tryShield(game, player, input) {
   if (!input.shieldPressed) return;
   // Live packs are still strings. Those Q presses keep the milestone D notices.
-  // requestPackUse itself emits nothing for a passive pack.
-  if (typeof player.pack !== 'object') {
+  // A deployer string must reach requestPackUse. Passive packs still do not.
+  if (typeof player.pack !== 'object' && PACKS[player.pack]?.kind !== 'deploy') {
     if (player.armourId === 'light') {
       game.events.push({ type: 'shot_rejected', tick: game.tick, reason: 'shield_illegal', itemId: 'shield' });
       return;
@@ -1003,6 +1009,7 @@ function prepareBeam(game, actor, input, dt) {
     return;
   }
   if (actor.equipDelay > 0) return;
+  if (deployLocked(game, actor, actor.selected)) return;
   if (!input?.fire) {
     if (beam.state !== 'idle') {
       actor.lanceLockTick = game.tick;
@@ -1092,7 +1099,7 @@ function tryBlaster(game, player, input, eyeHeight) {
   if (!weapon || weapon.kind !== 'energyProjectile') return;
   if (player.equipDelay > 0) return;
   const clock = itemClock(player, itemId);
-  if (clock.cooldown > 0) return;
+  if (clock.cooldown > 0 || deployLocked(game, player, itemId)) return;
   const minEnergy = weapon.minEnergy ?? weapon.energyPerShot;
   if (!(player.energy >= minEnergy - 1e-9)) {
     rejectShot(game, 'insufficient_energy', itemId);
@@ -1156,7 +1163,7 @@ function tryPlasma(game, player, input, eyeHeight) {
   if (!weapon || weapon.kind !== 'ammoProjectile') return;
   if (player.equipDelay > 0) return;
   const clock = itemClock(player, itemId);
-  if (clock.cooldown > 0) return;
+  if (clock.cooldown > 0 || deployLocked(game, player, itemId)) return;
   const resource = weapon.resource;
   const ammo = resource ? (player.ammo?.[resource] ?? 0) : 0;
   if (ammo < weapon.ammoPerShot) {
@@ -1221,7 +1228,7 @@ function tryRifle(game, player, input, eyeHeight) {
   if (!weapon || weapon.kind !== 'ray') return;
   if (player.equipDelay > 0) return;
   const clock = itemClock(player, itemId);
-  if (clock.cooldown > 0) return;
+  if (clock.cooldown > 0 || deployLocked(game, player, itemId)) return;
   if (weapon.requiresPack && player.pack !== weapon.requiresPack) {
     rejectShot(game, 'pack_required', itemId);
     return;
@@ -1290,7 +1297,7 @@ function tryFire(game, player, input, dt, eyeHeight) {
   }
   if (weapon.spinUp > 0 && (player.spin || 0) + 1e-12 < weapon.spinUp) return;
   const clock = itemClock(player, itemId);
-  if (clock.cooldown > 0) {
+  if (clock.cooldown > 0 || deployLocked(game, player, itemId)) {
     rejectShot(game, 'cooldown', itemId);
     return;
   }
@@ -1416,6 +1423,10 @@ function planTool(game, player, input, dt, eyeHeight) {
   if (!weapon || weapon.kind !== 'tool') return;
   if (player.equipDelay > 0) {
     game.toolReject = 'equipping';
+    return;
+  }
+  if (deployLocked(game, player, player.selected)) {
+    game.toolReject = 'cooldown';
     return;
   }
   const { aim, muzzle } = muzzleOf(player, input, eyeHeight);
