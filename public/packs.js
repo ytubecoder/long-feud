@@ -2,12 +2,20 @@
  * Pack catalogue and pack state. Pure data: no DOM and no Three.js.
  * Energy and Shield keep the milestone D rules. Veil runs when the registry
  * sets `sensorsAvailable`. Ammo is selectable on every suit. Deployer rows
- * stay unavailable until their owning plan registers them.
+ * stay unavailable until `registerDeployer`. This module carries the pack
+ * and hands a start-of-tick pose to the sibling deployer. It builds no object.
  */
 import { AMMO_CAPACITY, SUITS } from './weapons.js';
 
 /** 1.0 s of lockout is 120 simulation ticks. */
 export const SIM_TICKS_PER_SECOND = 120;
+
+/** 0.25 s weapon lock after a successful deploy. */
+const DEPLOY_LOCK_TICKS = 30;
+/** At most 2 deploy-rejection notices per second. */
+const DEPLOY_REJECT_INTERVAL_TICKS = 60;
+/** Continuous station supply that restores a consumed deployer. */
+const DEPLOY_RESTOCK_TICKS = 240;
 
 const ALL_SUITS = Object.freeze(['light', 'medium', 'heavy']);
 const MEDIUM_HEAVY = Object.freeze(['medium', 'heavy']);
@@ -88,6 +96,17 @@ export const PACKS = Object.freeze({
 /** Fresh registry. Callers store it on the world; this module keeps none. */
 export function createPackRegistry() {
   return { deployers: {}, sensorsAvailable: false };
+}
+
+/**
+ * Sibling plans register the object builder for one deploy kind.
+ * `deployKind` matches the pack id. The registry stays on the world.
+ */
+export function registerDeployer(registry, deployKind, deployer) {
+  if (!registry || typeof deployKind !== 'string' || !deployer) return false;
+  if (!registry.deployers || typeof registry.deployers !== 'object') registry.deployers = {};
+  registry.deployers[deployKind] = deployer;
+  return true;
 }
 
 export function packIdOf(actor) {
@@ -271,6 +290,181 @@ function requestVeil(world, actor, tick) {
   return { accepted: true, reason: 'manual', events: [event] };
 }
 
+function copyVec(source) {
+  const v = source || {};
+  return {
+    x: Number.isFinite(v.x) ? v.x : 0,
+    y: Number.isFinite(v.y) ? v.y : 0,
+    z: Number.isFinite(v.z) ? v.z : 0,
+  };
+}
+
+/** Same aim frame combat uses for a shot. Unit length for any yaw and pitch. */
+function aimFromInput(input) {
+  const yaw = Number.isFinite(input?.yaw) ? input.yaw : 0;
+  const pitch = Number.isFinite(input?.pitch) ? input.pitch : 0;
+  const c = Math.cos(pitch);
+  return { x: -Math.sin(yaw) * c, y: Math.sin(pitch), z: -Math.cos(yaw) * c };
+}
+
+/**
+ * Start-of-tick pose. `feetOverride` is the position before movement when the
+ * caller has already integrated the body (stepGame's previous position).
+ * Vectors are copies, so a later position write cannot change the request.
+ */
+function poseOf(actor, input, eyeHeight, feetOverride, aimFromTick) {
+  const suitId = actor?.armourId || actor?.suitId || 'light';
+  const suit = SUITS[suitId] || SUITS.light;
+  const feet = copyVec(feetOverride || actor?.feet || actor?.position);
+  const height = Number.isFinite(eyeHeight) ? eyeHeight : suit.eyeHeight;
+  const eye = !feetOverride && actor?.eye
+    ? copyVec(actor.eye)
+    : { x: feet.x, y: feet.y + height, z: feet.z };
+  let aimDir;
+  if (aimFromTick) aimDir = aimFromInput(input);
+  else if (actor?.aimDir) aimDir = copyVec(actor.aimDir);
+  else if (actor?.aim) aimDir = copyVec(actor.aim);
+  else aimDir = aimFromInput(input);
+  return {
+    feet,
+    eye,
+    aimDir,
+    velocity: copyVec(actor?.velocity),
+    grounded: actor?.grounded === true,
+  };
+}
+
+/** Game tick stores this before pack use, then drops it when the tick ends. */
+export function notePackPose(world, actor, input = null, eyeHeight = null, feetOverride = null) {
+  if (!world || !actor) return null;
+  world.packPose = poseOf(actor, input, eyeHeight, feetOverride, true);
+  return world.packPose;
+}
+
+function deployRequest(world, actor, tick, packId) {
+  const pose = world?.packPose || poseOf(actor, null, null, null, false);
+  const suitId = actor?.armourId || actor?.suitId || 'light';
+  const team = typeof actor?.team === 'string'
+    ? actor.team
+    : (typeof actor?.teamId === 'string' ? actor.teamId : '');
+  const actorId = actor?.id != null && actor.id !== ''
+    ? actor.id
+    : (actor?.actorId != null && actor.actorId !== '' ? actor.actorId : 'player');
+  return {
+    tick,
+    actorId,
+    team,
+    suitId,
+    packId,
+    eye: { x: pose.eye.x, y: pose.eye.y, z: pose.eye.z },
+    aimDir: { x: pose.aimDir.x, y: pose.aimDir.y, z: pose.aimDir.z },
+    feet: { x: pose.feet.x, y: pose.feet.y, z: pose.feet.z },
+    velocity: { x: pose.velocity.x, y: pose.velocity.y, z: pose.velocity.z },
+    grounded: pose.grounded === true,
+    carryingFlag: world?.phase === 'carrying' || actor?.carryingFlag === true,
+  };
+}
+
+function deployPosition(transform, feet) {
+  const positioned = transform && typeof transform.position === 'object' ? transform.position : null;
+  const source = positioned || transform;
+  if (source && Number.isFinite(source.x) && Number.isFinite(source.y) && Number.isFinite(source.z)) {
+    return { x: source.x, y: source.y, z: source.z };
+  }
+  return { x: feet.x, y: feet.y, z: feet.z };
+}
+
+/** Dead, or the exercise is over. A paused tick never reaches pack use. */
+function deployBlocked(world, actor) {
+  if (!actor || actor.alive === false) return true;
+  if (actor.hp != null && !(actor.hp > 0)) return true;
+  const phase = world?.phase;
+  return phase === 'complete' || phase === 'failed';
+}
+
+/**
+ * Rejection notices share one clock per actor. The first notice in a 60-tick
+ * window is kept. Later presses still return accepted:false and emit nothing.
+ */
+function rejectDeploy(actor, tick, packId, reason) {
+  const text = reason || 'Cannot deploy now';
+  const last = actor.deployRejectNoticeTick;
+  const events = [];
+  if (!(Number.isFinite(last) && tick - last < DEPLOY_REJECT_INTERVAL_TICKS)) {
+    actor.deployRejectNoticeTick = tick;
+    events.push({ type: 'pack_deploy_rejected', tick, packId, reason: text });
+  }
+  return { accepted: false, reason: text, events };
+}
+
+function lockHeldItems(actor, tick) {
+  const until = tick + DEPLOY_LOCK_TICKS;
+  if (!actor.itemState || typeof actor.itemState !== 'object') actor.itemState = {};
+  const ids = [];
+  if (Array.isArray(actor.slots)) {
+    for (const itemId of actor.slots) if (itemId && !ids.includes(itemId)) ids.push(itemId);
+  }
+  if (actor.selected && !ids.includes(actor.selected)) ids.push(actor.selected);
+  for (const itemId of ids) {
+    const clock = actor.itemState[itemId] || { cooldown: 0, shotIndex: 0 };
+    const existing = Number.isFinite(clock.readyTick) ? clock.readyTick : 0;
+    clock.readyTick = Math.max(existing, until);
+    actor.itemState[itemId] = clock;
+  }
+}
+
+function refuseDeploy(reason = 'Cannot deploy now') {
+  return { accepted: false, reason, events: [] };
+}
+
+/**
+ * Q on a deployer. Step 1 never calls the sibling. Validate or commit failure
+ * leaves the pack worn and cancels nothing. Success consumes it.
+ */
+function requestDeploy(world, actor, tick) {
+  const id = packIdOf(actor);
+  const spec = PACKS[id];
+  if (deployBlocked(world, actor) || !spec || spec.kind !== 'deploy') {
+    return refuseDeploy('Cannot deploy now');
+  }
+  const deployer = world?.packRegistry?.deployers?.[spec.deployKind];
+  if (!deployer || typeof deployer.validate !== 'function') {
+    return refuseDeploy('Cannot deploy now');
+  }
+  const request = deployRequest(world, actor, tick, id);
+  const verdict = deployer.validate(world, request);
+  if (!verdict || verdict.ok !== true) {
+    return rejectDeploy(actor, tick, id, verdict && verdict.reason);
+  }
+  if (typeof deployer.commit !== 'function') {
+    return rejectDeploy(actor, tick, id, 'Cannot deploy now');
+  }
+  const committed = deployer.commit(world, request, verdict.transform);
+  if (!committed || committed.ok !== true) {
+    return rejectDeploy(actor, tick, id, committed && committed.reason);
+  }
+  actor.pack = createPackState('none');
+  actor.pack.consumedId = id;
+  actor.packRestockTicks = 0;
+  actor.packRestockHeld = false;
+  lockHeldItems(actor, tick);
+  cancelActivationEffects(world, actor);
+  if (actor.refit) actor.refit = null;
+  if (world && world.refit) world.refit = null;
+  return {
+    accepted: true,
+    reason: 'deployed',
+    events: [{
+      type: 'pack_deployed',
+      tick,
+      packId: id,
+      deployKind: spec.deployKind,
+      objectId: committed.objectId,
+      position: deployPosition(verdict.transform, request.feet),
+    }],
+  };
+}
+
 /**
  * Q edge for every pack kind. Passive packs, including Energy, accept nothing
  * and emit nothing. Callers that still owe the milestone D `shot_rejected`
@@ -279,17 +473,43 @@ function requestVeil(world, actor, tick) {
 export function requestPackUse(world, actor, tick) {
   const id = packIdOf(actor);
   const spec = PACKS[id];
-  if (!spec || spec.kind === 'passive' || id === 'none') {
+  if (id === 'none' || spec?.kind === 'deploy') return requestDeploy(world, actor, tick);
+  if (!spec || spec.kind === 'passive') {
     return { accepted: false, reason: 'passive', events: [] };
   }
   if (!isPackAvailable(id, world?.packRegistry)) {
-    const reason = spec.kind === 'deploy' ? 'Cannot deploy now' : 'unavailable';
-    return { accepted: false, reason, events: [] };
+    return { accepted: false, reason: 'unavailable', events: [] };
   }
   if (id === 'shield') return requestShield(world, actor, tick);
   if (id === 'veil') return requestVeil(world, actor, tick);
-  // A registered deployer waits for its own increment. Consume nothing.
   return { accepted: false, reason: 'unavailable', events: [] };
+}
+
+/**
+ * One supplying tick toward restoring a consumed deployer.
+ * 239 ticks leave `none`. Tick 240 wears `consumedId` again and emits once.
+ * Callers reset the counter when supply is interrupted. Pause does not.
+ */
+export function advanceDeployerRestock(game, actor) {
+  const pack = actor?.pack;
+  if (!pack || typeof pack !== 'object' || pack.id !== 'none' || !pack.consumedId || !PACKS[pack.consumedId]) {
+    if (actor && actor.packRestockTicks) actor.packRestockTicks = 0;
+    return null;
+  }
+  actor.packRestockHeld = false;
+  actor.packRestockTicks = (actor.packRestockTicks || 0) + 1;
+  if (actor.packRestockTicks < DEPLOY_RESTOCK_TICKS) return null;
+  const packId = pack.consumedId;
+  const lockout = pack.lockoutUntilTick || 0;
+  actor.pack = createPackState(packId);
+  actor.pack.lockoutUntilTick = lockout;
+  actor.packRestockTicks = 0;
+  const event = { type: 'pack_restocked', tick: game?.tick || 0, packId };
+  if (game) {
+    if (!game.events) game.events = [];
+    game.events.push(event);
+  }
+  return event;
 }
 
 /**

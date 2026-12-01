@@ -2,6 +2,7 @@ import { HOME, ENEMY, heightAt } from './terrain.js';
 import { ARMOURS, createPlayer, stepPlayer, FIXED_DT } from './physics.js';
 import { applyToolWork, beginCombatTick, endCombatTick } from './combat.js';
 import { rechargeRate } from './resources.js';
+import { createPackRegistry, notePackPose } from './packs.js';
 import { PRACTICE_TARGET_HP } from './weapons.js';
 import { grantSpawnHand } from './loadouts.js';
 import { cancelHandCharge } from './throwables.js';
@@ -33,6 +34,7 @@ export function createGame() {
     pickups: [],
     stations: createStations(), solids: allSolids(), actors: [], damageQueue: [],
     mode: 'exercise', drillComplete: false, refitSeq: 0, paused: false, player: null,
+    packRegistry: createPackRegistry(),
     toolPlan: null, toolDemand: 0, toolPaid: 0, toolReject: '',
     targets: [[-256, -25], [-218, 24], [-88, -88], [145, 72], [286, -30]].map(([x, z], id) => ({
       id, position: { x, y: heightAt(x, z) + 5, z }, radius: 3.7, respawn: 0,
@@ -44,7 +46,9 @@ export function createGame() {
 }
 
 export function resetGame(game) {
+  const packRegistry = game?.packRegistry;
   Object.assign(game, createGame());
+  if (packRegistry) game.packRegistry = packRegistry;
   resetPickups(game);
 }
 
@@ -153,13 +157,18 @@ export function stepGame(game, player, input, previousPosition, eyeHeight, dt) {
     return game;
   }
   const start = previousPosition || player.position;
-  beginCombatTick(game, player, withUsePress(game, player, input), dt, eyeHeight);
-  if (!frozen(game, player)) endCombatTick(game, player, dt, { start, end: player.position });
-  if (!frozen(game, player)) applyObjectives(game, player, start, dt);
-  clearFinderOnFreeze(game, player);
-  collectPickups(game, player, start);
-  releaseChargeOnFreeze(game, player);
-  return game;
+  notePackPose(game, player, input, eyeHeight, start);
+  try {
+    beginCombatTick(game, player, withUsePress(game, player, input), dt, eyeHeight);
+    if (!frozen(game, player)) endCombatTick(game, player, dt, { start, end: player.position });
+    if (!frozen(game, player)) applyObjectives(game, player, start, dt);
+    clearFinderOnFreeze(game, player);
+    collectPickups(game, player, start);
+    releaseChargeOnFreeze(game, player);
+    return game;
+  } finally {
+    delete game.packPose;
+  }
 }
 
 /**
@@ -183,44 +192,49 @@ export function stepSimulation(game, player, input = {}, dt = FIXED_DT) {
   game.player = player;
   const eyeHeight = ARMOURS[player.armourId]?.eyeHeight || ARMOURS.light.eyeHeight;
   const start = { x: player.position.x, y: player.position.y, z: player.position.z };
-  beginCombatTick(game, player, withUsePress(game, player, input), dt, eyeHeight);
-  notePresetInput(player, input);
-  noteRefitPress(game, player, input);
-  if (player.alive !== false && game.phase !== 'failed') {
-    stepPlayer(player, input, dt, { energyManaged: true, jetFraction: game.jetFraction || 0 });
-  }
-  if (player.recovering) {
+  notePackPose(game, player, input, eyeHeight, start);
+  try {
+    beginCombatTick(game, player, withUsePress(game, player, input), dt, eyeHeight);
+    notePresetInput(player, input);
+    noteRefitPress(game, player, input);
+    if (player.alive !== false && game.phase !== 'failed') {
+      stepPlayer(player, input, dt, { energyManaged: true, jetFraction: game.jetFraction || 0 });
+    }
+    if (player.recovering) {
+      releaseChargeOnFreeze(game, player);
+      return game;
+    }
+    if (!frozen(game, player)) endCombatTick(game, player, dt, { start, end: player.position });
+    applyToolWork(game, player);
+    const actors = [player];
+    for (const actor of game.actors || []) if (actor && actor !== player) actors.push(actor);
+    stepStations(game, actors, input, dt);
+    const jetHeld = Boolean(input.jet);
+    const shieldBusy = player.shieldActive || game.shieldAbsorbed;
+    const finderBusy = game.finderTick?.blocksRecharge === true;
+    const toolBusy = (game.toolDemand || 0) > 0;
+    const suited = ARMOURS[player.armourId] || ARMOURS.light;
+    if (!jetHeld && !shieldBusy && !finderBusy && !toolBusy && !lanceBusy(player, game) && player.alive !== false && game.phase !== 'failed' && game.phase !== 'complete') {
+      player.energy = Math.min(1, player.energy + rechargeRate(suited, player.pack) * dt);
+    }
+    if (game.phase !== 'failed' && game.phase !== 'complete') {
+      for (const actor of game.actors || []) {
+        if (!actor || actor === player || actor.alive === false) continue;
+        const actorJet = Boolean(actor.control?.jet);
+        const actorShield = Boolean(actor.shieldActive || actor.absorbedThisTick);
+        if (actorJet || actorShield || lanceBusy(actor, game)) continue;
+        const actorArmour = ARMOURS[actor.armourId] || ARMOURS.light;
+        actor.energy = Math.min(1, (actor.energy || 0) + rechargeRate(actorArmour, actor.pack) * dt);
+      }
+    }
+    if (!frozen(game, player) && game.mode !== 'repair-drill') applyObjectives(game, player, start, dt);
+    clearFinderOnFreeze(game, player);
+    collectPickups(game, player, start);
     releaseChargeOnFreeze(game, player);
     return game;
+  } finally {
+    delete game.packPose;
   }
-  if (!frozen(game, player)) endCombatTick(game, player, dt, { start, end: player.position });
-  applyToolWork(game, player);
-  const actors = [player];
-  for (const actor of game.actors || []) if (actor && actor !== player) actors.push(actor);
-  stepStations(game, actors, input, dt);
-  const jetHeld = Boolean(input.jet);
-  const shieldBusy = player.shieldActive || game.shieldAbsorbed;
-  const finderBusy = game.finderTick?.blocksRecharge === true;
-  const toolBusy = (game.toolDemand || 0) > 0;
-  const suited = ARMOURS[player.armourId] || ARMOURS.light;
-  if (!jetHeld && !shieldBusy && !finderBusy && !toolBusy && !lanceBusy(player, game) && player.alive !== false && game.phase !== 'failed' && game.phase !== 'complete') {
-    player.energy = Math.min(1, player.energy + rechargeRate(suited, player.pack) * dt);
-  }
-  if (game.phase !== 'failed' && game.phase !== 'complete') {
-    for (const actor of game.actors || []) {
-      if (!actor || actor === player || actor.alive === false) continue;
-      const actorJet = Boolean(actor.control?.jet);
-      const actorShield = Boolean(actor.shieldActive || actor.absorbedThisTick);
-      if (actorJet || actorShield || lanceBusy(actor, game)) continue;
-      const actorArmour = ARMOURS[actor.armourId] || ARMOURS.light;
-      actor.energy = Math.min(1, (actor.energy || 0) + rechargeRate(actorArmour, actor.pack) * dt);
-    }
-  }
-  if (!frozen(game, player) && game.mode !== 'repair-drill') applyObjectives(game, player, start, dt);
-  clearFinderOnFreeze(game, player);
-  collectPickups(game, player, start);
-  releaseChargeOnFreeze(game, player);
-  return game;
 }
 
 export function formatTime(seconds) {

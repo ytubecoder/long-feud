@@ -5,7 +5,7 @@
 import {
   DEFAULT_PRESETS, EQUIP_DELAY, FINDER, SUITS, THROWABLES, WEAPONS,
 } from './weapons.js';
-import { PACKS, ammoCapacity, createPackRegistry, isPackAvailable } from './packs.js';
+import { PACKS, ammoCapacity, createPackRegistry, isPackAvailable, onPackChanged } from './packs.js';
 
 const ALL_SUITS = Object.freeze(['light', 'medium', 'heavy']);
 
@@ -175,11 +175,19 @@ export function normalisePreset(preset) {
   };
 }
 
+/** String packs stay strings. A consumed deployer is an object whose id is compared. */
+function wornPackId(player) {
+  const pack = player?.pack;
+  if (typeof pack === 'string') return pack;
+  if (pack && typeof pack === 'object' && typeof pack.id === 'string') return pack.id;
+  return undefined;
+}
+
 /** Same armour, ordered items and pack. Ammunition is not part of the preset. */
 export function sameEquipment(player, preset) {
   const next = normalisePreset(preset);
   const packed = (player.slots || []).filter(Boolean);
-  if (player.armourId !== next.armourId || player.pack !== next.packId) return false;
+  if (player.armourId !== next.armourId || wornPackId(player) !== next.packId) return false;
   if (packed.length !== next.items.length) return false;
   return packed.every((id, index) => id === next.items[index]);
 }
@@ -191,9 +199,9 @@ export function sameEquipment(player, preset) {
  * clamps pools the player already held and starts new pools empty.
  * Returns without writing when the catalogue rejects the preset.
  */
-export function applyPreset(player, preset, mode = 'refit') {
+export function applyPreset(player, preset, mode = 'refit', registry = null) {
   const next = normalisePreset(preset);
-  const check = validateLoadout(next.armourId, { items: next.items, pack: next.packId, medkits: 0 });
+  const check = validateLoadout(next.armourId, { items: next.items, pack: next.packId, medkits: 0 }, registry);
   if (!check.ok) return { ok: false, ...check, preset: next };
   const suit = SUITS[next.armourId];
   const previous = new Set((player.slots || []).filter(Boolean));
@@ -215,7 +223,7 @@ export function applyPreset(player, preset, mode = 'refit') {
     else if (heldResources.has(item.resource)) ammo[item.resource] = Math.min(capacity, Math.max(0, oldAmmo[item.resource] || 0));
     else ammo[item.resource] = 0;
   }
-  const packChanged = player.pack !== next.packId;
+  const packChanged = wornPackId(player) !== next.packId;
   const keptSelected = slots.includes(player.selected) ? player.selected : (slots.find(Boolean) || null);
   player.armourId = next.armourId;
   player.maxHp = suit.maxHp;
@@ -239,7 +247,10 @@ export function applyPreset(player, preset, mode = 'refit') {
     player.medkitSupplyTicks = 0;
   }
   player.slots = slots;
-  player.pack = next.packId;
+  // A worn object keeps lockout across a refit. Spawn and string packs replace the record.
+  // Refit from `none` lands on the preset pack, which is never `none`.
+  if (mode === 'refit' && player.pack && typeof player.pack === 'object') onPackChanged(player, next.packId, 0);
+  else player.pack = next.packId;
   player.ammo = ammo;
   player.selected = keptSelected;
   player.selectedIndex = keptSelected ? slots.indexOf(keptSelected) : -1;
