@@ -2,6 +2,8 @@
 
 **Completed research and recommended design, 1 December 2026.** This package examines all major on-screen and supporting interface elements in Tribes 1, Tribes: Vengeance, Tribes 3: Rivals and Midair, then defines an original Long Feud interface for a coding agent to build.
 
+**Updated 2 December 2026:** [the transparency review](TRANSPARENCY_REVIEW.md) replaces nearly opaque live-HUD cards with crisp floating instruments and light local backing. It records the reference evidence, adjustable background-opacity treatment and separate opened-menu defaults.
+
 ## Start here
 
 1. [Recommendation and complete UI contract](../HUD_AND_UI_SPEC.md) — default layout, resources/equipment, persistent flag state, messages, menus, accessibility, data boundaries and acceptance.
@@ -10,6 +12,7 @@
 4. [Current UI audit](CURRENT_UI_AUDIT.md) — pinned to 3727faff; HP, disc jumping/ammunition and Medkit already exist. The current run clock is not a match clock.
 5. [Event/copy catalog](EVENT_CATALOG.md) — exact recommended strings, priorities, lifetimes, deduplication, snapshot/event boundaries and regression scenarios.
 6. [Interactive design review](mockup.html) — nine illustrative states over the existing Relay Valley concept plate. Open from a local checkout; this is documentation, not the shipped game.
+7. [Transparency review](TRANSPARENCY_REVIEW.md) — original/modern reference comparison, background-versus-foreground separation and revised surface-opacity choices.
 
 ## Historical dossiers
 
@@ -27,6 +30,7 @@ No historical game client was installed or played. No original-game screenshot, 
 ## Recommendation at a glance
 
 - Keep the terrain and aim region clear.
+- Keep live HUD foreground crisp over shallow, feathered backing; adjust background opacity independently from text/icons and opened menus.
 - Put match context above and survival/equipment below.
 - Keep **YOU HAVE THE ENEMY FLAG** visible for the entire possession.
 - Separate local results, objective alerts, combat feed and chat.
@@ -41,6 +45,8 @@ These are design choices. They do not copy another game's slot limits, balance, 
 The interactive review includes **solo skiing, flag carrying, a kill with low health, blocked capture, station refit, Repair drill, chat, scoreboard and solo death**. Station refit demonstrates 78/100 HP becoming 78/150 HP while energy stays 64%; it does not implement a real station. Messages and clocks are frozen illustrative snapshots; actual lifetimes come from the event catalog.
 
 The backdrop is the project's existing original [Reading the Descent plate](../../public/art/images/07-reading-the-descent-v1.png), catalogued in [ART_CATALOG](../ART_CATALOG.md). A painted backdrop cannot establish actual in-game contrast or movement feel.
+
+The revised live backing starts at an 18% opacity peak and fades to transparent edges. The 0–60% background slider changes that layer only; high contrast temporarily uses 95% local backing and preserves the saved value. Active chat, stations, scoreboard and menus have separate treatments. These are Long Feud starting values, not measured settings from the reference games.
 
 Editable source: [mockup.fragment.html](mockup.fragment.html). Generated local preview: [mockup.html](mockup.html). Rebuild with:
 

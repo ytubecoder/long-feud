@@ -2,6 +2,8 @@
 
 **Recommended direction, 1 December 2026. Research and design specification; not implemented by this change.**
 
+**Transparency revision, 2 December 2026:** the live HUD uses crisp floating instruments and light local backing instead of nearly opaque enclosing cards. The [reference comparison and revised surface treatment](hud-ui/TRANSPARENCY_REVIEW.md) records the evidence and initial tuning.
+
 Build a restrained field interface: **objective and match state at the top, survival and equipment at the bottom, a clear view of the next slope, and distinct channels for consequential events.** A player should be able to answer “What am I carrying?”, “Can I survive or jet?”, “What will fire?”, and “What must happen next?” without opening a menu.
 
 Research, dated source evidence and confidence limits are in [the HUD archive](hud-ui/README.md). See the [current-code audit](hud-ui/CURRENT_UI_AUDIT.md), [cross-game comparison](hud-ui/COMPARISON.md), [message catalog](hud-ui/EVENT_CATALOG.md), [interactive review](hud-ui/mockup.html), and [coding-agent plan](plans/PLAN_HUD_AND_UI.md).
@@ -9,6 +11,8 @@ Research, dated source evidence and confidence limits are in [the HUD archive](h
 ## 1. Scope, authority and decisions
 
 This document owns presentation, information priority, input ownership and UI acceptance. [Weapons/combat](WEAPONS_AND_COMBAT_SPEC.md) owns resources, damage and equipment; [stations/loadouts](STATIONS_AND_LOADOUTS_SPEC.md) owns refits; [NEXT_BUILD](NEXT_BUILD.md) owns A–F; the later [build plans](plans/README.md) own additional systems. Their rules take precedence over illustrative UI values. Re-read actual code before implementation: the audit is pinned to 3727faff.
+
+**Baseline update checked at `eb058a4`, 2 December 2026:** the merged solo game now has equipped loadouts, held-item selection, chaingun, grenade launcher, Heavy mortar and Shield behavior alongside disc/Medkit. Preserve and present these actual capabilities in the first UI pass. Repair/Medical items can be selected, but their use and station/refit services remain unimplemented; show their actual unsupported state. The older audit remains historical evidence, not an instruction to remove newer gameplay.
 
 ### Decisions ready to build
 
@@ -35,8 +39,8 @@ The original [Tribes](hud-ui/research/tribes-1.md) separates world play, resourc
 |---|---|---|
 | Live movement | Reticle, speed, ski/air/jet state, objective bearing/distance | Current exercise |
 | Survival | HP/max, energy, damage direction, healing status, low-resource state | Current exercise; damage bearing only from actual event data |
-| Equipment | Selected item, ammunition/resource, readiness; Medkit count/channel | Current disc/Medkit; slots expand with arsenal |
-| Pack and utility | One pack, active/passive/depleted state; hand grenade, mine, beacon counts | Corresponding equipment implementation |
+| Equipment | Selected item, ammunition/resource, readiness; Medkit count/channel | Current equipped arsenal and Medkit; unsupported tool use is labelled honestly |
+| Pack and utility | One pack, active/passive/depleted state; hand grenade, mine, beacon counts | Current Energy/Shield; independent throwables wait for their own implementation |
 | Objectives | Durable carrier state, objective instruction, capture/return/drop announcements | Current pickup/capture; dual flags and returns require CTF rules |
 | Combat | Hit confirmation, target destruction, local kill/assist/death, bounded killfeed | Practice now; player attribution requires authoritative combat |
 | Social | Chat channels/history/input, quick-command menu, voice activity/mute indicators | Actual networking/communication service |
@@ -72,9 +76,29 @@ Keep roughly the central 50% of width and the middle 45% of height free of persi
 
 Use the game's graphite, ceramic/off-white, cyan and amber vocabulary from [art direction](ART_DIRECTION.md). Text and rules should feel like practical visor instrumentation: plain sans serif, tabular numerals, short labels, shallow surfaces, restrained emphasis. The site/menu may retain the established editorial title treatment; live HUD labels should not use decorative type.
 
-Home/friendly uses cyan plus HOME/ALLY text and a stable shape; enemy/objective uses amber plus ENEMY text and a different shape. Red is reserved for damage/critical failure, never the only indication of hostility. Palette presets must remap the same semantic roles throughout HUD, markers and menus. A filled selected-slot treatment and a READY/COOLDOWN label supplement color.
+Home/friendly uses cyan plus HOME/ALLY text and a stable shape; enemy/objective uses amber plus ENEMY text and a different shape. Red is reserved for damage/critical failure, never the only indication of hostility. Palette presets must remap the same semantic roles throughout HUD, markers and menus. A selected slot uses a light 12% tint plus an explicit underline; its READY/COOLDOWN label and foreground remain crisp.
 
-Use dark local backplates where text crosses bright terrain. Avoid a permanent large vignette that hides slopes, decorative scan lines, glowing outlines on every element, persistent speed streaks and large branding in the play area. Optional motion cues must have independent intensity settings.
+### Transparency and local contrast
+
+The resting HUD should read as instruments over the world. Remove the near-opaque rectangular cards around resource/equipment groups, match context, routine messages and passive chat. Keep text, icons, meter fills and selection indicators at their normal foreground opacity. Give glyphs a restrained dark outline/shadow and use a shallow local gradient only where needed; its footprint should follow the information, with transparent edges that keep terrain visible.
+
+The following are **initial Long Feud tuning choices**, not measured opacity values from another game. Percentages describe each background layer's opacity: an isolated 18% peak leaves 82% of the scene visible through that darkest part, then fades to no backing at the edge. Nested fills compose; their combined opacity can differ from either individual layer.
+
+| Surface | Default background treatment |
+|---|---|
+| Live resources, equipment, score/time, routine feed and passive chat | Local feathered backing, peak 18%, fading to 0%; no enclosing solid card |
+| Small objective/carrier badge, world-marker label and personal result | Local backing at 28%; retain the same clear foreground |
+| Active chat-entry area | 60%; only the editable/local message region becomes stronger |
+| Station interaction prompt | 50%; compact and contextual |
+| Open scoreboard | 65% local panel; no full-screen dimming scrim |
+| Open menu, editor or result dialog | 90% local surface, with at most 12% outside scrim |
+| Selected held-item slot | 12% light tint plus a distinct underline; no opaque tile |
+
+Expose **HUD background opacity** from 0–60%, default 18%, for live backing only. Small objective/marker/personal-result backing follows this value plus 10 percentage points, with an 80% defensive cap; the current slider produces 10–70%. Active chat, station, scoreboard and dialog surfaces use independent settings/defaults rather than inheriting the live slider. High-contrast mode overrides local backing to 95% while retaining the saved live-slider value, which returns when the mode is disabled. The selected-slot tint and underline remain separate state cues.
+
+Change the background layer, not CSS opacity on a parent that also contains text, icons or bars. Do not add backdrop blur or a global combat tint. Transparency must not weaken the reticle, fade an important count or erase an active-state underline. Avoid a permanent large vignette that hides slopes, decorative scan lines, glowing outlines on every element, persistent speed streaks and large branding in the play area. Optional motion cues keep their independent intensity settings.
+
+The chosen percentages remain provisional until checked against real bright, dark and visually busy moving scenes. If a label fails, improve its local outline/backing or the relevant contrast preset; a static painting cannot certify readability.
 
 ## 5. Resources, weapons, tools and consumables
 
@@ -194,7 +218,7 @@ Spectators see OBSERVING {name}, observed subject resources clearly distinguishe
 
 Entry: supported mode/map, current suit/preset and concise controls; Start only after required resources are ready. The station-gated Repair drill has its own entry and Return to flag exercise action. Show errors with retry or navigation. Keep Art, Lore and Battlefield links reachable without WebGL. In pause, show Resume, Loadout (when supported), Settings, Controls and explicit Restart. Solo pause states “Exercise paused”; an online menu states “Match continues”.
 
-Settings groups: input/bindings; HUD scale/text size/safe area; team palette and contrast; reticle; motion/flash intensity; audio master/effects/objective/voice/music when implemented; captions/chat. Persist validated preferences with a version and Reset defaults. Unknown/stale settings should fall back safely. Do not make a volume control change an unrelated channel.
+Settings groups: input/bindings; HUD scale/text size/safe area and background opacity; team palette and contrast; reticle; motion/flash intensity; audio master/effects/objective/voice/music when implemented; captions/chat. Keep the 0–60% live-background slider separate from foreground visibility and from active chat/station/scoreboard/dialog surfaces. High-contrast mode temporarily applies 95% local backing without overwriting the stored slider value. Persist validated preferences with a version and Reset defaults. Unknown/stale settings should fall back safely. Do not make a volume control change an unrelated channel.
 
 The UI owns one top-level input mode: gameplay, menu, editor, chat, quick-command menu, scoreboard, dead, spectator or connection-blocked. Resolve transitions in one controller. On an exclusive overlay, clear held controls and pending edges, stop tool/jet loops and release pointer lock where needed. Returning requires the expected gesture; the click that closes a dialog must not fire, use a Medkit or begin a refit.
 
@@ -240,10 +264,10 @@ Names are plain text, length-bounded and bidirectional-text isolated; retain a s
 
 ## 13. Acceptance and delivery
 
-The first UI increment must work with current disc/Medkit/solo data. Later states stay behind real capabilities. Use the [implementation plan](plans/PLAN_HUD_AND_UI.md) to dispatch work; it has independent gates for stations/arsenal and multiplayer.
+The first UI increment must work with the merged solo game, including its actual equipped arsenal, pack and Medkit data. Later states stay behind real capabilities. Use the [implementation plan](plans/PLAN_HUD_AND_UI.md) to dispatch work; it has independent gates for remaining station/arsenal work and multiplayer.
 
 Required review scenarios include ordinary skiing, low HP/energy, disc jump plus interrupted heal, pickup/capture, death on the capture tick, empty ammo, queued versus equipped loadout, every station refusal, chat while movement/fire were held, duplicate/reordered kill events, reconnect, muted audio and long localized names.
 
-Inspect real browser captures on bright slopes and dark interiors at the specified sizes; a painted background mockup cannot prove in-game readability. Measure overlap and contrast at 200% text. Confirm no runtime/gameplay dependency changed just to satisfy a UI fixture.
+Inspect real browser captures on bright slopes, dark interiors and visually busy moving scenes at the specified sizes; a painted background mockup cannot prove in-game readability. Review default 18%, minimum/maximum live backing and the 95% high-contrast override; confirm the saved value returns after the override is disabled. Verify full foreground opacity, no blur, clear meter fills, visible selected-slot underlines and no full-screen scrim behind the scoreboard. Measure overlap and contrast at 200% text. Confirm no runtime/gameplay dependency changed just to satisfy a UI fixture.
 
 Keep source modules, tests and generated standalone export coherent when implementation begins. This documentation change contains **research, an illustrative interactive mockup and a build plan only**. The mockup's future-match names, scores, counts and clock are fixtures, not a running multiplayer game.
