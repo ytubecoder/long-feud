@@ -104,7 +104,7 @@ function failAttempt(){
   input.pause();sound.reset();document.body.classList.remove('playing');accumulator=0;
   $('menu-title').textContent='Suit lost';
   $('menu-description').textContent='The attempt failed. Restart to return to the home pad with a full suit.';
-  $('start-button').textContent='Restart exercise';$('restart-button').hidden=false;
+  $('start-button').textContent='Restart exercise';$('restart-button').hidden=true;
 }
 function reset(suit=player.armourId){
   sound.reset();
