@@ -11,25 +11,14 @@
 <body>
 <main id="game" aria-label="Relay Valley game">
   <canvas id="world" aria-label="First person view of Relay Valley"></canvas>
-  <div id="vignette" aria-hidden="true"></div>
   <header id="topbar">
     <div class="wordmark">THE LONG FEUD<span>RELAY VALLEY / MOVEMENT PROTOTYPE</span></div>
     <button id="pause-button" class="quiet-button" aria-label="Pause and open controls">Menu <kbd>Esc</kbd></button>
   </header>
-  <section id="objective" aria-label="Current objective">
-    <span class="eyebrow">FIELD EXERCISE</span>
-    <strong id="objective-title">Recover the enemy standard</strong>
-    <span id="objective-distance">Enemy outpost · 680 m</span>
-  </section>
-  <div id="objective-marker" aria-hidden="true"><span class="marker-diamond"></span><span id="marker-label">STANDARD</span></div>
+  <div id="hud" aria-label="Exercise status"></div>
   <div id="crosshair" aria-hidden="true"><span></span><span></span><i id="spread-cone" hidden></i></div>
   <div id="hit-flash" aria-hidden="true">×</div>
   <div id="notice" role="status" aria-live="polite"></div>
-  <section id="telemetry" aria-label="Suit telemetry">
-    <div class="speed-block"><span id="speed">0</span><span class="unit">KM/H</span><span id="motion-state">STANDING BY</span></div>
-    <div class="vitals"><div class="energy-block"><div class="energy-label"><span>HEALTH</span><span id="hp-value">100 / 100</span></div><div id="hp-track" class="energy-track" role="progressbar" aria-label="Health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><div id="hp-bar"></div></div></div><div class="energy-block"><div class="energy-label"><span>JET ENERGY</span><span id="energy-value">100%</span></div><div id="energy-track" class="energy-track" role="progressbar" aria-label="Jet energy" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><div id="energy-bar"></div></div><span id="shield-state">Energy pack</span></div><div class="resource-row" aria-label="Selected item and medkit"><span id="weapon-label">DISC <strong id="weapon-ammo">15</strong></span><span>MEDKIT <strong id="medkit-count">1</strong><span id="medkit-progress"></span></span></div><div id="slot-strip" role="list" aria-label="Held items"><span role="listitem" aria-current="true">1</span><span role="listitem">2</span><span role="listitem">3</span><span role="listitem" data-empty="true">–</span><span role="listitem" data-empty="true">–</span></div><span class="suit-label" id="suit-label">LIGHT / PATHFINDER</span><span class="pack-label" id="pack-label">PACK · ENERGY</span></div>
-  </section>
-  <section id="run-stats" aria-label="Exercise results"><div><span>RUN TIME</span><strong id="run-time">00:00.0</strong></div><div><span>TARGETS DESTROYED</span><strong id="hit-count">0</strong></div></section>
   <div id="desktop-hint"><kbd>WASD</kbd> Move <kbd>Space</kbd> Ski <kbd>RMB / E</kbd> Jets <kbd>LMB</kbd> Fire <kbd>1–5</kbd> Weapon <kbd>Q</kbd> Shield <kbd>H</kbd> Medkit <kbd>R</kbd> Reset</div>
   <div id="touch-controls" aria-label="Touch controls">
     <div id="move-pad" role="group" aria-label="Movement joystick"><span id="move-knob"></span><span class="pad-label">MOVE</span></div>
@@ -43,6 +32,7 @@
       <p class="intro">Cross Relay Valley, recover the enemy standard, and bring it home.</p>
       <p class="subintro" id="menu-description">Ski the slopes. Pulse your jets over the ridges. Keep enough energy for the journey back.</p>
       <fieldset class="suit-picker"><legend>Choose your suit</legend><div><button data-suit="light" aria-pressed="true"><strong>Light</strong><span>Agile runner</span></button><button data-suit="medium" aria-pressed="false"><strong>Medium</strong><span>Balanced handling</span></button><button data-suit="heavy" aria-pressed="false"><strong>Heavy</strong><span>Weighty momentum</span></button></div></fieldset>
+      <p class="suit-note" id="suit-note">Choosing a suit starts a fresh exercise.</p>
       <button id="start-button" class="primary-button">Enter the valley</button>
       <button id="restart-button" class="quiet-button" hidden>Restart exercise</button>
       <div class="sound-controls" aria-label="Sound settings">
@@ -59,7 +49,7 @@
         <img src="./art/images/05-three-suits-v1.png" width="1672" height="941" loading="lazy" decoding="async" alt="Light, medium and heavy pressure armour share pale protective shells, flexible dark joints and compact jet units.">
         <p>Concept equipment study. Suit choice changes health, weight and jet handling. These full-body models are planned assets.</p>
       </details>
-      <p class="prototype-note">Solo movement and flag-return prototype. A disc, grenade or mortar fired into the ground spends health and throws you outward. Keys 1 to 5 select the equipped weapon. Choose a suit in this menu; restart applies that suit's default loadout. Repair and medical tools can be selected, and using them is not in this build. Skiing is a tunable approximation. Multiplayer comes later.</p>
+      <p class="prototype-note">Solo movement and flag-return prototype. A disc, grenade or mortar fired into the ground spends health and throws you outward. Keys 1 to 5 select the equipped weapon. Choosing a suit in this menu starts a fresh exercise on that suit's default loadout. Repair and medical tools spend suit energy on a valid target. Skiing is a tunable approximation. Multiplayer comes later.</p>
       <nav data-site-nav class="project-links" aria-label="Explore The Long Feud">
         <a data-site-link href="./lore/">Lore guide</a>
         <a data-site-link href="./art/">Concept art</a>

@@ -1,0 +1,598 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createHud, crosshairExclusion, hintRows, HUD_METRICS, layoutBands, MEDIUM_SLOT_LABELS, placeMarker, projectHud, rectsOverlap, slotRowWidth } from '../public/ui/hud.js';
+import { adaptState } from '../public/ui/state.js';
+import { fresh, leavePad, step, still } from './fixtures/ui-fixtures.mjs';
+
+function createCountingDocument() {
+  const writes = [];
+  function note(kind) {
+    writes.push(kind);
+  }
+
+  function makeNode(tag) {
+    const attrs = new Map();
+    const classes = new Set();
+    const styleStore = {};
+    const dataStore = {};
+    const children = [];
+    let text = '';
+    let hidden = false;
+    const node = {
+      tagName: String(tag).toUpperCase(),
+      id: '',
+      type: '',
+      children,
+      childNodes: children,
+      get firstChild() { return children[0] || null; },
+      _key: null,
+      _name: null,
+    };
+    Object.defineProperty(node, 'textContent', {
+      get() { return text; },
+      set(value) {
+        const next = value == null ? '' : String(value);
+        if (text !== next) {
+          note(`text:${node.id || tag}`);
+          text = next;
+        }
+      },
+    });
+    Object.defineProperty(node, 'className', {
+      get() { return [...classes].join(' '); },
+      set(value) {
+        const next = String(value || '');
+        const current = [...classes].join(' ');
+        if (current !== next) {
+          note(`className:${node.id || tag}`);
+          classes.clear();
+          for (const part of next.split(/\s+/)) if (part) classes.add(part);
+        }
+      },
+    });
+    Object.defineProperty(node, 'hidden', {
+      get() { return hidden; },
+      set(value) {
+        const next = Boolean(value);
+        if (hidden !== next) {
+          note(`hidden:${node.id || tag}:${next}`);
+          hidden = next;
+        }
+      },
+    });
+    node.classList = {
+      contains(name) { return classes.has(name); },
+      add(name) {
+        if (!classes.has(name)) {
+          note(`class:${node.id || tag}:+${name}`);
+          classes.add(name);
+        }
+      },
+      remove(name) {
+        if (classes.has(name)) {
+          note(`class:${node.id || tag}:-${name}`);
+          classes.delete(name);
+        }
+      },
+    };
+    node.style = new Proxy(styleStore, {
+      get(target, prop) {
+        if (prop === 'setProperty') {
+          return (name, value) => {
+            if (target[name] !== value) {
+              note(`css:${name}`);
+              target[name] = value;
+            }
+          };
+        }
+        if (prop === 'getPropertyValue') return (name) => (target[name] == null ? '' : target[name]);
+        return target[prop];
+      },
+      set(target, prop, value) {
+        if (target[prop] !== value) {
+          note(`style:${node.id || tag}.${String(prop)}`);
+          target[prop] = value;
+        }
+        return true;
+      },
+    });
+    node.dataset = new Proxy(dataStore, {
+      get(target, prop) { return target[prop]; },
+      set(target, prop, value) {
+        if (target[prop] !== value) {
+          note(`dataset:${node.id || tag}.${String(prop)}`);
+          target[prop] = value;
+        }
+        return true;
+      },
+    });
+    node.setAttribute = (name, value) => {
+      const next = String(value);
+      if (attrs.get(name) !== next) {
+        note(`attr:${node.id || tag}.${name}`);
+        attrs.set(name, next);
+      }
+    };
+    node.getAttribute = (name) => (attrs.has(name) ? attrs.get(name) : null);
+    node.removeAttribute = (name) => {
+      if (attrs.has(name)) {
+        note(`attr:${node.id || tag}.-${name}`);
+        attrs.delete(name);
+      }
+    };
+    node.append = (...kids) => { children.push(...kids); };
+    node.replaceChildren = (...kids) => {
+      note(`replace:${node.id || tag}`);
+      children.length = 0;
+      children.push(...kids);
+    };
+    node.addEventListener = () => {};
+    node.focus = () => {};
+    return node;
+  }
+
+  const hud = makeNode('div');
+  hud.id = 'hud';
+  const shield = makeNode('button');
+  shield.id = 'touch-shield';
+  const byId = { hud, 'touch-shield': shield };
+  const doc = {
+    body: makeNode('body'),
+    documentElement: makeNode('html'),
+    getElementById(id) { return byId[id] || null; },
+    createElement(tag) { return makeNode(tag); },
+  };
+  return {
+    doc,
+    reset() { writes.length = 0; },
+    writes() { return writes.slice(); },
+  };
+}
+
+function liveView() {
+  const { game, player } = fresh();
+  leavePad(player);
+  step(game, player, still());
+  return adaptState(game, player, still());
+}
+
+const desktop = {
+  exclusive: false,
+  coarse: false,
+  viewport: { width: 1280, height: 720 },
+  markerScreen: { x: 640, y: 280 },
+};
+
+test('a second render of an unchanged view performs zero writes', () => {
+  const counter = createCountingDocument();
+  const hud = createHud(counter.doc, { onRestart() {} });
+  const view = liveView();
+  hud.render(view, desktop);
+  counter.reset();
+  hud.render(view, desktop);
+  assert.deepEqual(counter.writes(), []);
+  const again = projectHud(view, desktop);
+  const repeated = projectHud(view, desktop);
+  assert.deepEqual(again, repeated);
+
+  const failed = liveView();
+  failed.objective.result = {
+    key: 'exercise.failed',
+    title: 'SUIT LOST · ATTEMPT FAILED',
+    elapsed: 12.4,
+    time: '00:12.4',
+    cause: 'blast',
+    actions: [{ id: 'restart', label: 'Restart' }],
+  };
+  failed.objective.carrier = false;
+  failed.objective.carrierInstruction = null;
+  failed.objective.instruction = null;
+  failed.objective.marker = null;
+  failed.objective.clock = '00:12.4';
+  const resultFrame = { ...desktop, exclusive: true };
+  hud.render(failed, resultFrame);
+  counter.reset();
+  hud.render(failed, resultFrame);
+  assert.deepEqual(counter.writes(), []);
+  assert.equal(hud.nodes.restart.textContent, 'Restart');
+  assert.equal(hud.nodes.resultTime.textContent, '00:12.4');
+  assert.equal(hud.nodes.resultTitle.textContent, 'SUIT LOST · ATTEMPT FAILED');
+});
+
+test('the exercise result builds one restart control', () => {
+  const counter = createCountingDocument();
+  const hud = createHud(counter.doc);
+  const buttons = [];
+  const walk = (node) => {
+    if (!node) return;
+    if (node.tagName === 'BUTTON') buttons.push(node);
+    for (const child of node.children) walk(child);
+  };
+  walk(counter.doc.getElementById('hud'));
+  assert.equal(buttons.length, 1);
+  assert.equal(buttons[0].id, 'hud-restart');
+  assert.equal(hud.nodes.restart.textContent, 'Restart');
+  assert.equal(buttons[0], hud.nodes.restart);
+});
+
+test('marker label stays off the resource group at 1280x720', () => {
+  const viewport = { width: 1280, height: 720 };
+  const bands = layoutBands(viewport, { coarse: false });
+  const desired = {
+    x: bands.resource.x + bands.resource.width / 2,
+    y: bands.resource.y + 40,
+  };
+  const placed = placeMarker(desired, viewport, { coarse: false });
+  assert.equal(placed.overlapsResource, false);
+  assert.equal(rectsOverlap(placed.rect, bands.resource), false);
+  assert.equal(rectsOverlap(bands.clock, bands.hint), false);
+  assert.equal(rectsOverlap(bands.objective, bands.resource), false);
+});
+
+test('hud groups stay apart and clear of the crosshair', () => {
+  const viewports = [
+    { width: 390, height: 780 },
+    { width: 667, height: 375 },
+    { width: 1024, height: 768 },
+    { width: 1280, height: 720 },
+    { width: 1920, height: 1080 },
+  ];
+  const keys = ['wordmark', 'menu', 'clock', 'objective', 'resource', 'equipment', 'hint'];
+  for (const viewport of viewports) {
+    const bands = layoutBands(viewport, { coarse: false });
+    const crosshair = crosshairExclusion(viewport);
+    const named = keys.filter((key) => bands[key]);
+    for (let i = 0; i < named.length; i += 1) {
+      assert.equal(rectsOverlap(bands[named[i]], crosshair), false, `${viewport.width}x${viewport.height} ${named[i]} crosses the crosshair`);
+      for (let j = i + 1; j < named.length; j += 1) {
+        assert.equal(
+          rectsOverlap(bands[named[i]], bands[named[j]]),
+          false,
+          `${viewport.width}x${viewport.height} ${named[i]} overlaps ${named[j]}`,
+        );
+      }
+    }
+    if (bands.hint) {
+      assert.equal(bands.hint.height, hintRows(viewport.width) * HUD_METRICS.hintRowHeight);
+      assert.ok(bands.bottomReserve >= bands.hint.height);
+    }
+    assert.equal(rectsOverlap(bands.wordmark, bands.clock), false);
+    assert.equal(rectsOverlap(bands.menu, bands.clock), false);
+  }
+});
+
+test('five occupied slots use a one-row medical abbreviation', () => {
+  const view = liveView();
+  view.equipment.slots = [1, 2, 3, 4, 5].map((slot, index) => {
+    const ids = ['disc', 'chaingun', 'grenade', 'repair', 'medical'];
+    return {
+      slot,
+      id: ids[index],
+      name: ids[index],
+      selected: index === 2,
+      resource: { kind: 'ammo', count: 3 },
+    };
+  });
+  const projected = projectHud(view, desktop);
+  assert.deepEqual(projected.slots.map((slot) => slot.abbr), ['DISC', 'CHAIN', 'G.L.', 'REPAIR', 'MED']);
+});
+
+test('a result hides movement and readiness and keeps critical health', () => {
+  const failed = liveView();
+  failed.health = { ...failed.health, label: '0 / 100', hp: 0, fraction: 0, critical: true };
+  failed.movement = { speedKmh: 43, airborne: true, grounded: false, thrust: false, ski: false };
+  failed.objective.result = {
+    key: 'exercise.failed',
+    title: 'SUIT LOST · ATTEMPT FAILED',
+    elapsed: 12.4,
+    time: '00:12.4',
+    cause: 'blast',
+    actions: [{ id: 'restart', label: 'Restart' }],
+  };
+  const projected = projectHud(failed, { ...desktop, exclusive: true });
+  assert.equal(projected.movementHidden, true);
+  assert.equal(projected.speedText, '');
+  assert.equal(projected.motionText, '');
+  assert.equal(projected.readiness, '');
+  assert.equal(projected.critical, true);
+  assert.equal(projected.hpValue, '0 / 100');
+  const counter = createCountingDocument();
+  const hud = createHud(counter.doc);
+  hud.render(failed, { ...desktop, exclusive: true });
+  assert.equal(hud.nodes.speedValue.hidden, true);
+  assert.equal(hud.nodes.speedUnit.hidden, true);
+  assert.equal(hud.nodes.motion.hidden, true);
+  assert.equal(hud.nodes.readiness.hidden, true);
+  assert.equal(hud.nodes.critical.hidden, false);
+  assert.equal(hud.nodes.hpValue.textContent, '0 / 100');
+});
+
+function assertGroupsClear(viewport, coarse, label) {
+  const bands = layoutBands(viewport, { coarse });
+  const keys = ['wordmark', 'menu', 'clock', 'objective', 'resource', 'equipment', 'hint', 'joystick', 'actions'];
+  const named = keys.filter((key) => bands[key]);
+  const crosshair = crosshairExclusion(viewport);
+  for (let i = 0; i < named.length; i += 1) {
+    assert.equal(rectsOverlap(bands[named[i]], crosshair), false, `${label} ${named[i]} crosses the crosshair`);
+    for (let j = i + 1; j < named.length; j += 1) {
+      assert.equal(
+        rectsOverlap(bands[named[i]], bands[named[j]]),
+        false,
+        `${label} ${named[i]} overlaps ${named[j]}`,
+      );
+    }
+  }
+  if (!coarse && bands.hint) {
+    assert.equal(bands.hint.height, hintRows(viewport.width) * HUD_METRICS.hintRowHeight);
+    assert.ok(bands.bottomReserve >= bands.hint.height);
+    assert.ok(bands.resource.y + bands.resource.height <= bands.hint.y);
+  }
+  if (coarse) {
+    assert.ok(bands.joystick);
+    assert.ok(bands.actions);
+    assert.equal(bands.hint, null);
+  }
+  if (viewport.height <= HUD_METRICS.shortHeight) {
+    assert.equal(rectsOverlap(bands.notice, bands.clock), false, `${label} notice overlaps the clock`);
+    assert.equal(rectsOverlap(bands.notice, bands.objective), false, `${label} notice overlaps the objective`);
+  }
+  assertSlotRowFits(bands, label);
+  if (coarse && viewport.width > viewport.height) assertLandscapeAim(viewport, bands, label);
+  return bands;
+}
+
+/** Slot column the stylesheet actually gives the five labels. */
+function slotContainerWidth(bands) {
+  if (bands.corner || bands.sideBySide) return bands.equipment.width;
+  return bands.equipment.width
+    - HUD_METRICS.slotNameCap
+    - HUD_METRICS.slotCountCap
+    - (2 * HUD_METRICS.slotColumnGap);
+}
+
+function assertSlotRowFits(bands, label) {
+  const row = slotRowWidth(MEDIUM_SLOT_LABELS, bands.slotAdvance, HUD_METRICS.slotGap);
+  const limit = slotContainerWidth(bands);
+  assert.ok(row <= limit + 0.01, `${label} slot row ${row} exceeds ${limit} at ${bands.slotFontSize}px`);
+  assert.equal(bands.slotAdvance > 0, true);
+}
+
+/**
+ * Touch landscape. HUD groups stay above 35% of the height.
+ * The notice may sit in the band. The marker must not.
+ */
+function assertLandscapeAim(viewport, bands, label) {
+  const top = viewport.height * HUD_METRICS.aimBandTop;
+  const band = {
+    x: 0,
+    y: top,
+    width: viewport.width,
+    height: viewport.height * (HUD_METRICS.aimBandBottom - HUD_METRICS.aimBandTop),
+  };
+  for (const key of ['wordmark', 'menu', 'clock', 'objective', 'resource', 'equipment']) {
+    assert.equal(rectsOverlap(bands[key], band), false, `${label} ${key} sits in the aiming band`);
+    assert.ok(bands[key].y + bands[key].height <= top + 0.05, `${label} ${key} crosses 35%`);
+  }
+  const centre = viewport.width / 2;
+  assert.ok(Math.abs(bands.objective.x + bands.objective.width / 2 - centre) < 0.6, `${label} instruction is off centre`);
+  assert.ok(Math.abs(bands.clock.x + bands.clock.width / 2 - centre) < 0.6, `${label} clock is off centre`);
+  assert.equal(bands.resource.y, 56, `${label} resources are not under the wordmark`);
+  const points = [
+    { x: centre, y: viewport.height / 2 },
+    { x: 48, y: viewport.height * 0.45 },
+    { x: viewport.width - 48, y: viewport.height * 0.45 },
+  ];
+  for (const point of points) {
+    const placed = placeMarker(point, viewport, { coarse: true });
+    assert.equal(rectsOverlap(placed.rect, bands.notice), false, `${label} notice overprints the marker`);
+    for (const key of ['wordmark', 'menu', 'clock', 'objective', 'resource', 'equipment', 'joystick', 'actions']) {
+      assert.equal(rectsOverlap(placed.rect, bands[key]), false, `${label} marker overlaps ${key}`);
+    }
+  }
+}
+
+test('layout metrics stay on the same numbers as styles.css', () => {
+  const css = readFileSync(new URL('../public/styles.css', import.meta.url), 'utf8');
+  const needles = [
+    'font-size:16px',
+    '--hud-safe:24px',
+    '--hud-resource-width:304px',
+    '--hud-equipment-width:300px',
+    '--hud-bottom-reserve:40px',
+    '--hud-bottom-reserve:176px',
+    '#move-pad{position:absolute;left:1.5rem;bottom:calc(1.1rem + env(safe-area-inset-bottom));width:112px;height:112px;',
+    '.touch-actions{position:absolute;bottom:calc(1.4rem + env(safe-area-inset-bottom));right:1rem;display:flex;gap:.55rem}',
+    '.touch-actions button{min-width:60px;min-height:55px;',
+    '.touch-actions button{min-width:52px}',
+    'max-width:calc(100vw - 9.5rem)',
+    '#desktop-hint{line-height:28px}',
+    '#desktop-hint kbd{display:inline-block;vertical-align:baseline;line-height:1;padding:0 .35rem;border-width:1px}',
+    'top:var(--hud-notice-top,22%)',
+    'top:var(--hud-notice-top,24%)',
+    'body.hud-corner #hud-resources{top:var(--hud-corner-resource-top)',
+    'body.hud-corner #hud-equipment{top:var(--hud-corner-equipment-top)',
+    'body.hud-corner .hud-objective{left:var(--hud-corner-objective-left);transform:none',
+    'body:not(.hud-corner) #hud-resources,body:not(.hud-corner) #hud-equipment{left:',
+    'body.hud-corner .hud-slot{min-width:max-content;min-height:0;flex:0 0 auto;padding:0}',
+    'font-size:var(--hud-slot-size,12px);line-height:12px',
+    'body.hud-corner .hud-carrier,body.hud-corner .hud-instruction{font-size:16px;line-height:20px;max-width:100%}',
+    'body.hud-corner .hud-speed,body.hud-corner .hud-suit,body.hud-corner .hud-unit{font-size:16px;line-height:22px}',
+    'body.hud-corner .hud-track{height:6px;margin:1px 0}',
+    'body.hud-corner .hud-slot-key{font-size:10px;line-height:10px',
+    'body.hud-corner .hud-slot-underline{margin-top:1px;height:2px}',
+  ];
+  for (const needle of needles) assert.ok(css.includes(needle), needle);
+  assert.equal(HUD_METRICS.rootFont, 16);
+  assert.equal(HUD_METRICS.safe, 24);
+  assert.equal(HUD_METRICS.resourceWidth, 304);
+  assert.equal(HUD_METRICS.equipmentWidth, 300);
+  assert.equal(HUD_METRICS.desktopReserveFloor, 40);
+  assert.equal(HUD_METRICS.touchReserve, 176);
+  assert.equal(HUD_METRICS.joystickSize, 112);
+  assert.equal(HUD_METRICS.joystickLeftRem, 1.5);
+  assert.equal(HUD_METRICS.joystickBottomRem, 1.1);
+  assert.equal(HUD_METRICS.touchButtonMinWidth, 60);
+  assert.equal(HUD_METRICS.touchButtonMinWidthNarrow, 52);
+  assert.equal(HUD_METRICS.touchButtonMinHeight, 55);
+  assert.equal(HUD_METRICS.touchButtonGapRem, 0.55);
+  assert.equal(HUD_METRICS.touchActionsRightRem, 1);
+  assert.equal(HUD_METRICS.touchActionsBottomRem, 1.4);
+  assert.equal(HUD_METRICS.touchActionsInsetRem, 9.5);
+  assert.equal(HUD_METRICS.hintRowHeight, 28);
+  assert.equal(HUD_METRICS.noticeTop, 0.22);
+  assert.equal(HUD_METRICS.noticeTopNarrow, 0.24);
+  assert.equal(remPixels(1.5), 24);
+  assert.equal(remPixels(1.1), 17.6);
+  assert.equal(remPixels(0.55), 8.8);
+  assert.equal(remPixels(9.5), 152);
+});
+
+function remPixels(value) {
+  return value * HUD_METRICS.rootFont;
+}
+
+test('touch landscapes and the narrow desktop hint stay apart', () => {
+  const touch = [
+    { width: 844, height: 390 },
+    { width: 667, height: 375 },
+    { width: 568, height: 320 },
+    { width: 932, height: 430 },
+    { width: 390, height: 780 },
+    { width: 360, height: 640 },
+  ];
+  for (const viewport of touch) {
+    const bands = assertGroupsClear(viewport, true, `touch ${viewport.width}x${viewport.height}`);
+    if (viewport.width >= 568 && viewport.height <= 430) assert.equal(bands.corner, true);
+  }
+  for (let width = 568; width <= 932; width += 32) {
+    for (let height = 320; height <= 430; height += 20) {
+      assertGroupsClear({ width, height }, true, `touch sweep ${width}x${height}`);
+    }
+  }
+  const narrow = assertGroupsClear({ width: 390, height: 780 }, false, 'desktop 390x780');
+  assert.ok(narrow.hint);
+  assert.equal(narrow.hint.height, 3 * HUD_METRICS.hintRowHeight);
+  assert.equal(narrow.corner, false);
+});
+
+test('medium slot labels fit their container at every tested viewport', () => {
+  assert.deepEqual(MEDIUM_SLOT_LABELS, ['DISC', 'CHAIN', 'G.L.', 'REPAIR', 'MED']);
+  const characters = MEDIUM_SLOT_LABELS.reduce((sum, label) => sum + label.length, 0);
+  assert.equal(characters, 22);
+  for (const advance of [HUD_METRICS.slotAdvance16, HUD_METRICS.slotAdvance12, HUD_METRICS.slotAdvance10]) {
+    const modeled = characters * advance + (MEDIUM_SLOT_LABELS.length - 1) * HUD_METRICS.slotGap;
+    const summed = slotRowWidth(MEDIUM_SLOT_LABELS, advance, HUD_METRICS.slotGap);
+    assert.ok(Math.abs(summed - modeled) < 0.05, `${summed} vs ${modeled}`);
+  }
+  const viewports = [
+    [{ width: 1280, height: 720 }, false],
+    [{ width: 1920, height: 1080 }, false],
+    [{ width: 1024, height: 768 }, false],
+    [{ width: 667, height: 375 }, false],
+    [{ width: 390, height: 780 }, false],
+    [{ width: 390, height: 720 }, false],
+    [{ width: 844, height: 390 }, true],
+    [{ width: 932, height: 430 }, true],
+    [{ width: 667, height: 375 }, true],
+    [{ width: 568, height: 320 }, true],
+    [{ width: 390, height: 780 }, true],
+    [{ width: 360, height: 640 }, true],
+  ];
+  for (const [viewport, coarse] of viewports) {
+    const bands = layoutBands(viewport, { coarse });
+    assertSlotRowFits(bands, `${coarse ? 'touch' : 'desktop'} ${viewport.width}x${viewport.height}`);
+  }
+  for (let width = 568; width <= 932; width += 32) {
+    for (let height = 320; height <= 430; height += 20) {
+      const bands = layoutBands({ width, height }, { coarse: true });
+      assertSlotRowFits(bands, `touch sweep ${width}x${height}`);
+    }
+  }
+});
+
+test('touch landscape keeps HUD groups out of the aiming band', () => {
+  const viewports = [
+    { width: 844, height: 390 },
+    { width: 932, height: 430 },
+    { width: 667, height: 375 },
+    { width: 568, height: 320 },
+  ];
+  for (const viewport of viewports) {
+    const bands = assertGroupsClear(viewport, true, `aim ${viewport.width}x${viewport.height}`);
+    assert.equal(bands.resource.y, 56);
+    assert.equal(bands.corner, true);
+    assert.equal(bands.sideBySide, false);
+  }
+  const wide = layoutBands({ width: 844, height: 390 }, { coarse: true });
+  assert.equal(wide.resource.width, 304);
+  assert.equal(wide.resource.height, HUD_METRICS.landscapeResourceHeight);
+  assert.equal(wide.equipment.width, 300);
+  assert.equal(wide.equipment.height, HUD_METRICS.landscapeEquipmentHeight);
+  assert.equal(wide.equipment.y, 69);
+  assert.equal(wide.slotFontSize, 12);
+  const phone = layoutBands({ width: 568, height: 320 }, { coarse: true });
+  assert.equal(phone.tight, true);
+  assert.equal(phone.resource.width, 192);
+  assert.equal(phone.resource.height, HUD_METRICS.landscapeResourceTight);
+  assert.equal(phone.equipment.width, 192);
+  assert.equal(phone.equipment.height, HUD_METRICS.landscapeEquipmentHeight);
+  assert.ok(phone.equipment.y >= phone.menu.y + phone.menu.height);
+  assert.equal(phone.objective.width, HUD_METRICS.instructionMinWidth);
+  assert.equal(phone.slotFontSize, 12);
+  assert.equal(phone.cornerSplit, true);
+  assert.equal(rectsOverlap(phone.resource, phone.joystick), false);
+  assert.equal(rectsOverlap(phone.equipment, phone.joystick), false);
+});
+
+test('accepted round-1 desktop and portrait rectangles stay put', () => {
+  const wide = layoutBands({ width: 1280, height: 720 }, { coarse: false });
+  assert.equal(wide.corner, false);
+  assert.equal(wide.sideBySide, true);
+  assert.equal(wide.bottomReserve, 40);
+  assert.equal(wide.clock.y, 24);
+  assert.equal(wide.clock.height, 90);
+  assert.equal(wide.resource.y, 408);
+  assert.equal(wide.resource.height, 248);
+  assert.equal(wide.equipment.y, 420);
+  assert.equal(wide.equipment.height, 236);
+  const fullHd = layoutBands({ width: 1920, height: 1080 }, { coarse: false });
+  assert.equal(fullHd.corner, false);
+  assert.equal(fullHd.sideBySide, true);
+  assert.equal(fullHd.bottomReserve, 40);
+  assert.equal(fullHd.resource.y, 768);
+  const short = layoutBands({ width: 667, height: 375 }, { coarse: false });
+  assert.equal(short.corner, false);
+  assert.equal(short.tight, true);
+  assert.equal(short.slim, true);
+  assert.equal(short.hint, null);
+  assert.equal(short.bottomReserve, 0);
+  assert.equal(short.resource.y, 291);
+  assert.equal(short.equipment.y, 247);
+  const portrait = layoutBands({ width: 390, height: 780 }, { coarse: true });
+  assert.equal(portrait.corner, false);
+  assert.equal(portrait.tight, false);
+  assert.equal(portrait.slim, true);
+  assert.equal(portrait.bottomReserve, 176);
+  assert.equal(portrait.resource.y, 492);
+  assert.equal(portrait.resource.height, 88);
+  assert.equal(portrait.equipment.y, 448);
+  assert.equal(portrait.equipment.height, 40);
+});
+
+test('run clock does not overlap key hints at 390px desktop width', () => {
+  const viewport = { width: 390, height: 720 };
+  const bands = layoutBands(viewport, { coarse: false });
+  assert.equal(bands.sideBySide, false);
+  assert.ok(bands.hint);
+  assert.equal(rectsOverlap(bands.clock, bands.hint), false);
+  assert.ok(bands.clock.y + bands.clock.height <= bands.hint.y);
+  assert.equal(rectsOverlap(bands.equipment, bands.resource), false);
+  assert.equal(rectsOverlap(bands.clock, bands.equipment), false);
+  assert.equal(rectsOverlap(bands.objective, bands.equipment), false);
+  const buried = placeMarker({
+    x: bands.resource.x + 20,
+    y: bands.resource.y + bands.resource.height - 10,
+  }, viewport, { coarse: false });
+  assert.equal(rectsOverlap(buried.rect, bands.resource), false);
+});

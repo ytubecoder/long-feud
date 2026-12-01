@@ -6,11 +6,11 @@ import { createGame, stepSimulation, resetGame, formatTime, flagPosition } from 
 import { allLayouts } from './world-layout.js';
 import { pauseStations, resumeStations } from './stations.js';
 import { discVelocity } from './combat.js';
-import { WEAPONS } from './weapons.js';
 import { WORLD_ART, addWorldArt, createLauncher } from './world-art.js';
 import { createGameAudio } from './audio.js';
 import { adaptState } from './ui/state.js';
 import { beginFrame, createEventLog, endFrame, ingestSimulationTick, startSession } from './ui/events.js';
+import { createHud } from './ui/hud.js';
 
 const $=id=>document.getElementById(id);
 const canvas=$('world');
@@ -130,11 +130,23 @@ let recoil=0;
 
 function notify(message,duration=3.2){$('notice').textContent=message;$('notice').style.opacity='1';noticeTimer=duration;}
 function pause(){pauseStations(game,[player]);input.pause();sound.pause();document.body.classList.remove('playing');$('menu-title').innerHTML='Hold your<br><em>ground.</em>';$('start-button').textContent='Resume exercise';$('restart-button').hidden=false;accumulator=0;}
+function restoreBriefing(){
+  document.body.classList.remove('result-open');
+  $('menu-title').innerHTML='Own the<br><em>momentum.</em>';
+  $('menu-description').textContent='Ski the slopes. Pulse your jets over the ridges. Keep enough energy for the journey back.';
+  $('start-button').textContent='Enter the valley';
+  $('restart-button').hidden=true;
+}
+function openResult(){
+  input.pause();
+  document.body.classList.remove('playing');
+  document.body.classList.add('result-open');
+  $('restart-button').hidden=true;
+  accumulator=0;
+}
 function failAttempt(){
-  input.pause();sound.reset();document.body.classList.remove('playing');accumulator=0;
-  $('menu-title').textContent='Suit lost';
-  $('menu-description').textContent='The attempt failed. Restart to return to the home pad with a full suit.';
-  $('start-button').textContent='Restart exercise';$('restart-button').hidden=true;
+  sound.reset();
+  openResult();
 }
 function reset(suit=player.armourId){
   sound.reset();
@@ -143,11 +155,11 @@ function reset(suit=player.armourId){
   for(const effect of effects){scene.remove(effect.mesh);effect.mesh.material.dispose();}effects.length=0;
   for(const button of document.querySelectorAll('[data-suit]'))button.setAttribute('aria-pressed',String(button.dataset.suit===suit));
   $('menu-description').textContent='Ski the slopes. Pulse your jets over the ridges. Keep enough energy for the journey back.';
-  $('suit-label').textContent=`${suit.toUpperCase()} / ${suit==='light'?'PATHFINDER':suit==='medium'?'VANGUARD':'WARDEN'}`;
   notify(`${ARMOURS[suit].name||suit} suit ready. Recover the amber standard.`,2.5);
   startSession(presentationLog);
 }
-const input=createInput(canvas,{onPause:pause,onReset:()=>reset(),onNotice:notify});
+const input=createInput(canvas,{onPause:pause,onReset:()=>{reset();if(document.body.classList.contains('result-open'))restoreBriefing();},onNotice:notify});
+const hudView=createHud(document,{onRestart(){reset();restoreBriefing();}});
 $('start-button').addEventListener('click',()=>{if(game.phase==='failed'||player.alive===false)reset();resumeStations(game);void sound.start();started=true;document.body.classList.add('playing');input.start();accumulator=0;lastTime=performance.now();});
 $('pause-button').addEventListener('click',pause);
 $('restart-button').addEventListener('click',()=>{reset();$('menu-title').innerHTML='Own the<br><em>momentum.</em>';$('start-button').textContent='Enter the valley';});
@@ -211,66 +223,27 @@ function renderObjects(dt){
   recoil=Math.max(0,recoil-dt*.4);weapon.position.z=-.5+recoil;weapon.visible=input.state.active;
 }
 const targetProjection=new THREE.Vector3(),viewDirection=new THREE.Vector3(),towards=new THREE.Vector3();
-function hud(){
-  const speed=Math.hypot(player.velocity.x,player.velocity.y,player.velocity.z)*3.6;
-  $('speed').textContent=String(Math.round(speed));
-  const hpNow=Math.max(0,player.hp),hpMax=player.maxHp||1,percent=Math.round(Math.max(0,Math.min(1,player.energy))*100);
-  $('hp-value').textContent=`${Math.round(hpNow)} / ${Math.round(hpMax)}`;
-  $('hp-bar').style.transform=`scaleX(${Math.max(0,Math.min(1,hpNow/hpMax))})`;
-  $('hp-track').setAttribute('aria-valuenow',String(Math.round(hpNow)));
-  $('hp-track').setAttribute('aria-valuemax',String(Math.round(hpMax)));
-  $('energy-value').textContent=`${percent}%`;
-  $('energy-bar').style.transform=`scaleX(${Math.max(0,Math.min(1,player.energy))})`;
-  $('energy-track').setAttribute('aria-valuenow',String(percent));
-  const selected=WEAPONS[player.selected]||WEAPONS.disc;
-  const pool=selected.resource?player.ammo?.[selected.resource]:null;
-  const ammoText=pool==null?'—':pool<=0?`${pool} empty`:`${pool}`;
-  $('weapon-label').childNodes[0].textContent=`${selected.name} `;
-  $('weapon-ammo').textContent=ammoText;
-  const strip=$('slot-strip');
-  for(let i=0;i<strip.children.length;i++){
-    const cell=strip.children[i];
-    const id=player.slots?.[i]||'';
-    const item=id?WEAPONS[id]:null;
-    cell.textContent=id?String(i+1):'–';
-    cell.dataset.empty=String(!id);
-    if(player.selectedIndex===i&&id)cell.setAttribute('aria-current','true');else cell.removeAttribute('aria-current');
-    cell.setAttribute('aria-label',id?`Slot ${i+1} ${item?.name||id}`:`Slot ${i+1} empty`);
-  }
-  let shieldText='Energy pack';
-  if(player.pack==='shield'){
-    if(player.shieldActive)shieldText='Shield on';
-    else if(player.shieldLockout>0)shieldText='Shield locked';
-    else if(player.shieldDepleted)shieldText='Shield depleted';
-    else shieldText='Shield off';
-  }
-  $('shield-state').textContent=shieldText;
-  $('touch-shield')?.setAttribute('aria-pressed',player.shieldActive?'true':'false');
-  $('pack-label').textContent=player.pack==='shield'?'PACK · SHIELD':'PACK · ENERGY';
+function projectMarker(view){
+  const marker=view&&view.objective&&view.objective.marker;
+  if(!marker||!marker.point||view.objective.result)return null;
+  const target=flagPosition(marker.point);
+  targetProjection.set(target.x,target.y+10,target.z);
+  towards.copy(targetProjection).sub(camera.position);
+  camera.getWorldDirection(viewDirection);
+  const inFront=towards.dot(viewDirection)>0;
+  targetProjection.project(camera);
+  let px=(targetProjection.x*.5+.5)*innerWidth,py=(-targetProjection.y*.5+.5)*innerHeight;
+  if(!inFront){px=targetProjection.x>0?innerWidth-48:48;py=innerHeight*.45;}
+  return {x:px,y:py,inFront};
+}
+function aimCone(){
   const cone=$('spread-cone');
   const showSpread=player.selected==='chaingun'&&input.state.active;
-  cone.hidden=!showSpread;
-  if(showSpread){
-    const radius=Math.tan(Math.PI/180)/Math.tan(40*Math.PI/180)*(innerHeight/2);
-    cone.style.width=`${radius*2}px`;cone.style.height=`${radius*2}px`;
-  }
-  $('medkit-count').textContent=String(player.medkits??0);
-  $('medkit-progress').textContent=player.medkit?` ${Math.min(100,Math.round(100*player.medkit.delivered/35))}%`:'';
-  $('motion-state').textContent=input.state.jet&&player.energy>0?'JETS ACTIVE':!player.grounded?'AIRBORNE':input.state.ski?'SKIING':'ON FOOT';
-  $('run-time').textContent=formatTime(game.elapsed);$('hit-count').textContent=String(game.hits);
-  const home=game.phase==='carrying'||game.phase==='complete',point=home?HOME:ENEMY;
-  const distance=Math.round(Math.hypot(point.x-player.position.x,point.z-player.position.z));
-  $('objective-title').textContent=game.phase==='complete'?'Standard secured — exercise complete':home?'Return the standard home':'Recover the enemy standard';
-  $('objective-distance').textContent=game.phase==='complete'?`${formatTime(game.elapsed)} · R to restart`:`${home?'Home':'Enemy'} outpost · ${distance} m`;
-  $('marker-label').textContent=`${home?'HOME':'STANDARD'} · ${distance} m`;
-  const target=flagPosition(point);targetProjection.set(target.x,target.y+10,target.z);towards.copy(targetProjection).sub(camera.position);camera.getWorldDirection(viewDirection);
-  const inFront=towards.dot(viewDirection)>0;targetProjection.project(camera);
-  const marker=$('objective-marker');marker.style.display=input.state.active&&game.phase!=='complete'?'flex':'none';
-  let px=(targetProjection.x*.5+.5)*innerWidth,py=(-targetProjection.y*.5+.5)*innerHeight;
-  if(!inFront){px=targetProjection.x>0?30:innerWidth-30;py=innerHeight*.45;}
-  px=THREE.MathUtils.clamp(px,70,innerWidth-70);py=THREE.MathUtils.clamp(py,145,innerHeight-150);
-  marker.style.left=`${px}px`;marker.style.top=`${py}px`;
-  marker.style.opacity=inFront?'1':'.65';
+  if(cone.hidden!==!showSpread)cone.hidden=!showSpread;
+  if(!showSpread)return;
+  const radius=Math.tan(Math.PI/180)/Math.tan(40*Math.PI/180)*(innerHeight/2);
+  const size=`${radius*2}px`;
+  if(cone.style.width!==size){cone.style.width=size;cone.style.height=size;}
 }
 function frame(timeMs){
   const frameDt=Math.min(.1,Math.max(0,(timeMs-lastTime)/1000));lastTime=timeMs;
@@ -292,14 +265,26 @@ function frame(timeMs){
   }else{accumulator=0;previous={...player.position};}
   endFrame(presentationLog);
   presentationView=adaptState(game,player,input.state);
+  const resultOpen=document.body.classList.contains('result-open');
+  // Capture used to stay audible because completion left input active. sound.update()
+  // silences every voice once input is inactive, so this frame updates first and later
+  // result frames skip it. Failure has already called sound.reset().
+  if(!resultOpen)sound.update(player,input.state,normalAt(player.position.x,player.position.z));
+  if(presentationView&&presentationView.objective&&presentationView.objective.result&&!resultOpen)openResult();
   const alpha=input.state.active?accumulator/FIXED_DT:1;
   camera.position.set(previous.x+(player.position.x-previous.x)*alpha,previous.y+(player.position.y-previous.y)*alpha+(ARMOURS[player.armourId].eyeHeight||1.8),previous.z+(player.position.z-previous.z)*alpha);
   camera.rotation.set(input.state.pitch,input.state.yaw,0,'YXZ');
-  sound.update(player,input.state,normalAt(player.position.x,player.position.z));
   renderObjects(input.state.active?frameDt:0);
   if(noticeTimer>0){noticeTimer-=frameDt;if(noticeTimer<=0)$('notice').style.opacity='0';}
   hitTimer=Math.max(0,hitTimer-frameDt);$('hit-flash').style.opacity=hitTimer>0?'1':'0';
-  hud();renderer.render(scene,camera);
+  aimCone();
+  hudView.render(presentationView,{
+    markerScreen:projectMarker(presentationView),
+    exclusive:!input.state.active||document.body.classList.contains('result-open'),
+    viewport:{width:innerWidth,height:innerHeight},
+    coarse:matchMedia('(pointer: coarse)').matches,
+  });
+  renderer.render(scene,camera);
 }
 window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));});
 canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();pause();$('failure').hidden=false;$('failure-message').textContent='The graphics context was lost. Reload the page to restart the demo.';});
