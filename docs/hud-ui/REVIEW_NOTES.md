@@ -1,6 +1,6 @@
 # Review evidence and limitations
 
-**1 December 2026.** This record distinguishes evidence for the research, checks of the design artifacts and work that still requires the implemented game.
+**Initial review: 1 December 2026. Transparency revision: 2 December 2026.** This record distinguishes evidence for the research, checks of the design artifacts and work that still requires the implemented game.
 
 ## Research review
 
@@ -26,11 +26,21 @@ The recommendation and event catalog were reviewed against the current A/B code,
 
 ## Design preview
 
-[mockup.fragment.html](mockup.fragment.html) is the editable source. [build_review.py](build_review.py) produces the local [mockup.html](mockup.html). It has nine scenario choices, a local chat example, a contrast-backplate toggle and a station-refit example that retains 78 HP and 64% energy while increasing maximum HP to 150.
+[mockup.fragment.html](mockup.fragment.html) is the editable source. [build_review.py](build_review.py) produces the local [mockup.html](mockup.html). It has nine scenario choices, a local chat example, an independent HUD-background slider and high-contrast toggle, and a station-refit example that retains 78 HP and 64% energy while increasing maximum HP to 150.
 
 All names, scores, consumable counts and match clocks are **illustrative fixtures**, not capacities or defaults to copy into gameplay. Notification states remain visible so their positions can be inspected; their production lifetimes are defined separately. The background is original project concept plate 07, not a capture of the implemented level. The preview reflows into stacked information at narrow widths; that is a documentation layout, not a tested portrait multiplayer scheme.
 
 Static checks cover HTML structure and referenced controls, JavaScript syntax, generated-preview consistency, local links and whitespace. No public runtime or simulation file is changed.
+
+### Transparency revision
+
+The [focused reference review](TRANSPARENCY_REVIEW.md) records a second inspection of classic manual/code evidence, official Rivals captures, original Midair captures and the separately attributed Midair 2 developer update. The earlier preview used approximately 90–96% opaque backing on several live HUD groups. The revised preview removes those enclosing solid cards in favor of local gradients with an 18% peak, while text, icons and meter fills retain their foreground opacity. Small state badges use 28%; menus, station prompts and dense tables have separate backing values. These numbers are Long Feud tuning choices, not historical measurements or verified contrast results.
+
+The Field menu now provides a 0–60% live HUD background-strength slider. High contrast applies 95% local backing, temporarily disables the slider and preserves its value for restoration. The setting affects background fills only; it does not fade a parent containing text or meters. Scoreboard backing is 65% and its outside overlay is transparent. The preview does not persist settings between page loads; production persistence belongs to UI-3.
+
+Static inspection checks the new control references and background-only style binding. The browser limitation below still applies; no new rendered, interaction or readability pass is claimed. Validate default, minimum, maximum and high-contrast settings on bright snow/sky, dark rocks/interiors and busy moving terrain before production acceptance.
+
+The checkout was advanced to `eb058a4` before this documentation revision. A bounded read of `loadouts.js`, `input.js`, `main.js` and `index.html` confirmed the newly merged arsenal/selection/Shield capabilities. The active specification and dispatch plan now preserve them instead of retaining the older disc-only baseline instruction. The original audit stays pinned; this is not a new full gameplay audit.
 
 ### Browser limitation
 
