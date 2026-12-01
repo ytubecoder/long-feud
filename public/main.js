@@ -9,6 +9,8 @@ import { discVelocity } from './combat.js';
 import { WEAPONS } from './weapons.js';
 import { WORLD_ART, addWorldArt, createLauncher } from './world-art.js';
 import { createGameAudio } from './audio.js';
+import { adaptState } from './ui/state.js';
+import { beginFrame, createEventLog, endFrame, ingestSimulationTick, startSession } from './ui/events.js';
 
 const $=id=>document.getElementById(id);
 const canvas=$('world');
@@ -91,6 +93,9 @@ for(let i=0;i<20;i++){
 }
 
 let player=createPlayer('light'),game=createGame(),previous={...player.position},accumulator=0,lastTime=0,started=false,noticeTimer=0,hitTimer=0;
+const presentationLog=createEventLog();
+startSession(presentationLog);
+let presentationView=null;
 for(const layout of allLayouts()){
   const tint=stationTint(game.stations.find(station=>station.id===layout.id));
   for(const solid of layout.solids){
@@ -140,6 +145,7 @@ function reset(suit=player.armourId){
   $('menu-description').textContent='Ski the slopes. Pulse your jets over the ridges. Keep enough energy for the journey back.';
   $('suit-label').textContent=`${suit.toUpperCase()} / ${suit==='light'?'PATHFINDER':suit==='medium'?'VANGUARD':'WARDEN'}`;
   notify(`${ARMOURS[suit].name||suit} suit ready. Recover the amber standard.`,2.5);
+  startSession(presentationLog);
 }
 const input=createInput(canvas,{onPause:pause,onReset:()=>reset(),onNotice:notify});
 $('start-button').addEventListener('click',()=>{if(game.phase==='failed'||player.alive===false)reset();resumeStations(game);void sound.start();started=true;document.body.classList.add('playing');input.start();accumulator=0;lastTime=performance.now();});
@@ -268,6 +274,7 @@ function hud(){
 }
 function frame(timeMs){
   const frameDt=Math.min(.1,Math.max(0,(timeMs-lastTime)/1000));lastTime=timeMs;
+  beginFrame(presentationLog);
   if(input.state.active){
     accumulator=Math.min(accumulator+frameDt,FIXED_DT*12);
     while(accumulator>=FIXED_DT){
@@ -278,10 +285,13 @@ function frame(timeMs){
       if(player.recovering){reset(player.armourId);notify('Position recovered. A fresh exercise is ready.');break;}
       if(!wasGrounded&&player.grounded)sound.landing(incomingVelocity,normalAt(player.position.x,player.position.z));
       events();
+      ingestSimulationTick(presentationLog,game,player);
       if(game.phase==='failed'||player.alive===false){failAttempt();break;}
       accumulator-=FIXED_DT;
     }
   }else{accumulator=0;previous={...player.position};}
+  endFrame(presentationLog);
+  presentationView=adaptState(game,player,input.state);
   const alpha=input.state.active?accumulator/FIXED_DT:1;
   camera.position.set(previous.x+(player.position.x-previous.x)*alpha,previous.y+(player.position.y-previous.y)*alpha+(ARMOURS[player.armourId].eyeHeight||1.8),previous.z+(player.position.z-previous.z)*alpha);
   camera.rotation.set(input.state.pitch,input.state.yaw,0,'YXZ');
@@ -295,4 +305,4 @@ window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camer
 canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();pause();$('failure').hidden=false;$('failure-message').textContent='The graphics context was lost. Reload the page to restart the demo.';});
 renderer.setAnimationLoop(frame);
 // Read-only diagnostics are intentionally exposed for manual QA, without a gameplay bypass.
-window.longFeudDiagnostics=()=>({phase:game.phase,position:{...player.position},velocity:{...player.velocity},energy:player.energy,hp:player.hp,disc:player.ammo?.disc??0,ammo:{...player.ammo},selected:player.selected,slots:[...(player.slots||[])],shield:player.shieldActive,pack:player.pack,medkits:player.medkits,alive:player.alive,suit:player.armourId,hits:game.hits,elapsed:game.elapsed,mode:game.mode,stations:(game.stations||[]).map(station=>({id:station.id,hp:station.hp,operational:station.operational,claimantId:station.claimantId})),renderer:renderer.info.render,audio:sound.getStatus()});
+window.longFeudDiagnostics=()=>({phase:game.phase,position:{...player.position},velocity:{...player.velocity},energy:player.energy,hp:player.hp,disc:player.ammo?.disc??0,ammo:{...player.ammo},selected:player.selected,slots:[...(player.slots||[])],shield:player.shieldActive,pack:player.pack,medkits:player.medkits,alive:player.alive,suit:player.armourId,hits:game.hits,elapsed:game.elapsed,mode:game.mode,stations:(game.stations||[]).map(station=>({id:station.id,hp:station.hp,operational:station.operational,claimantId:station.claimantId})),renderer:renderer.info.render,audio:sound.getStatus(),presentation:presentationView});
