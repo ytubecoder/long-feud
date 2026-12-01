@@ -1,7 +1,8 @@
 /**
  * Pack catalogue and pack state. Pure data: no DOM and no Three.js.
  * Energy and Shield keep the milestone D rules. Veil runs when the registry
- * sets `sensorsAvailable`. Ammo and deployer rows stay unavailable.
+ * sets `sensorsAvailable`. Ammo is selectable on every suit. Deployer rows
+ * stay unavailable until their owning plan registers them.
  */
 import { AMMO_CAPACITY, SUITS } from './weapons.js';
 
@@ -21,8 +22,8 @@ function definePack(fields) {
     deployKind: null,
     requires: null,
     absorbPerHp: 0,
-    // Absent means selectable once the other gates pass. Ammo sets this false
-    // until increment P2; that gate is not part of the §3.0 false-list.
+    // Absent means selectable once the other gates pass. A row sets this false
+    // to stay out of validation and the preset editor.
     shipped: true,
     ...fields,
     legalSuits: Object.freeze([...fields.legalSuits]),
@@ -43,7 +44,7 @@ export const PACKS = Object.freeze({
   }),
   ammo: definePack({
     id: 'ammo', displayName: 'Ammo Pack', legalSuits: ALL_SUITS,
-    kind: 'passive', shipped: false,
+    kind: 'passive', shipped: true,
     ammoBonus: {
       disc: 10, bullet: 100, grenade: 5, mortar: 4,
       plasma: 20, handGrenade: 2, mine: 1, beacon: 1,

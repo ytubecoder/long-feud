@@ -3,8 +3,9 @@
  * Pure data: no renderer, DOM or storage. One fixed station per base.
  */
 import { HOME, heightAt } from './terrain.js';
-import { AMMO_CAPACITY, SUITS, WEAPONS } from './weapons.js';
-import { applyPreset, defaultPresetRecord, normalisePreset, sameEquipment, validateLoadout } from './loadouts.js';
+import { SUITS, WEAPONS } from './weapons.js';
+import { applyPreset, defaultPresetRecord, handCapacity, normalisePreset, refitHandPools, sameEquipment, validateLoadout } from './loadouts.js';
+import { ammoCapacity, packIdOf } from './packs.js';
 import { createPlayer } from './physics.js';
 import { resetGame } from './game.js';
 import {
@@ -216,6 +217,23 @@ function grantSupply(actor) {
     actor.ammo[resource] = ammo;
     actor.ammoFrac[resource] = frac;
   }
+  if (actor.hand) {
+    if (!actor.handSupply) actor.handSupply = { handGrenade: 0, mine: 0, beacon: 0 };
+    const pools = handCapacity(actor.armourId, packIdOf(actor));
+    for (const key of ['handGrenade', 'mine', 'beacon']) {
+      const cap = pools[key];
+      if (!(cap > 0)) continue;
+      let frac = (actor.handSupply[key] || 0) + cap;
+      let count = actor.hand[key] || 0;
+      while (frac >= SUPPLY_SCALE && count < cap) {
+        count += 1;
+        frac -= SUPPLY_SCALE;
+      }
+      if (count >= cap) frac = 0;
+      actor.hand[key] = count;
+      actor.handSupply[key] = frac;
+    }
+  }
   if ((actor.medkits || 0) < 1) {
     actor.medkitSupplyTicks = (actor.medkitSupplyTicks || 0) + 1;
     if (actor.medkitSupplyTicks >= SUPPLY_SCALE) {
@@ -231,6 +249,7 @@ function resetSupply(actor) {
   actor.hpAcc = 0;
   actor.ammoFrac = {};
   actor.medkitSupplyTicks = 0;
+  if (actor.handSupply) actor.handSupply = { handGrenade: 0, mine: 0, beacon: 0 };
 }
 
 function finishRefit(game, actor, station) {
@@ -271,6 +290,7 @@ function finishRefit(game, actor, station) {
     cancelRefit(game, actor, applied.reason || 'illegal_preset');
     return;
   }
+  refitHandPools(actor, actor.armourId, game);
   actor.refitCooldownTicks = REFIT_COOLDOWN_TICKS;
   game.events.push({
     type: 'refit_committed', tick: game.tick, actorId: actor.id, requestId: request.id,
@@ -399,7 +419,7 @@ function rememberCapacities(actor) {
   for (const itemId of actor.slots || []) {
     const item = WEAPONS[itemId];
     if (!item || item.kind === 'tool' || !item.resource) continue;
-    const capacity = AMMO_CAPACITY[item.resource]?.[suitId] || 0;
+    const capacity = ammoCapacity(item.resource, suitId, packIdOf(actor));
     if (capacity > 0) next[item.resource] = capacity;
   }
   for (const resource of Object.keys(actor.ammoFrac || {})) {

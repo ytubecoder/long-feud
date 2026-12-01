@@ -3,7 +3,8 @@
  * the normalised energy fraction [0,1]. Chaingun, grenade, mortar, the shield
  * pack, the arsenal weapons and the repair and medical tools read these
  * numbers. Carried throwables and the laser finder read THROWABLES and FINDER
- * (version lf-throwables-1). Plasma is catalogued only: it does not fire.
+ * (version lf-throwables-1). Plasma fires as an ammo projectile. `released`
+ * stays false, so the preset editor still omits it.
  */
 export const COMBAT_CONFIG_VERSION = 2;
 
@@ -118,7 +119,7 @@ export const WEAPONS = Object.freeze({
   }),
   plasma: weapon({
     id: 'plasma', name: 'Plasma gun', suits: Object.freeze(['light', 'medium', 'heavy']),
-    slotCost: 1, resource: 'plasma', kind: 'unimplemented', released: false,
+    slotCost: 1, resource: 'plasma', kind: 'ammoProjectile', released: false,
     fireMode: 'auto', shotInterval: 0.6, spinUp: 0,
     launchSpeed: 55, acceleration: 0, terminalSpeed: 55, inheritance: 0.3,
     gravity: 0, radius: 0.12, ownerGrace: 0.25, armingDelay: 0, lifetime: 3,
