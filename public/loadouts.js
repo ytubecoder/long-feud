@@ -415,3 +415,106 @@ export function cycleSlot(player, direction = 1) {
   const next = occupied[(origin + step + occupied.length) % occupied.length];
   return selectSlot(player, next + 1);
 }
+
+/**
+ * Development URL registry. Sensors are on so a Veil pack can be worn.
+ * Deployer packs stay unavailable. This object is not the live world registry.
+ */
+export const DEV_LOADOUT_REGISTRY = Object.freeze({
+  deployers: Object.freeze({}),
+  sensorsAvailable: true,
+});
+
+const DEV_REASON_TEXT = Object.freeze({
+  unknown_suit: 'unknown suit',
+  over_capacity: 'too many items for this suit',
+  duplicate: 'a duplicate item',
+  unknown_item: 'an unknown item',
+  item_requires_light: 'that item needs the light suit',
+  item_requires_energy_pack: 'that item needs an Energy pack',
+  mortar_requires_heavy: 'the mortar needs the heavy suit',
+  illegal_item: 'an illegal item for this suit',
+  'illegal_pack:none': 'a pack is required',
+  unknown_pack: 'an unknown pack',
+  shield_requires_medium_or_heavy: 'the shield needs a medium or heavy suit',
+  illegal_pack: 'an illegal pack for this suit',
+  medkit_limit: 'an illegal medkit count',
+  empty: 'an empty list',
+});
+
+function queryFromSearch(search) {
+  if (typeof search !== 'string') return null;
+  const hash = search.indexOf('#');
+  const bare = hash >= 0 ? search.slice(0, hash) : search;
+  const mark = bare.indexOf('?');
+  if (mark >= 0) return bare.slice(mark + 1);
+  if (bare.includes('=')) return bare;
+  return '';
+}
+
+function devReasonText(result) {
+  const reason = result?.reason || 'invalid';
+  if (reason.startsWith('unavailable_pack:')) {
+    return `${result.packId || 'that pack'} is not available`;
+  }
+  return DEV_REASON_TEXT[reason] || reason;
+}
+
+/**
+ * Read `?slots=blaster,plasma&pack=ammo` for a spawn preset.
+ * Absent parameters leave the suit default untouched and produce no notice.
+ * An invalid combination does not return a preset. Item ids are case-sensitive.
+ * This function does not write the player or the default presets.
+ */
+export function parseDevLoadout(search, suitId = 'light') {
+  const absent = { active: false, ok: false, reason: 'absent', preset: null, notice: '' };
+  const query = queryFromSearch(search);
+  if (query == null) return absent;
+  const params = new URLSearchParams(query);
+  const hasSlots = params.has('slots');
+  const hasPack = params.has('pack');
+  if (!hasSlots && !hasPack) return absent;
+  let items;
+  if (!hasSlots) {
+    items = [...defaultPresetRecord(suitId).items];
+  } else {
+    items = String(params.get('slots') ?? '').split(',').map((id) => id.trim()).filter(Boolean);
+    if (items.length === 0) {
+      return {
+        active: false, ok: false, reason: 'empty', preset: null,
+        notice: 'Development loadout ignored (an empty list). Using the default preset.',
+      };
+    }
+  }
+  const pack = hasPack ? String(params.get('pack') ?? '').trim() : 'energy';
+  if (hasPack && pack === '') {
+    return {
+      active: false, ok: false, reason: 'empty', preset: null,
+      notice: 'Development loadout ignored (an empty list). Using the default preset.',
+    };
+  }
+  const check = validateLoadout(suitId, { slots: items, pack }, DEV_LOADOUT_REGISTRY);
+  if (!check.ok) {
+    return {
+      active: false, ok: false, reason: check.reason, preset: null,
+      notice: `Development loadout ignored (${devReasonText(check)}). Using the default preset.`,
+    };
+  }
+  const armourId = SUITS[suitId] ? suitId : 'light';
+  const preset = {
+    id: 'development',
+    name: 'Development',
+    armourId,
+    items,
+    packId: pack,
+  };
+  const names = items.map((id) => heldItem(id)?.name || id).join(', ');
+  const packName = PACKS[pack]?.displayName || pack;
+  return {
+    active: true,
+    ok: true,
+    reason: '',
+    preset,
+    notice: `Development loadout: ${names} · ${packName}.`,
+  };
+}

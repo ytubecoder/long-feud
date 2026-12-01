@@ -4,8 +4,9 @@
  * Capability flags are an explicit table. A catalogue row cannot turn one on.
  */
 import { HOME, ENEMY } from '../terrain.js';
-import { SUITS, WEAPONS, MEDKIT } from '../weapons.js';
-import { PACKS } from '../packs.js';
+import { SUITS, WEAPONS, MEDKIT, THROWABLES } from '../weapons.js';
+import { PACKS, SIM_TICKS_PER_SECOND, ammoCapacity, packIdOf } from '../packs.js';
+import { handCapacity } from '../loadouts.js';
 import { energyPercent } from '../resources.js';
 
 /** Presentation flags for this increment. Station rows stay data-only. */
@@ -498,7 +499,170 @@ export function adaptSnapshot(snapshot) {
   };
 }
 
+function carriedCount(body, key) {
+  if (body?.hand && Number.isFinite(body.hand[key])) return body.hand[key];
+  const pools = handCapacity(body?.armourId || 'light', packIdOf(body || {}));
+  return pools[key] || 0;
+}
+
+function helperMark(slot, label) {
+  if (!slot) return null;
+  const placed = Number.isFinite(slot.yaw) && Number.isFinite(slot.pitch);
+  return {
+    label,
+    state: slot.state || '',
+    text: slot.text || '',
+    yaw: placed ? slot.yaw : null,
+    pitch: placed ? slot.pitch : null,
+    placed,
+  };
+}
+
+function helperReadout(source, body) {
+  const hidden = {
+    visible: false, marks: false, text: '', statusText: '',
+    low: null, high: null, rangeText: '', predicted: true,
+  };
+  const selected = body?.selected;
+  if (selected !== 'grenade' && selected !== 'mortar') return hidden;
+  const helper = source?.helper;
+  if (!helper || (helper.phase !== 'ready' && helper.phase !== 'lost')) return hidden;
+  if (helper.phase === 'lost') {
+    return {
+      visible: true, marks: false, text: 'Target lost', statusText: 'Target lost',
+      low: null, high: null, rangeText: '', predicted: true,
+    };
+  }
+  const low = helperMark(helper.low, 'LOW');
+  const high = helperMark(helper.high, 'HIGH');
+  const rangeText = Number.isFinite(helper.range) ? `${Math.round(helper.range)} m` : '';
+  const note = helper.predicted === false ? ' · not predicted' : '';
+  const statusText = `LOW ${low?.text || ''} · HIGH ${high?.text || ''}${rangeText ? ` · ${rangeText}` : ''}${note}`;
+  return {
+    visible: true,
+    marks: Boolean(low?.placed || high?.placed),
+    text: statusText,
+    statusText,
+    low,
+    high,
+    rangeText,
+    predicted: helper.predicted !== false,
+  };
+}
+
+function selectedStatus(body) {
+  const id = body?.selected;
+  const energy = Number.isFinite(body?.energy) ? body.energy : 0;
+  if (id === 'blaster') {
+    const shots = Math.floor(energy / 0.08);
+    return `BLASTER · 8%/shot · ${shots} shots`;
+  }
+  if (id === 'plasma') {
+    const cap = ammoCapacity('plasma', body.armourId || 'light', packIdOf(body));
+    const ammo = Number.isFinite(body.ammo?.plasma) ? body.ammo.plasma : 0;
+    return `PLASMA · ${ammo}/${cap}`;
+  }
+  if (id === 'laserRifle') {
+    if (energy < 0.2) return 'LASER RIFLE · needs 20%';
+    const hp = Math.round(75 * Math.min(energy, 0.6) / 0.6);
+    return `LASER RIFLE · ${hp} HP`;
+  }
+  if (id === 'drainLance') {
+    const beam = body.drainBeam;
+    if (beam?.state === 'starved') return 'DRAIN LANCE · Energy empty — release to recharge';
+    if (beam?.state === 'active') return 'DRAIN LANCE · Draining';
+    return 'DRAIN LANCE · No target';
+  }
+  if (id === 'finder') {
+    const finder = body.finder;
+    if (finder?.active && (finder.needsRelease || energy < 0.05)) return 'FINDER · Energy empty — release';
+    if (finder?.active && finder.point == null) return 'FINDER · NO RETURN';
+    if (finder?.active && Number.isFinite(finder.range)) return `FINDER · RANGE ${Math.round(finder.range)} m`;
+    if (finder?.active) return 'FINDER · NO RETURN';
+    return 'FINDER';
+  }
+  return '';
+}
+
+function veilReadout(body, tick) {
+  if (packIdOf(body || {}) !== 'veil') return { shown: false, text: '', state: '' };
+  const pack = body?.pack;
+  if (!pack || typeof pack !== 'object') return { shown: true, text: 'VEIL · Off', state: 'Off' };
+  const energy = Number.isFinite(body.energy) ? body.energy : 0;
+  const locked = (pack.lockoutUntilTick || 0) > tick;
+  let state = 'Off';
+  if (pack.active === true) state = 'On';
+  else if (locked && energy < 0.05) state = 'Depleted';
+  else if (locked) {
+    const remain = (pack.lockoutUntilTick - tick) / SIM_TICKS_PER_SECOND;
+    state = `Locked ${remain.toFixed(1)} s`;
+  }
+  return { shown: true, text: `VEIL · ${state}`, state };
+}
+
+/**
+ * Additive gear readout. Does not replace the snapshot.
+ * Plasma ammo stays on the existing weapon line. This adds the plan's status.
+ * Pack label overrides are only for Ammo and Veil, where the old line would lie.
+ */
+export function equipmentReadout(game, player) {
+  const body = player || {};
+  const source = game || {};
+  const tick = Number.isFinite(source.tick) ? source.tick : 0;
+  const grenades = carriedCount(body, 'handGrenade');
+  const mines = carriedCount(body, 'mine');
+  const beacons = carriedCount(body, 'beacon');
+  const helper = helperReadout(source, body);
+  const itemStatus = selectedStatus(body);
+  const veil = veilReadout(body, tick);
+  const pack = packIdOf(body);
+  let chargeText = '';
+  if (body.throwCharge) {
+    const cap = THROWABLES.handGrenade.chargeTicks;
+    const start = Number.isFinite(body.throwCharge.startTick) ? body.throwCharge.startTick : tick;
+    const k = Math.min(cap, Math.max(0, tick - start));
+    const strength = THROWABLES.handGrenade.strengthMin
+      + (THROWABLES.handGrenade.strengthMax - THROWABLES.handGrenade.strengthMin) * (k / cap);
+    chargeText = `CHARGE ${Math.round(strength * 100)}%`;
+  }
+  let throwLock = '';
+  if (!body.throwCharge && Number.isFinite(body.throwReadyTick) && tick < body.throwReadyTick) {
+    const remain = (body.throwReadyTick - tick) / SIM_TICKS_PER_SECOND;
+    throwLock = `THROW LOCK ${remain.toFixed(1)} s`;
+  }
+  const finder = body.selected === 'finder';
+  let packLabel = null;
+  let shieldText = null;
+  if (pack === 'ammo') {
+    packLabel = 'PACK · AMMO';
+    shieldText = 'Ammo pack';
+  } else if (pack === 'veil') {
+    packLabel = 'PACK · VEIL';
+    shieldText = veil.state === 'On' ? 'Veil on' : veil.state === 'Off' ? 'Veil off' : veil.state;
+  }
+  return {
+    grenades,
+    mines,
+    beacons,
+    grenadesZero: grenades === 0,
+    minesZero: mines === 0,
+    beaconsZero: beacons === 0,
+    countText: `GREN ${grenades} · MINE ${mines} · BCN ${beacons}`,
+    status: helper.visible ? helper.statusText : itemStatus,
+    veil,
+    chargeText,
+    throwLock,
+    weaponName: finder ? 'Laser finder' : null,
+    ammoText: finder ? '—' : null,
+    packLabel,
+    shieldText,
+    helper,
+  };
+}
+
 /** Build a snapshot from the live objects and adapt it. Does not mutate them. */
 export function adaptState(game, player, input = {}) {
-  return adaptSnapshot(buildSnapshot(game, player, input));
+  const view = adaptSnapshot(buildSnapshot(game, player, input));
+  view.gear = equipmentReadout(game, player);
+  return view;
 }

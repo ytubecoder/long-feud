@@ -9,8 +9,11 @@ import { discVelocity } from './combat.js';
 import { WEAPONS } from './weapons.js';
 import { WORLD_ART, addWorldArt, createLauncher } from './world-art.js';
 import { createGameAudio } from './audio.js';
-import { adaptState } from './ui/state.js';
+import { adaptState, equipmentReadout } from './ui/state.js';
 import { beginFrame, createEventLog, endFrame, ingestSimulationTick, startSession } from './ui/events.js';
+import { applyPreset, grantSpawnHand, normalisePreset, parseDevLoadout } from './loadouts.js';
+import { createPackState } from './packs.js';
+import { applyEquipmentReadout, captureEquipmentEvents, createEquipmentView, equipmentNoticeText, resetEquipmentView, updateEquipmentView } from './equipment-view.js';
 
 const $=id=>document.getElementById(id);
 const canvas=$('world');
@@ -126,7 +129,10 @@ for(const target of game.targets){
 
 // The equipment study supplies the shell/material vocabulary, not a new weapon rule.
 const weapon=createLauncher(cyan);weapon.position.set(.27,-.26,-.5);camera.add(weapon);scene.add(camera);
+const equipmentView=createEquipmentView(scene,THREE);
 let recoil=0;
+let devLoadout={active:false,ok:false,reason:'absent',preset:null,notice:''};
+applyDevSpawn(player,'light');syncPackRegistry(devLoadout);publishDevNotice(devLoadout);
 
 function notify(message,duration=3.2){$('notice').textContent=message;$('notice').style.opacity='1';noticeTimer=duration;}
 function pause(){pauseStations(game,[player]);input.pause();sound.pause();document.body.classList.remove('playing');$('menu-title').innerHTML='Hold your<br><em>ground.</em>';$('start-button').textContent='Resume exercise';$('restart-button').hidden=false;accumulator=0;}
@@ -136,9 +142,38 @@ function failAttempt(){
   $('menu-description').textContent='The attempt failed. Restart to return to the home pad with a full suit.';
   $('start-button').textContent='Restart exercise';$('restart-button').hidden=true;
 }
+function applyDevSpawn(body,suit){
+  const dev=parseDevLoadout(location.search||'',suit);
+  devLoadout=dev;
+  if(dev.ok){
+    const preset={id:'development',name:'Development',armourId:suit,items:dev.preset.items,packId:dev.preset.packId};
+    applyPreset(body,preset,'spawn');
+    if(body.pack==='veil') body.pack=createPackState('veil');
+    body.pendingPreset=normalisePreset(preset);
+  }
+  grantSpawnHand(body);
+  return dev;
+}
+function syncPackRegistry(dev){
+  if(dev&&dev.ok&&dev.preset&&dev.preset.packId==='veil') game.packRegistry={deployers:{},sensorsAvailable:true};
+  else delete game.packRegistry;
+}
+function publishDevNotice(dev){
+  const node=$('dev-loadout-notice');
+  if(!node) return;
+  const text=dev&&dev.notice?dev.notice:'';
+  node.textContent=text;
+  node.hidden=!text;
+}
+function keepVeilWritable(){
+  if(player.pack==='veil') player.pack=createPackState('veil');
+  if(player.pack&&player.pack.id==='veil'&&!game.packRegistry) game.packRegistry={deployers:{},sensorsAvailable:true};
+}
 function reset(suit=player.armourId){
   sound.reset();
-  player=createPlayer(suit);previous={...player.position};resetGame(game);input.clear();input.setOrientation(-Math.PI/2);accumulator=0;
+  player=createPlayer(suit);
+  const dev=applyDevSpawn(player,suit);
+  previous={...player.position};resetGame(game);syncPackRegistry(dev);resetEquipmentView(equipmentView);publishDevNotice(dev);input.clear();input.setOrientation(-Math.PI/2);accumulator=0;
   for(const view of projectileMeshes.values()){scene.remove(view.mesh);scene.remove(view.trail);view.trail.geometry.dispose();}projectileMeshes.clear();
   for(const effect of effects){scene.remove(effect.mesh);effect.mesh.material.dispose();}effects.length=0;
   for(const button of document.querySelectorAll('[data-suit]'))button.setAttribute('aria-pressed',String(button.dataset.suit===suit));
@@ -159,11 +194,14 @@ function impact(position,hit=false,blastRadius=7.5){
   effects.push({mesh,age:0,scale:Math.max(.15,(blastRadius||0)/7.5)});
   if(effects.length>24){const old=effects.shift();scene.remove(old.mesh);old.mesh.material.dispose();}
 }
-function events(){for(const event of game.events){
+function events(){
+  captureEquipmentEvents(equipmentView,game);
+  for(const event of game.events){
   sound.event(event,player,input.state.yaw);
   if(event.type==='fire')recoil=.055;
   if(event.type==='damage_applied'&&event.kind==='practice'&&event.hpDamage>0){impact(event.position,true,event.rawDamage>=160?20:event.rawDamage>=90?15:7.5);hitTimer=.18;}
-  if(event.type==='impact')impact(event.position,false,event.blastRadius??7.5);
+  if(event.type==='impact'&&event.itemId!=='plasma'&&event.itemId!=='blaster')impact(event.position,false,event.blastRadius??7.5);
+  const gearNotice=equipmentNoticeText(event);if(gearNotice)notify(gearNotice,1.6);
   if(event.type==='shot_rejected'&&event.reason==='not_implemented')notify('That tool is not available yet.',1.6);
   if(event.type==='shield_depleted')notify('Shield depleted.',1.4);
   if(event.type==='pickup')notify('STANDARD RECOVERED · Return to the cyan outpost.',4);
@@ -183,6 +221,8 @@ function renderObjects(dt){
   const alive=new Set(game.projectiles.map(p=>p.id));
   for(const [id,view]of projectileMeshes)if(!alive.has(id)){scene.remove(view.mesh);scene.remove(view.trail);view.trail.geometry.dispose();projectileMeshes.delete(id);}
   for(const p of game.projectiles){
+    const kind=p.itemId||p.weaponId;
+    if(kind==='blaster'||kind==='plasma') continue;
     let view=projectileMeshes.get(p.id);
     if(!view){view=makeProjectile(p.weaponId||'disc');projectileMeshes.set(p.id,view);}
     if(p.weaponId==='grenade')view.mesh.material=(p.age>=1||p.armed)?grenadeArmedMaterial:grenadeMaterial;
@@ -280,6 +320,7 @@ function frame(timeMs){
     while(accumulator>=FIXED_DT){
       previous={...player.position};
       const wasGrounded=player.grounded,incomingVelocity={...player.velocity};
+      keepVeilWritable();
       const control=input.sample();
       stepSimulation(game,player,control,FIXED_DT);
       if(player.recovering){reset(player.armourId);notify('Position recovered. A fresh exercise is ready.');break;}
@@ -299,10 +340,14 @@ function frame(timeMs){
   renderObjects(input.state.active?frameDt:0);
   if(noticeTimer>0){noticeTimer-=frameDt;if(noticeTimer<=0)$('notice').style.opacity='0';}
   hitTimer=Math.max(0,hitTimer-frameDt);$('hit-flash').style.opacity=hitTimer>0?'1':'0';
-  hud();renderer.render(scene,camera);
+  hud();
+  const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  updateEquipmentView(equipmentView,game,player,{yaw:input.state.yaw,pitch:input.state.pitch,reducedMotion});
+  applyEquipmentReadout(equipmentReadout(game,player),camera);
+  renderer.render(scene,camera);
 }
 window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));});
 canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();pause();$('failure').hidden=false;$('failure-message').textContent='The graphics context was lost. Reload the page to restart the demo.';});
 renderer.setAnimationLoop(frame);
 // Read-only diagnostics are intentionally exposed for manual QA, without a gameplay bypass.
-window.longFeudDiagnostics=()=>({phase:game.phase,position:{...player.position},velocity:{...player.velocity},energy:player.energy,hp:player.hp,disc:player.ammo?.disc??0,ammo:{...player.ammo},selected:player.selected,slots:[...(player.slots||[])],shield:player.shieldActive,pack:player.pack,medkits:player.medkits,alive:player.alive,suit:player.armourId,hits:game.hits,elapsed:game.elapsed,mode:game.mode,stations:(game.stations||[]).map(station=>({id:station.id,hp:station.hp,operational:station.operational,claimantId:station.claimantId})),renderer:renderer.info.render,audio:sound.getStatus(),presentation:presentationView});
+window.longFeudDiagnostics=()=>({phase:game.phase,position:{...player.position},velocity:{...player.velocity},energy:player.energy,hp:player.hp,disc:player.ammo?.disc??0,ammo:{...player.ammo},selected:player.selected,slots:[...(player.slots||[])],shield:player.shieldActive,pack:player.pack,medkits:player.medkits,alive:player.alive,suit:player.armourId,hits:game.hits,elapsed:game.elapsed,mode:game.mode,stations:(game.stations||[]).map(station=>({id:station.id,hp:station.hp,operational:station.operational,claimantId:station.claimantId})),renderer:renderer.info.render,audio:sound.getStatus(),presentation:presentationView,equipment:{...equipmentView.diagnostics(),devLoadout:{active:!!devLoadout.active,reason:devLoadout.reason||'',notice:devLoadout.notice||''}}});

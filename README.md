@@ -154,6 +154,20 @@ npm run export -- public/standalone.html
 
 That export embeds the game, styles, Three.js, the briefing/suit artwork and all eleven WAV sounds in one file. Links to separate site pages are omitted from this optional export. The editable modules in `public/` remain the canonical implementation. Regenerate the export whenever the game changes so it stays in sync.
 
+## Development loadout
+
+New weapons stay unreleased, and this build has no preset editor. A development override equips them for the spawn and for restart only. It does not change the default presets. Without the parameter, the override is off and the menu shows no notice.
+
+Add this query to the page URL:
+
+```
+?slots=blaster,plasma,drainLance&pack=ammo
+```
+
+`slots` is a comma-separated list of held item ids. `pack` is a pack id. Omit `slots` to keep that suit's default items. Omit `pack` to wear the Energy pack. The page checks the pair with `validateLoadout` for the suit you pick. An invalid value shows `Development loadout ignored …` and the suit starts on its default preset. A valid value shows `Development loadout: …` on the menu. Changing suit checks the same URL again.
+
+The development check allows the Veil pack. Sensors are on for that check, and deployer packs stay unavailable. The laser rifle still needs the light suit and an Energy pack. G holds and releases a hand grenade. M places a mine. B places a beacon. F removes an aimed beacon, unless a station claims that key. Q toggles Shield or Veil. The left mouse button fires, including the finder, the rifle, and the lance.
+
 ## Validation status
 
 Automated checks live in `npm test`. The walking cases cover immediate direction changes, idle slope stopping, ski-off contact/landing and preservation of airborne momentum. Combat checks cover the disc jump, blast falloff, suit mass, cover, one damage event per explosion, flight and cooldown, the medkit, death and reset, and equal results at three render rates. Loadout and weapon checks cover slot legality, chaingun spin, spread and swept hits, grenade and mortar arming, bounces, self-blasts, shield energy and the same render-cadence comparison. The exact pass count is the latest `npm test` run recorded in the branch handoff. Terrain review scripts reproduce the measured relief and reference runs.
