@@ -34,6 +34,8 @@ The [map-items reference](docs/map-items/README.md) documents stations, class ch
 
 The [weapons and equipment reference](docs/weapons/README.md) covers the complete original arsenal, throwable grenades, mines, beacons, targeting lasers, packs and recovery. It audits existing runtime/spec coverage and defines a later expansion brief, including the requested laser-finder Haddaway cue.
 
+**HUD and GUI recommendation:** [four-game research archive](docs/hud-ui/README.md), [complete UI specification](docs/HUD_AND_UI_SPEC.md) and [coding-agent plan](docs/plans/PLAN_HUD_AND_UI.md). Covers persistent flag status, kills/damage, resources, equipment, chat, clocks, scoreboards, stations and supporting menus, with a nine-state interactive design review. This is checked-in design work, not a runtime HUD replacement.
+
 This is a **solo movement and flag-return exercise**. Multiplayer CTF, enemy combatants, base power, repairs, deployables and vehicles are later milestones. Skiing is a tunable approximation; original Tribes engine fidelity has not been established.
 
 | Input | Action |
@@ -76,6 +78,8 @@ The fieldbook now contains eight paintings. The three new Relay Valley studiesâ€
 | [Map inspiration archive](docs/inspiration-maps/README.md) | Five original-game map dossiers, measured layouts, coordinate data, provenance and future reconstruction instructions |
 | [Map items and base systems](docs/map-items/README.md) | Stations, generators, solar panels, defenses, deployables, power and damage/repair interactions |
 | [Weapons and equipment reference](docs/weapons/README.md) | Full historical arsenal, hand grenades, mines, beacons, targeting tools, packs and implementation-gap audit |
+| [HUD / GUI research and recommendation](docs/hud-ui/README.md) | Four reference games, current-code audit, comparison, interface contract, message catalog and design preview |
+| [HUD / GUI implementation plan](docs/plans/PLAN_HUD_AND_UI.md) | Feature-gated dispatches beginning with the current solo exercise |
 | [Sound specification](docs/AUDIO_SPEC.md) | Eleven original assets, runtime mapping, generation, QA and future cues |
 | [Original setting](docs/SETTING.md) | Opening lore, four proposed factions, inherited obligations and the wider game premise |
 | [Art direction](docs/ART_DIRECTION.md) | Monumental engineering, skiable landscapes, contemporary equipment and household armies |

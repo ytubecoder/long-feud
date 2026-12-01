@@ -10,6 +10,10 @@ For visual work, read [ART_DIRECTION.md](ART_DIRECTION.md), [ART_CATALOG.md](ART
 
 The current build remains solo. Suit choice changes HP, capsule size, blast mass, jet handling and the displayed ammo pools. Only the disc fires. Practice targets are 100 HP spheres and do not fight back. The station spec removes prototype numeric class/reset shortcuts; until that implementation lands they remain current behavior. The battlefield plan's roles remain flexible play styles, not extra classes.
 
+## HUD and GUI handoff
+
+The [HUD/UI recommendation](HUD_AND_UI_SPEC.md) is supported by [Tribes 1, Vengeance, Rivals and Midair research](hud-ui/README.md), a pinned current-code audit, an event catalog and an interactive documentation preview. Dispatch [UI-0–UI-3, then UI-10](plans/PLAN_HUD_AND_UI.md) for the current solo game; later interfaces are gated on actual stations, arsenal or online services. No runtime HUD changes are included in that research package.
+
 ## Publication and identity
 
 The package was published from commit [`8d5fafe`](https://github.com/ytubecoder/long-feud/commit/8d5fafe8a5cf60891981c91e37256be3a580cc0d) using authenticated Git. It preserves the remote's existing history and deployment-document corrections. Both author and committer use the separate automation identity. See [deployment evidence](DEPLOYMENT.md) for the successful workflow and hosted checks.

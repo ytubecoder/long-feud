@@ -1,10 +1,12 @@
 # Build plans
 
-Six implementation plans that turn the research in `docs/weapons/`, `docs/map-items/` and `docs/inspiration-maps/` into buildable work. Each plan is split into increments sized for one coding-agent dispatch, with a file allowlist, mandated tests and a definition of done.
+Six gameplay/level implementation plans that turn the research in `docs/weapons/`, `docs/map-items/` and `docs/inspiration-maps/` into buildable work. Each plan is split into increments sized for one coding-agent dispatch, with a file allowlist, mandated tests and a definition of done.
+
+A separate [HUD and GUI presentation plan](PLAN_HUD_AND_UI.md) starts against the current A/B exercise and integrates later systems only as their interfaces exist. It includes the [four-game research and review](../hud-ui/README.md) and does not add multiplayer to the current scope.
 
 **Direction.** Long Feud should feel like Starsiege: Tribes 1 without copying it. The plans keep roles and tradeoffs and choose their own names, numbers and layouts. No original-game assets, code or map layouts are used. Tribes-specific names are replaced (see each plan's rename table).
 
-**Authority.** `docs/NEXT_BUILD.md` and its three specs remain the contract for milestones A–F. These plans start after those milestones and never override them.
+**Authority.** `docs/NEXT_BUILD.md` and its three specs remain the contract for milestones A–F. The six gameplay/level plans retain their existing milestone dependencies and never override them. The HUD/UI track may start at current A/B and follows its own per-feature gates.
 
 **Live state.** This file does not record progress. Run these instead:
 
@@ -18,6 +20,7 @@ npm test                                 # current check count
 
 | Plan | Covers | Increments | Starts after |
 |---|---|---|---|
+| [HUD and GUI](PLAN_HUD_AND_UI.md) | Current exercise presentation, event/input architecture, then gated stations, arsenal and match/social UI | 11 (UI-0–UI-10, with recurring release gate) | Current A/B; later increments require their actual services |
 | [Arsenal expansion](PLAN_ARSENAL_EXPANSION.md) | Blaster, plasma gun, laser rifle, drain lance | 6 | Milestone D |
 | [Throwables and targeting](PLAN_THROWABLES_AND_TARGETING.md) | Hand grenade, proximity mine, marker beacon, laser finder, low/high aiming helper | 8 | Milestone D |
 | [Packs and recovery](PLAN_PACKS_AND_RECOVERY.md) | Ammo, Veil and seven deploy packs; Med Patch and Supply Crate pickups | 6 (P1–P6) | Milestone D |
@@ -26,6 +29,8 @@ npm test                                 # current check count
 | [Map set](PLAN_MAP_SET.md) | Map format and loader, solid collision, validator, five original maps | 15 (MS-0–MS-14) | Milestone F |
 
 ## Build order
+
+The order below belongs to the six gameplay/level plans. The HUD/UI track can run alongside it, with one owner for shared presentation files; use its own dispatch order and recurring release gate.
 
 Dispatch one increment at a time per shared file set. Increments in different rows of the same step touch different modules and can run in parallel.
 

@@ -1,0 +1,356 @@
+<div id="long-feud-hud-review">
+  <style>
+    #long-feud-hud-review{--ink:#f1f5f4;--quiet:#c4ced0;--panel:#101d26;--line:#485862;--cyan:#9ce9e4;--amber:#ffd49a;--danger:#ffb2a8;font-family:Arial,Helvetica,sans-serif;color:var(--ink);width:100%;font-size:16px;line-height:1.35;color-scheme:dark}
+    #long-feud-hud-review *{box-sizing:border-box}
+    #long-feud-hud-review [hidden]{display:none!important}
+    #long-feud-hud-review button,#long-feud-hud-review select,#long-feud-hud-review input{font:inherit;color:var(--ink);background:#172934;border:1px solid #60747d;border-radius:3px;padding:9px 12px;min-height:42px}
+    #long-feud-hud-review button:hover{background:#253d49}
+    #long-feud-hud-review button:focus-visible,#long-feud-hud-review select:focus-visible,#long-feud-hud-review input:focus-visible{outline:3px solid var(--cyan);outline-offset:3px}
+    #long-feud-hud-review button:disabled{opacity:.65}
+    #long-feud-hud-review .review-toolbar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:16px 100px 16px 18px;background:#101a22}
+    #long-feud-hud-review .review-title{font-size:18px;font-weight:600;letter-spacing:.01em;flex:1 1 240px}
+    #long-feud-hud-review .review-title small{display:block;font-size:12px;color:var(--quiet);font-weight:400;margin-top:3px;letter-spacing:.06em}
+    #long-feud-hud-review .review-toolbar label{display:flex;align-items:center;gap:9px;font-size:14px;flex-wrap:wrap}
+    #long-feud-hud-review .review-toolbar select{max-width:100%;font-size:15px}
+    #long-feud-hud-review .arena{height:clamp(570px,56.25vw,950px);position:relative;overflow:hidden;background:#394550 url('../../public/art/images/07-reading-the-descent-v1.png') center center/cover no-repeat}
+    #long-feud-hud-review .hud-core{position:absolute;inset:24px;max-width:1560px;margin:auto}
+    #long-feud-hud-review .mode-stamp{position:absolute;left:0;top:0;background:#101d26e8;padding:10px 13px;font-size:13px;letter-spacing:.1em}
+    #long-feud-hud-review .mode-stamp strong{display:block;font-size:16px;letter-spacing:.035em}
+    #long-feud-hud-review .game-menu{position:absolute;top:0;right:0;font-size:14px}
+    #long-feud-hud-review .match-strip{position:absolute;top:0;left:50%;transform:translateX(-50%);display:grid;grid-template-columns:115px 104px 115px;align-items:stretch;gap:2px;background:#101d26ed;padding:10px 12px}
+    #long-feud-hud-review .team{display:grid;grid-template-columns:1fr auto;align-items:center;gap:1px 8px;font-size:12px;letter-spacing:.04em}
+    #long-feud-hud-review .team strong{font-size:30px;font-weight:500;grid-row:span 2}
+    #long-feud-hud-review .team small{font-size:12px;font-weight:600}
+    #long-feud-hud-review .home{color:var(--cyan)}
+    #long-feud-hud-review .enemy{color:var(--amber)}
+    #long-feud-hud-review .clock{text-align:center;font-size:26px;font-variant-numeric:tabular-nums;align-self:center}
+    #long-feud-hud-review .clock small{display:block;font-size:11px;letter-spacing:.08em;color:var(--quiet)}
+    #long-feud-hud-review .exercise-strip{position:absolute;top:0;left:50%;transform:translateX(-50%);background:#101d26ed;padding:10px 20px;text-align:center}
+    #long-feud-hud-review .exercise-strip span{font-size:12px;letter-spacing:.12em;color:var(--quiet)}
+    #long-feud-hud-review .exercise-strip strong{display:block;font-size:25px;font-weight:500;font-variant-numeric:tabular-nums}
+    #long-feud-hud-review .objective{position:absolute;top:94px;left:50%;transform:translateX(-50%);text-align:center;max-width:70%;width:max-content;padding:10px 17px;background:#101d26ef}
+    #long-feud-hud-review .objective strong{display:block;font-size:17px;font-weight:600;letter-spacing:.035em;color:var(--amber)}
+    #long-feud-hud-review .objective small{display:block;font-size:14px;margin-top:3px;color:var(--ink)}
+    #long-feud-hud-review .world-marker{position:absolute;left:63%;top:38%;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:14px;text-shadow:0 2px 4px #071019}
+    #long-feud-hud-review .marker-shape{width:19px;height:19px;border:2px solid currentColor;transform:rotate(45deg);margin-bottom:4px;background:#101d2640}
+    #long-feud-hud-review .world-marker span:last-child{padding:3px 7px;background:#101d26de}
+    #long-feud-hud-review .aim{position:absolute;width:24px;height:24px;left:50%;top:50%;transform:translate(-50%,-50%);filter:drop-shadow(0 1px 2px #000)}
+    #long-feud-hud-review .aim::before,#long-feud-hud-review .aim::after{content:"";position:absolute;background:#f5fffb}
+    #long-feud-hud-review .aim::before{width:24px;height:2px;top:11px;left:0}
+    #long-feud-hud-review .aim::after{height:24px;width:2px;left:11px;top:0}
+    #long-feud-hud-review .hit{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:48px;color:var(--amber);line-height:1;text-shadow:0 1px 4px #000}
+    #long-feud-hud-review .local-result{position:absolute;left:50%;top:58%;transform:translateX(-50%);background:#101d26e8;padding:7px 13px;text-align:center;font-size:18px;width:max-content;max-width:55%}
+    #long-feud-hud-review .feed{position:absolute;right:0;top:150px;width:244px;display:grid;gap:5px;font-size:13px}
+    #long-feud-hud-review .feed div{background:#101d26e8;padding:7px 9px}
+    #long-feud-hud-review .feed span{color:var(--quiet);font-size:12px}
+    #long-feud-hud-review .chat{position:absolute;left:0;bottom:238px;width:330px;background:#101d26eb;padding:9px 12px;font-size:14px}
+    #long-feud-hud-review .chat-history{display:grid;gap:5px;overflow-wrap:anywhere}
+    #long-feud-hud-review .chat-channel{color:var(--cyan);font-size:12px;margin-right:6px}
+    #long-feud-hud-review .chat form{display:flex;gap:6px;margin-top:9px}
+    #long-feud-hud-review .chat input{min-width:0;width:100%;font-size:16px}
+    #long-feud-hud-review .chat button{font-size:13px;padding:8px}
+    #long-feud-hud-review .vitals{position:absolute;left:0;bottom:0;width:304px;padding:14px 16px;background:#101d26ef}
+    #long-feud-hud-review .vitals-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:12px}
+    #long-feud-hud-review .suit{font-size:13px;letter-spacing:.05em}
+    #long-feud-hud-review .suit strong{display:block;font-size:17px;font-weight:500}
+    #long-feud-hud-review .speed{text-align:right;font-variant-numeric:tabular-nums;line-height:1}
+    #long-feud-hud-review .speed strong{font-size:34px;font-weight:500}
+    #long-feud-hud-review .speed small{font-size:12px;color:var(--quiet)}
+    #long-feud-hud-review .speed span{display:block;font-size:11px;letter-spacing:.04em;margin-top:5px;color:var(--quiet)}
+    #long-feud-hud-review .resource-row{display:flex;justify-content:space-between;align-items:baseline;margin-top:9px;margin-bottom:5px;font-size:14px}
+    #long-feud-hud-review .resource-row strong{font-size:21px;font-weight:500;font-variant-numeric:tabular-nums}
+    #long-feud-hud-review .resource-row small{font-size:12px;margin-left:6px;color:var(--danger)}
+    #long-feud-hud-review .track{height:7px;background:#495963;overflow:hidden}
+    #long-feud-hud-review .fill{height:100%;background:var(--ink)}
+    #long-feud-hud-review .energy-fill{background:var(--cyan)}
+    #long-feud-hud-review .critical{color:var(--danger)}
+    #long-feud-hud-review .critical .fill{background:var(--danger)}
+    #long-feud-hud-review .pack{font-size:12px;margin-top:11px;color:var(--quiet);letter-spacing:.04em}
+    #long-feud-hud-review .equipment{position:absolute;right:0;bottom:0;width:288px;background:#101d26ef;padding:14px 15px}
+    #long-feud-hud-review .selected-item{display:flex;align-items:center;justify-content:space-between;gap:12px}
+    #long-feud-hud-review .selected-item strong{display:block;font-size:20px;font-weight:500}
+    #long-feud-hud-review .selected-item small{font-size:11px;color:var(--cyan);letter-spacing:.08em}
+    #long-feud-hud-review .ammo{font-size:34px;line-height:1;font-variant-numeric:tabular-nums}
+    #long-feud-hud-review .ammo small{display:block;font-size:11px;text-align:right;color:var(--quiet)}
+    #long-feud-hud-review .slots{display:flex;gap:4px;margin:13px 0 10px}
+    #long-feud-hud-review .slot{flex:1;min-width:0;background:#253844;padding:6px 3px;text-align:center;font-size:11px;color:var(--quiet)}
+    #long-feud-hud-review .slot strong{display:block;font-size:16px;font-weight:500}
+    #long-feud-hud-review .slot.selected{background:#d5eae8;color:#14232b}
+    #long-feud-hud-review .utilities{display:flex;flex-wrap:wrap;gap:8px 12px;font-size:12px;color:var(--quiet)}
+    #long-feud-hud-review .utility strong{font-size:16px;font-weight:500;color:var(--ink)}
+    #long-feud-hud-review .recovery{margin-top:9px;font-size:12px;color:var(--amber)}
+    #long-feud-hud-review .station{position:absolute;bottom:24px;left:50%;transform:translateX(-50%);background:#101d26f5;padding:15px 18px;width:340px;max-width:80%;text-align:center}
+    #long-feud-hud-review .station h3{font-size:17px;font-weight:500;margin:0 0 8px}
+    #long-feud-hud-review .station p{font-size:13px;margin:6px 0 12px;color:var(--quiet)}
+    #long-feud-hud-review .station button{width:100%;background:#244348;border-color:var(--cyan)}
+    #long-feud-hud-review .refit-track{margin-top:9px}
+    #long-feud-hud-review .refit-fill{width:0;background:var(--cyan)}
+    #long-feud-hud-review .run-detail{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);padding:6px 12px;background:#101d26ed;font-size:12px;color:var(--quiet);text-align:center}
+    #long-feud-hud-review .overlay{position:absolute;inset:0;z-index:5;background:#09111cd9;display:grid;place-items:center;padding:24px}
+    #long-feud-hud-review .dialog{background:#13232d;padding:28px;width:440px;max-width:100%;box-shadow:0 14px 50px #0008}
+    #long-feud-hud-review .dialog h2{font-size:28px;font-weight:500;margin:5px 0 12px}
+    #long-feud-hud-review .dialog p{margin:0 0 18px;color:var(--quiet);font-size:16px}
+    #long-feud-hud-review .dialog .eyebrow{font-size:12px;letter-spacing:.12em;color:var(--amber)}
+    #long-feud-hud-review .dialog-actions{display:flex;gap:10px;flex-wrap:wrap}
+    #long-feud-hud-review .primary-action{background:#cce8e4;color:#102029;border-color:#cce8e4}
+    #long-feud-hud-review .primary-action:hover{background:#edf9f7}
+    #long-feud-hud-review .score-dialog{width:780px}
+    #long-feud-hud-review .score-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+    #long-feud-hud-review .score-dialog table{width:100%;border-collapse:collapse;font-size:15px;table-layout:fixed;margin-top:16px}
+    #long-feud-hud-review .score-dialog th,#long-feud-hud-review .score-dialog td{text-align:right;padding:9px 4px;border-bottom:1px solid #3a4c56;font-variant-numeric:tabular-nums}
+    #long-feud-hud-review .score-dialog th:first-child,#long-feud-hud-review .score-dialog td:first-child{text-align:left;width:40%;overflow-wrap:anywhere}
+    #long-feud-hud-review .score-dialog th{font-size:12px;color:var(--quiet);font-weight:500}
+    #long-feud-hud-review .score-dialog td small{display:block;font-size:12px;color:var(--quiet)}
+    #long-feud-hud-review .score-dialog .you{background:#224047}
+    #long-feud-hud-review .score-team td{color:var(--cyan);font-size:13px;font-weight:600}
+    #long-feud-hud-review .score-team.away td{color:var(--amber)}
+    #long-feud-hud-review .review-footer{background:#101a22;padding:10px 18px;color:var(--quiet);font-size:12px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+    #long-feud-hud-review .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+    #long-feud-hud-review[data-contrast="high"] .vitals,#long-feud-hud-review[data-contrast="high"] .equipment,#long-feud-hud-review[data-contrast="high"] .objective,#long-feud-hud-review[data-contrast="high"] .chat,#long-feud-hud-review[data-contrast="high"] .match-strip,#long-feud-hud-review[data-contrast="high"] .station{background:#050b10}
+    @media(max-width:850px){
+      #long-feud-hud-review .hud-core{inset:18px}
+      #long-feud-hud-review .mode-stamp{font-size:11px;padding:8px}
+      #long-feud-hud-review .mode-stamp strong{font-size:13px}
+      #long-feud-hud-review .match-strip{grid-template-columns:95px 85px 95px}
+      #long-feud-hud-review .vitals{width:260px}
+      #long-feud-hud-review .equipment{width:250px}
+      #long-feud-hud-review .feed{width:190px}
+      #long-feud-hud-review .chat{width:295px;bottom:238px}
+      #long-feud-hud-review .station{bottom:auto;top:166px;width:400px}
+      #long-feud-hud-review .run-detail{bottom:172px}
+      #long-feud-hud-review .review-toolbar{padding-right:100px}
+    }
+    @media(max-width:600px){
+      #long-feud-hud-review .review-toolbar{padding:14px 16px}
+      #long-feud-hud-review .review-title{padding-right:70px}
+      #long-feud-hud-review .arena{height:auto;min-height:0;background-position:center top;background-size:auto 600px;background-color:#34414a}
+      #long-feud-hud-review .hud-core{position:relative;inset:auto;padding:14px;display:flex;flex-direction:column;gap:12px}
+      #long-feud-hud-review .mode-stamp{display:none}
+      #long-feud-hud-review .game-menu{position:relative;top:auto;right:auto;align-self:flex-end;min-height:44px}
+      #long-feud-hud-review .match-strip,#long-feud-hud-review .exercise-strip,#long-feud-hud-review .objective,#long-feud-hud-review .vitals,#long-feud-hud-review .equipment,#long-feud-hud-review .chat,#long-feud-hud-review .feed,#long-feud-hud-review .station,#long-feud-hud-review .run-detail,#long-feud-hud-review .local-result{position:relative;top:auto;bottom:auto;right:auto;left:auto;transform:none;width:100%;max-width:100%;margin:0}
+      #long-feud-hud-review .match-strip{grid-template-columns:1fr 82px 1fr;padding:10px}
+      #long-feud-hud-review .team{gap:0 4px;font-size:11px}
+      #long-feud-hud-review .team strong{font-size:25px}
+      #long-feud-hud-review .objective{padding:12px}
+      #long-feud-hud-review .aim,#long-feud-hud-review .hit,#long-feud-hud-review .world-marker{display:none}
+      #long-feud-hud-review .vitals{order:4}
+      #long-feud-hud-review .equipment{order:5}
+      #long-feud-hud-review .chat{order:6}
+      #long-feud-hud-review .feed{order:7}
+      #long-feud-hud-review .run-detail{order:8}
+      #long-feud-hud-review .overlay{position:relative;padding:14px}
+      #long-feud-hud-review .dialog{padding:18px}
+      #long-feud-hud-review .score-dialog table{font-size:14px}
+      #long-feud-hud-review .score-dialog th{font-size:11px}
+      #long-feud-hud-review .score-head{flex-wrap:wrap}
+      #long-feud-hud-review button,#long-feud-hud-review select{min-height:44px}
+    }
+    @media(prefers-reduced-motion:reduce){#long-feud-hud-review *{transition:none!important;animation:none!important}}
+  </style>
+  <header class="review-toolbar">
+    <div class="review-title">The Long Feud <small>HUD STUDY · RELAY VALLEY</small></div>
+    <label for="lf-scenario">Scenario
+      <select id="lf-scenario">
+        <option value="ski">Solo skiing</option>
+        <option value="carry" selected>Carrying the flag</option>
+        <option value="combat">Kill and low health</option>
+        <option value="blocked">Home flag away</option>
+        <option value="station">Station refit</option>
+        <option value="repair">Repair drill</option>
+        <option value="chat">Team chat</option>
+        <option value="scoreboard">Scoreboard</option>
+        <option value="death">Solo death</option>
+      </select>
+    </label>
+  </header>
+  <section class="arena" aria-label="Proposed Long Feud HUD over Relay Valley concept artwork">
+    <div class="hud-core">
+      <div class="mode-stamp"><strong>RELAY VALLEY</strong><span data-part="mode">CAPTURE THE FLAG</span></div>
+      <button class="game-menu" type="button" data-action="menu">Menu <span aria-hidden="true">· Esc</span></button>
+      <div class="match-strip" data-part="match">
+        <div class="team home"><span>◇ HOME</span><strong>2</strong><small data-part="home-flag">FLAG HOME</small></div>
+        <div class="clock">08:42<small>ROUND TIME</small></div>
+        <div class="team enemy"><span>△ ENEMY</span><strong>1</strong><small data-part="enemy-flag">WITH YOU</small></div>
+      </div>
+      <div class="exercise-strip" data-part="exercise" hidden><span data-part="solo-label">RUN TIME</span><strong data-part="solo-clock">00:42.7</strong></div>
+      <div class="objective"><strong data-part="objective">YOU HAVE THE ENEMY FLAG</strong><small data-part="instruction">Return to the home outpost</small></div>
+      <div class="world-marker home" data-part="marker"><span class="marker-shape" aria-hidden="true"></span><strong data-part="marker-title">HOME</strong><span data-part="distance">312 m</span></div>
+      <div class="aim" aria-hidden="true"></div>
+      <div class="hit" data-part="hit" aria-hidden="true" hidden>×</div>
+      <div class="local-result" data-part="result" hidden>You killed Rook</div>
+      <div class="feed" data-part="feed" hidden>
+        <div><b class="home">You</b> <span>· Disc ·</span> <b class="enemy">Rook</b></div>
+        <div><b class="enemy">Sable</b> <span>· Mortar ·</span> <b class="home">Arden</b></div>
+      </div>
+      <section class="chat" data-part="chat" aria-label="Example team communication">
+        <div class="chat-history" data-part="chat-history"><div><span class="chat-channel">TEAM</span>Arden: Home is clear.</div></div>
+        <form data-part="chat-form" hidden>
+          <label for="lf-chat-message" class="sr-only">Team message, local preview only</label>
+          <input id="lf-chat-message" maxlength="160" placeholder="Local preview message" autocomplete="off">
+          <button type="submit">Send</button>
+        </form>
+      </section>
+      <section class="vitals" aria-label="Survival and movement">
+        <div class="vitals-head">
+          <div class="suit">EQUIPPED<strong data-part="suit">LIGHT</strong></div>
+          <div class="speed"><strong data-part="speed">142</strong> <small>km/h</small><span data-part="motion">SKIING</span></div>
+        </div>
+        <div data-part="hp-group"><div class="resource-row"><span>HP <small data-part="critical" hidden>CRITICAL</small></span><strong data-part="hp-value">78 / 100</strong></div><div class="track" role="progressbar" aria-label="Health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="78" data-part="hp-track"><div class="fill" data-part="hp-fill" style="width:78%"></div></div></div>
+        <div class="resource-row"><span>ENERGY <small data-part="low-energy" hidden>LOW</small></span><strong data-part="energy-value">64%</strong></div><div class="track" role="progressbar" aria-label="Shared suit energy" aria-valuemin="0" aria-valuemax="100" aria-valuenow="64" data-part="energy-track"><div class="fill energy-fill" data-part="energy-fill" style="width:64%"></div></div>
+        <div class="pack" data-part="pack">ENERGY PACK · PASSIVE</div>
+      </section>
+      <section class="equipment" aria-label="Equipped weapons and independent consumables">
+        <div class="selected-item"><div><strong data-part="weapon">Disc launcher</strong><small data-part="ready">READY</small></div><div class="ammo"><span data-part="ammo">12</span><small data-part="ammo-unit">DISCS</small></div></div>
+        <div class="slots" data-part="slots" aria-label="Held item slots"></div>
+        <div class="utilities" data-part="utilities"></div>
+        <div class="recovery" data-part="recovery" hidden>Medkit interrupted · consumed</div>
+      </section>
+      <section class="station" data-part="station" aria-label="Station interaction" hidden>
+        <h3 data-part="station-title">EQUIPPED: LIGHT · NEXT: MEDIUM</h3>
+        <p data-part="station-detail">Support preset · 5 held items · Energy pack</p>
+        <button type="button" data-action="refit">F — Refit: Medium / Support</button>
+        <div class="track refit-track" data-part="refit-track" hidden><div class="fill refit-fill" data-part="refit-fill"></div></div>
+      </section>
+      <div class="run-detail" data-part="run-detail" hidden>TARGETS DESTROYED · 2</div>
+    </div>
+    <div class="overlay" data-part="death-overlay" hidden>
+      <section class="dialog" aria-label="Failed solo attempt">
+        <div class="eyebrow">ATTEMPT FAILED</div><h2>Suit lost.</h2>
+        <p>Self-inflicted blast<br>Run time · 00:46.1</p>
+        <div class="dialog-actions"><button type="button" class="primary-action" data-action="restart">Restart exercise</button></div>
+      </section>
+    </div>
+    <div class="overlay" data-part="score-overlay" hidden>
+      <section class="dialog score-dialog" aria-label="Example match scoreboard">
+        <div class="score-head"><div><div class="eyebrow">CAPTURE THE FLAG · 08:42 REMAINING</div><h2>Relay Valley</h2></div><button type="button" data-action="close-score">Close</button></div>
+        <table><thead><tr><th scope="col">Player / suit</th><th scope="col">Caps</th><th scope="col">Returns</th><th scope="col">K / D</th><th scope="col">Ping</th></tr></thead>
+          <tbody><tr class="score-team"><td colspan="5">◇ HOME · 2 CAPTURES</td></tr><tr class="you"><td>You · Flag carrier<small>Light</small></td><td>1</td><td>0</td><td>4 / 2</td><td>34</td></tr><tr><td>Arden<small>Medium</small></td><td>1</td><td>2</td><td>3 / 3</td><td>42</td></tr><tr class="score-team away"><td colspan="5">△ ENEMY · 1 CAPTURE</td></tr><tr><td>Rook<small>Light</small></td><td>1</td><td>1</td><td>3 / 4</td><td>48</td></tr><tr><td>Sable<small>Heavy</small></td><td>0</td><td>0</td><td>2 / 3</td><td>39</td></tr></tbody>
+        </table>
+      </section>
+    </div>
+    <div class="overlay" data-part="menu-overlay" hidden>
+      <section class="dialog" aria-label="Example pause menu">
+        <div class="eyebrow" data-part="pause-label">MATCH CONTINUES</div><h2>Field menu</h2>
+        <p data-part="menu-detail">HUD review · controls are local to this preview.</p>
+        <div class="dialog-actions"><button type="button" class="primary-action" data-action="resume">Resume</button><button type="button" data-action="contrast" aria-pressed="false">High contrast</button></div>
+      </section>
+    </div>
+  </section>
+  <footer class="review-footer"><span data-part="scope">Future CTF fixture · illustrative scores, players and loadout</span><span>Concept plate 07 · design preview</span></footer>
+  <div class="sr-only" role="status" aria-live="polite" data-part="announcement"></div>
+  <script>
+    (function(){
+      const root=document.getElementById('long-feud-hud-review');
+      if(!root)return;
+      const part=name=>root.querySelector('[data-part="'+name+'"]');
+      const picker=root.querySelector('#lf-scenario');
+      const input=root.querySelector('#lf-chat-message');
+      const base={hp:78,max:100,energy:64,speed:142,motion:'SKIING',suit:'LIGHT',ammo:12,medkit:1,objective:'YOU HAVE THE ENEMY FLAG',instruction:'Return to the home outpost',marker:'HOME',distance:'312 m',home:'FLAG HOME',enemy:'WITH YOU',match:true,slots:['DISC','CHAIN','G.L.'],utilities:true,chat:true};
+      const scenarios={
+        ski:{match:false,ammo:10,objective:'RECOVER THE ENEMY FLAG',instruction:'Enemy outpost · follow the amber marker',marker:'ENEMY FLAG',enemy:'FLAG HOME',slots:['DISC'],utilities:false,chat:false},
+        carry:{},
+        combat:{hp:24,energy:12,speed:94,motion:'AIRBORNE + JETS',medkit:0,ammo:11,objective:'RECOVER THE ENEMY FLAG',instruction:'Enemy flag dropped in the valley',marker:'DROPPED FLAG',distance:'184 m',enemy:'DROPPED',feed:true,result:true,chat:false},
+        blocked:{speed:0,motion:'ON FOOT',home:'FLAG TAKEN',instruction:'RETURN OUR FLAG TO CAPTURE',distance:'2 m',chat:false},
+        station:{match:false,speed:0,motion:'ON FOOT',objective:'FRIENDLY SERVICE BAY',instruction:'Your saved preset applies at the station',station:true,chat:false,utilities:false},
+        repair:{match:false,hp:150,max:150,energy:70,speed:0,motion:'ON FOOT',suit:'MEDIUM',objective:'RESTORE THE HOME STATION',instruction:'Repair until the station becomes operational',station:true,chat:false,utilities:false,slots:['DISC','CHAIN','G.L.','REPAIR','MEDICAL'],weapon:'Repair tool',repair:true},
+        chat:{chat:true,chatInput:true},
+        scoreboard:{scoreboard:true},
+        death:{match:false,hp:0,energy:36,speed:0,motion:'SUIT LOST',medkit:0,objective:'ATTEMPT FAILED',instruction:'Restart to begin a new exercise',slots:['DISC'],utilities:false,chat:false,death:true}
+      };
+      let state,scenario='carry',pending=null,returnFocus=null;
+      function text(name,value){part(name).textContent=value;}
+      function show(name,yes){part(name).hidden=!yes;}
+      function announce(value){text('announcement',value);}
+      function equipment(){
+        text('weapon',state.weapon||'Disc launcher');
+        text('ammo',state.repair?'—':state.ammo);
+        text('ammo-unit',state.repair?'ENERGY':'DISCS');
+        const slots=part('slots');slots.replaceChildren();
+        state.slots.forEach((name,i)=>{
+          const box=document.createElement('div');box.className='slot'+((state.repair?name==='REPAIR':i===0)?' selected':'');
+          const number=document.createElement('strong');number.textContent=i+1;
+          const label=document.createElement('span');label.textContent=name;
+          box.append(number,label);slots.append(box);
+        });
+        const utilities=part('utilities');utilities.replaceChildren();
+        const entries=state.utilities?[['H','Medkit',state.medkit],['G','Hand grenade',2],['M','Mine',1],['B','Beacon',3]]:[['H','Medkit',state.medkit]];
+        entries.forEach(([key,label,count])=>{
+          const el=document.createElement('span');el.className='utility';el.setAttribute('aria-label',label+', key '+key+', remaining '+count);
+          const countEl=document.createElement('strong');countEl.textContent=key+' '+count;
+          el.append(countEl,document.createTextNode(' '+label));utilities.append(el);
+        });
+      }
+      function resources(){
+        text('suit',state.suit);text('speed',state.speed);text('motion',state.motion);
+        text('hp-value',state.hp+' / '+state.max);text('energy-value',state.energy+'%');
+        part('hp-fill').style.width=100*state.hp/state.max+'%';part('energy-fill').style.width=state.energy+'%';
+        part('hp-track').setAttribute('aria-valuenow',state.hp);part('hp-track').setAttribute('aria-valuemax',state.max);
+        part('energy-track').setAttribute('aria-valuenow',state.energy);
+        part('hp-group').classList.toggle('critical',state.hp>0&&state.hp/state.max<=.25);
+        show('critical',state.hp>0&&state.hp/state.max<=.25);show('low-energy',state.energy<=15);
+      }
+      function render(next){
+        if(pending){clearTimeout(pending);pending=null;}
+        scenario=next;picker.value=next;state={...base,...scenarios[next]};
+        root.dataset.scenario=next;
+        show('menu-overlay',false);show('match',state.match);show('exercise',!state.match);
+        text('mode',state.match?'CAPTURE THE FLAG':state.repair?'REPAIR DRILL':'FIELD EXERCISE');
+        text('solo-label',state.repair?'STATION REPAIR':'RUN TIME');text('solo-clock',state.repair?'96 / 150':state.death?'00:46.1':'00:42.7');
+        text('objective',state.objective);text('instruction',state.instruction);
+        text('home-flag',state.home);text('enemy-flag',state.enemy);
+        text('marker-title',state.marker);text('distance',state.distance);
+        part('marker').classList.toggle('enemy',state.marker!=='HOME');part('marker').classList.toggle('home',state.marker==='HOME');
+        show('marker',!state.station&&!state.death);show('feed',!!state.feed);show('hit',!!state.result);show('result',!!state.result);
+        show('chat',state.chat);show('chat-form',!!state.chatInput);
+        part('chat-history').replaceChildren();
+        const row=document.createElement('div');const prefix=document.createElement('span');prefix.className='chat-channel';prefix.textContent='TEAM';
+        row.append(prefix,document.createTextNode('Arden: Home is clear.'));part('chat-history').append(row);input.value='';
+        show('recovery',next==='combat');show('station',!!state.station);show('refit-track',false);
+        const refit=root.querySelector('[data-action="refit"]');refit.disabled=false;refit.removeAttribute('aria-busy');
+        text('station-title',state.repair?'STATION DISABLED · REPAIR REQUIRED':'EQUIPPED: LIGHT · NEXT: MEDIUM');
+        text('station-detail',state.repair?'Repairing: 96 / 150 to restore service':'Support preset · 5 held items · Energy pack');
+        refit.textContent=state.repair?'Preview operational reactivation':'F — Refit: Medium / Support';
+        part('refit-fill').style.transition='none';part('refit-fill').style.width='0';
+        show('death-overlay',!!state.death);show('score-overlay',!!state.scoreboard);
+        show('run-detail',!state.match&&!state.station&&!state.death);
+        text('scope',state.match?'Future CTF fixture · illustrative scores, players and loadout':state.station?'Planned station milestone · illustrative interaction':'Solo exercise fixture · proposed presentation');
+        resources();equipment();
+        announce(picker.options[picker.selectedIndex].text+'. '+state.objective+'. HP '+state.hp+' of '+state.max+'. Energy '+state.energy+' percent.');
+      }
+      picker.addEventListener('change',()=>render(picker.value));
+      root.querySelector('[data-action="menu"]').addEventListener('click',event=>{
+        returnFocus=event.currentTarget;text('pause-label',state.match?'MATCH CONTINUES':'EXERCISE PAUSED');show('menu-overlay',true);root.querySelector('[data-action="resume"]').focus();
+      });
+      root.querySelector('[data-action="resume"]').addEventListener('click',()=>{show('menu-overlay',false);if(returnFocus)returnFocus.focus();});
+      root.querySelector('[data-action="contrast"]').addEventListener('click',event=>{
+        const on=root.dataset.contrast!=='high';root.dataset.contrast=on?'high':'default';event.currentTarget.setAttribute('aria-pressed',String(on));announce(on?'High contrast backplates enabled.':'Default backplates restored.');
+      });
+      root.querySelector('[data-action="close-score"]').addEventListener('click',()=>{render('carry');picker.focus();});
+      root.querySelector('[data-action="restart"]').addEventListener('click',()=>{render('ski');picker.focus();});
+      root.querySelector('[data-action="refit"]').addEventListener('click',event=>{
+        const button=event.currentTarget;
+        if(state.repair){
+          text('station-title','STATION OPERATIONAL');text('station-detail','Repair drill complete · service restored at 150 HP');
+          text('solo-clock','150 / 150');text('objective','REPAIR DRILL COMPLETE');text('instruction','Return to flag exercise to start a fresh run');
+          button.textContent='Drill complete';button.disabled=true;announce('Repair drill complete. Station operational.');return;
+        }
+        button.disabled=true;button.setAttribute('aria-busy','true');button.textContent='Refitting…';show('refit-track',true);
+        requestAnimationFrame(()=>{part('refit-fill').style.transition='width .35s linear';part('refit-fill').style.width='100%';});
+        pending=setTimeout(()=>{
+          pending=null;if(scenario!=='station')return;
+          state.suit='MEDIUM';state.max=150;state.slots=['DISC','CHAIN','G.L.','REPAIR','MEDICAL'];resources();equipment();
+          text('station-title','EQUIPPED: MEDIUM · SUPPORT');text('station-detail','HP preserved: 78 / 150 · Energy preserved: 64%');
+          button.removeAttribute('aria-busy');button.textContent='Already equipped — Supplying';announce('Refit complete. Medium Support equipped. HP remains 78. Energy remains 64 percent.');
+        },350);
+      });
+      part('chat-form').addEventListener('submit',event=>{
+        event.preventDefault();const message=input.value.trim();if(!message)return;
+        const row=document.createElement('div');const prefix=document.createElement('span');prefix.className='chat-channel';prefix.textContent='TEAM';
+        row.append(prefix,document.createTextNode('You: '+message));part('chat-history').append(row);
+        while(part('chat-history').children.length>3)part('chat-history').firstElementChild.remove();
+        input.value='';announce('Local preview only. Team message: '+message);
+      });
+      render('carry');
+    })();
+  </script>
+</div>
