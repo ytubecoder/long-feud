@@ -4,7 +4,8 @@
  *
  * Layout numbers in HUD_METRICS are the same quantities as the CSS variables
  * on :root. UI-3 can retune --hud-backing later. This file does not build
- * that slider, a station prompt, or a notification channel.
+ * that slider or a station prompt. Objective, local-result and refusal
+ * notes are the UI-2 channels.
  */
 
 export const HUD_METRICS = Object.freeze({
@@ -30,6 +31,12 @@ export const HUD_METRICS = Object.freeze({
   objectiveMaxHeight: 72,
   /* "YOU HAVE THE ENEMY FLAG · Return home" at 18px semibold. */
   carrierTextWidth: 369,
+  /* Max-line notification boxes. Two 14px lines fit in 32px. */
+  noteLine: 32,
+  noteGap: 4,
+  noteObjectiveWidth: 112,
+  noteLocalWidth: 120,
+  noteRefusalWidth: 136,
   markerLabelWidth: 168,
   markerLabelHeight: 28,
   markerShape: 16,
@@ -534,6 +541,120 @@ function placeNoticeRect(width, height, clock, objective, groups, controls, cros
   return at(objective.y + objective.height + 8);
 }
 
+function noteBox(x, y, width) {
+  return {
+    x,
+    y,
+    width,
+    height: HUD_METRICS.noteLine,
+  };
+}
+
+function stackNotes(x, y) {
+  const step = HUD_METRICS.noteLine + HUD_METRICS.noteGap;
+  const width = HUD_METRICS.noteRefusalWidth;
+  return {
+    objectiveNote: noteBox(x, y, width),
+    localResults: noteBox(x, y + step, width),
+    refusal: noteBox(x, y + (2 * step), width),
+  };
+}
+
+function rowNotes(x, y) {
+  const gap = HUD_METRICS.noteGap;
+  const objectiveWidth = HUD_METRICS.noteObjectiveWidth;
+  const localWidth = HUD_METRICS.noteLocalWidth;
+  return {
+    objectiveNote: noteBox(x, y, objectiveWidth),
+    localResults: noteBox(x + objectiveWidth + gap, y, localWidth),
+    refusal: noteBox(x + objectiveWidth + gap + localWidth + gap, y, HUD_METRICS.noteRefusalWidth),
+  };
+}
+
+function noteList(notes) {
+  if (!notes) return [];
+  return [notes.objectiveNote, notes.localResults, notes.refusal];
+}
+
+/**
+ * Maximum-line boxes for the three live channels.
+ * Touch landscape may enter the 35–65% band only above the crosshair.
+ */
+function placeChannelNotes(spec) {
+  const width = spec.width;
+  const height = spec.height;
+  const crosshair = spec.crosshair;
+  const coarseLandscape = spec.coarse === true && width > height;
+  const obstacles = [
+    spec.clock,
+    spec.objective,
+    spec.resource,
+    spec.equipment,
+    spec.hint,
+    spec.wordmark,
+    spec.menu,
+    spec.joystick,
+    spec.actions,
+    crosshair,
+  ].filter(Boolean);
+  const band = {
+    x: 0,
+    y: height * HUD_METRICS.aimBandTop,
+    width,
+    height: height * (HUD_METRICS.aimBandBottom - HUD_METRICS.aimBandTop),
+  };
+  const onScreen = (rect) => rect.x >= -0.5
+    && rect.y >= -0.5
+    && rect.x + rect.width <= width + 0.5
+    && rect.y + rect.height <= height + 0.5;
+  const allowed = (rect) => {
+    if (!onScreen(rect)) return false;
+    if (obstacles.some((obstacle) => rectsOverlap(rect, obstacle))) return false;
+    if (!coarseLandscape || !rectsOverlap(rect, band)) return true;
+    return rect.y + rect.height <= crosshair.y + 0.05 && !rectsOverlap(rect, crosshair);
+  };
+  const fits = (notes) => noteList(notes).every(allowed);
+  const searchX = (boxWidth, y, build) => {
+    const maxX = width - boxWidth;
+    if (maxX < -0.01 || y < -0.01 || y + HUD_METRICS.noteLine > height + 0.5) return null;
+    const centre = Math.max(0, Math.min(maxX, (width - boxWidth) / 2));
+    const steps = Math.ceil(maxX / 4);
+    for (let step = 0; step <= steps; step += 1) {
+      const delta = step * 4;
+      const xs = delta === 0 ? [centre] : [centre - delta, centre + delta];
+      for (const raw of xs) {
+        if (raw < -0.01 || raw > maxX + 0.01) continue;
+        const notes = build(Math.max(0, Math.min(maxX, raw)), y);
+        if (fits(notes)) return notes;
+      }
+    }
+    return null;
+  };
+  const stackHeight = (3 * HUD_METRICS.noteLine) + (2 * HUD_METRICS.noteGap);
+  const rowWidth = HUD_METRICS.noteObjectiveWidth
+    + HUD_METRICS.noteLocalWidth
+    + HUD_METRICS.noteRefusalWidth
+    + (2 * HUD_METRICS.noteGap);
+  const ys = [];
+  const pushY = (y) => {
+    if (Number.isFinite(y)) ys.push(y);
+  };
+  pushY(spec.objective.y + spec.objective.height + 8);
+  pushY(crosshair.y - stackHeight - 4);
+  pushY(crosshair.y + crosshair.height);
+  pushY(spec.clock.y + spec.clock.height + 8);
+  if (spec.joystick) pushY(spec.joystick.y - HUD_METRICS.noteLine - 4);
+  for (let y = 0; y <= height - HUD_METRICS.noteLine; y += 8) pushY(y);
+  for (const y of ys) {
+    const stacked = searchX(HUD_METRICS.noteRefusalWidth, y, stackNotes);
+    if (stacked) return stacked;
+    const row = searchX(rowWidth, y, rowNotes);
+    if (row) return row;
+  }
+  const fallbackY = Math.max(0, Math.min(height - HUD_METRICS.noteLine, spec.objective.y + spec.objective.height + 8));
+  return rowNotes(0, fallbackY);
+}
+
 function slotMetrics(equipWidth) {
   const m = HUD_METRICS;
   const wide = slotRowWidth(MEDIUM_SLOT_LABELS, m.slotAdvance12, m.slotGap);
@@ -694,6 +815,21 @@ export function layoutBands(viewport, options = {}) {
       height <= HUD_METRICS.shortHeight,
     );
   }
+  const notes = placeChannelNotes({
+    width,
+    height,
+    coarse,
+    clock,
+    objective,
+    resource: chosen.resource,
+    equipment: chosen.equipment,
+    hint: chosen.hint,
+    wordmark: chrome.wordmark,
+    menu: chrome.menu,
+    crosshair,
+    joystick: controls ? controls.joystick : null,
+    actions: controls ? controls.actions : null,
+  });
 
   return {
     clock,
@@ -707,6 +843,9 @@ export function layoutBands(viewport, options = {}) {
     joystick: controls ? controls.joystick : null,
     actions: controls ? controls.actions : null,
     notice,
+    objectiveNote: notes.objectiveNote,
+    localResults: notes.localResults,
+    refusal: notes.refusal,
     coreLeft,
     coreWidth,
     bottomReserve: chosen.bottomReserve,
@@ -831,6 +970,12 @@ function slotProjection(slot) {
   };
 }
 
+function noteLines(frame, channel) {
+  const notes = frame && frame.notifications;
+  const list = notes && Array.isArray(notes[channel]) ? notes[channel] : [];
+  return list.map((item) => (item && item.text ? String(item.text) : ''));
+}
+
 /**
  * Flat display record for one view. `frame` carries viewport and menu state.
  * The same view and frame always return the same record.
@@ -918,6 +1063,14 @@ export function projectHud(view, frame = {}) {
     compactResource: bands.resource.height,
     stackGap: bands.stackGap,
     noticeTop: bands.notice.y,
+    objectiveNote: bands.objectiveNote,
+    localResults: bands.localResults,
+    refusal: bands.refusal,
+    noteObjective: noteLines(frame, 'objective'),
+    noteLocal: noteLines(frame, 'localResult'),
+    noteRefusal: noteLines(frame, 'refusal'),
+    noteRecovery: noteLines(frame, 'recovery'),
+    hitFlash: Boolean(frame.notifications && frame.notifications.hit),
     resourceTop: bands.resource.y,
     resourceLeft: bands.resource.x,
     resourceWidth: bands.resource.width,
@@ -1194,7 +1347,37 @@ export function createHud(doc, options = {}) {
   critical.hidden = true;
   low.hidden = true;
 
-  mount.replaceChildren(clockGroup.root, objective.root, resources.root, equipment.root, marker, result);
+  function noteGroup(id, lines) {
+    const root = element(doc, 'div', 'hud-note');
+    root.id = id;
+    root.setAttribute('role', 'status');
+    root.setAttribute('aria-live', 'polite');
+    root.append(backing(doc, true));
+    const texts = lines.map((lineId) => {
+      const node = element(doc, 'span', 'hud-foreground hud-note-line');
+      node.id = lineId;
+      root.append(node);
+      return node;
+    });
+    root.hidden = true;
+    return { root, texts };
+  }
+
+  const objectiveNote = noteGroup('hud-objective-note', ['hud-objective-note-text']);
+  const localResults = noteGroup('hud-local-results', ['hud-local-result-0', 'hud-local-result-1']);
+  const refusal = noteGroup('hud-refusal', ['hud-refusal-text', 'hud-recovery']);
+
+  mount.replaceChildren(
+    clockGroup.root,
+    objective.root,
+    resources.root,
+    equipment.root,
+    objectiveNote.root,
+    localResults.root,
+    refusal.root,
+    marker,
+    result,
+  );
 
   let resultFocused = false;
   const nodes = {
@@ -1224,6 +1407,13 @@ export function createHud(doc, options = {}) {
     resourceKind,
     slots,
     medkit,
+    objectiveNote: objectiveNote.root,
+    objectiveNoteText: objectiveNote.texts[0],
+    localResults: localResults.root,
+    localResultText: localResults.texts,
+    refusal: refusal.root,
+    refusalText: refusal.texts[0],
+    recoveryText: refusal.texts[1],
     marker,
     markerText,
     result,
@@ -1334,7 +1524,28 @@ export function createHud(doc, options = {}) {
     }
     if (!projected.resultOpen) resultFocused = false;
     if (nodes.shieldButton) writeAttr(nodes.shieldButton, 'aria-pressed', projected.shieldPressed ? 'true' : 'false');
+    placeNote(nodes.objectiveNote, projected.objectiveNote, projected.noteObjective.length > 0);
+    writeText(nodes.objectiveNoteText, projected.noteObjective[0] || '');
+    placeNote(nodes.localResults, projected.localResults, projected.noteLocal.some((line) => line));
+    writeText(nodes.localResultText[0], projected.noteLocal[0] || '');
+    writeText(nodes.localResultText[1], projected.noteLocal[1] || '');
+    writeHidden(nodes.localResultText[1], !projected.noteLocal[1]);
+    const refusalShown = projected.noteRefusal.some((line) => line) || projected.noteRecovery.some((line) => line);
+    placeNote(nodes.refusal, projected.refusal, refusalShown);
+    writeText(nodes.refusalText, projected.noteRefusal[0] || '');
+    writeHidden(nodes.refusalText, !projected.noteRefusal[0]);
+    writeText(nodes.recoveryText, projected.noteRecovery[0] || '');
+    writeHidden(nodes.recoveryText, !projected.noteRecovery[0]);
     return projected;
+  }
+
+  function placeNote(node, rect, shown) {
+    writeHidden(node, !shown);
+    if (!shown || !rect) return;
+    writeStyle(node, 'left', `${rect.x}px`);
+    writeStyle(node, 'top', `${rect.y}px`);
+    writeStyle(node, 'width', `${rect.width}px`);
+    writeStyle(node, 'height', `${rect.height}px`);
   }
 
   return { render, nodes, project: projectHud };

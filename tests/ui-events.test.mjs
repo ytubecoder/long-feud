@@ -3,17 +3,25 @@ import assert from 'node:assert/strict';
 import {
   EVENT_ID_MEMORY,
   EVENT_QUEUE_BOUND,
+  advancePresentation,
   beginFrame,
   createEventLog,
   currentSession,
   endFrame,
+  eventChannels,
   eventLogSize,
   eventQueue,
   ingestSimulationTick,
+  ingestTick,
+  presentNotice,
   startSession,
+  visibleNotifications,
 } from '../public/ui/events.js';
+import { audibleObjectiveCues } from '../public/audio.js';
+import { projectHud } from '../public/ui/hud.js';
+import { adaptState } from '../public/ui/state.js';
 import {
-  armTargetShot, fresh, plantExpiredDiscs, step, still,
+  ENEMY, HOME, armTargetShot, fresh, placeOnFlag, plantExpiredDiscs, step, still, leavePad,
 } from './fixtures/ui-fixtures.mjs';
 
 function expiries(count) {
@@ -202,4 +210,446 @@ test('the event queue keeps only the newest events up to its bound', () => {
     void name;
     assert.ok(list <= 8);
   }
+});
+
+test('queue overflow keeps the newest cue in each channel bound', () => {
+  const log = createEventLog();
+  startSession(log, 'overflow');
+  ingestTick(log, { tick: 1, events: Array.from({ length: 10 }, () => ({ type: 'depart' })) });
+  assert.deepEqual(
+    eventChannels(log).objective.map((cue) => cue.id),
+    ['overflow:1:6', 'overflow:1:7', 'overflow:1:8', 'overflow:1:9'],
+  );
+  ingestTick(log, {
+    tick: 2,
+    events: Array.from({ length: 5 }, (_, index) => ({
+      type: 'damage_applied', kind: 'practice', hpDamage: 1, targetId: `t${index}`,
+    })),
+  });
+  assert.deepEqual(
+    eventChannels(log).localResult.map((cue) => cue.id),
+    ['overflow:2:3', 'overflow:2:4'],
+  );
+  ingestTick(log, {
+    tick: 3,
+    events: Array.from({ length: 6 }, () => ({ type: 'shot_rejected', reason: 'ammo', itemId: 'disc' })),
+  });
+  assert.deepEqual(
+    eventChannels(log).refusal.map((cue) => cue.id),
+    ['overflow:3:2', 'overflow:3:3', 'overflow:3:4', 'overflow:3:5'],
+  );
+  assert.equal(eventQueue(log).length <= EVENT_QUEUE_BOUND, true);
+});
+
+test('a duplicate id produces one message and one objective cue', () => {
+  const log = createEventLog();
+  startSession(log, 'dup');
+  beginFrame(log);
+  const packet = { tick: 4, events: [{ type: 'pickup' }] };
+  const first = ingestTick(log, packet);
+  const second = ingestTick(log, packet);
+  const frame = endFrame(log);
+  assert.equal(first.length, 1);
+  assert.equal(second.length, 0);
+  assert.equal(frame.length, 1);
+  assert.equal(visibleNotifications(log).objective.length, 1);
+  assert.equal(visibleNotifications(log).objective[0].text, 'You have the enemy flag');
+  const seen = new Set();
+  const played = audibleObjectiveCues(frame, { seen });
+  assert.equal(played.length, 1);
+  assert.equal(played[0].id, 'flag-pickup');
+  assert.equal(played[0].eventId, frame[0].id);
+  assert.equal(audibleObjectiveCues(frame, { seen }).length, 0);
+});
+
+test('two distinct destructions both appear on the local-result channel', () => {
+  const log = createEventLog();
+  startSession(log, 'two');
+  ingestTick(log, { tick: 1, targets: [{ id: 'a', hp: 10 }, { id: 'b', hp: 10 }] });
+  ingestTick(log, { tick: 2, targets: [{ id: 'a', hp: 0 }, { id: 'b', hp: 10 }] });
+  ingestTick(log, { tick: 3, targets: [{ id: 'a', hp: 0 }, { id: 'b', hp: 0 }] });
+  const shown = visibleNotifications(log).localResult;
+  assert.equal(shown.length, 2);
+  assert.deepEqual(shown.map((item) => item.payload.targetId), ['a', 'b']);
+  assert.deepEqual(shown.map((item) => item.text), ['Target destroyed', 'Target destroyed']);
+  assert.equal(eventChannels(log).localResult.length, 2);
+});
+
+test('completion drops a same-frame pickup message and its cue', () => {
+  const { game, player } = fresh();
+  const log = createEventLog();
+  startSession(log, 'burst');
+  beginFrame(log);
+  leavePad(player);
+  step(game, player, still());
+  ingestSimulationTick(log, game, player);
+  placeOnFlag(player, ENEMY);
+  step(game, player, still());
+  ingestSimulationTick(log, game, player);
+  placeOnFlag(player, HOME);
+  step(game, player, still());
+  ingestSimulationTick(log, game, player);
+  const cues = endFrame(log);
+  assert.equal(game.phase, 'complete');
+  assert.equal(cues.some((cue) => cue.type === 'flag.local_pickup'), false);
+  assert.equal(cues.filter((cue) => cue.type === 'exercise.complete').length, 1);
+  assert.equal(visibleNotifications(log).objective.some((item) => item.type === 'flag.local_pickup'), false);
+  const seen = new Set();
+  const played = audibleObjectiveCues(cues, { seen });
+  assert.equal(played.filter((cue) => cue.id === 'flag-pickup').length, 0);
+  assert.equal(played.filter((cue) => cue.id === 'flag-capture').length, 1);
+  assert.equal(audibleObjectiveCues(cues, { seen }).length, 0);
+});
+
+test('a pickup that already played is cleared by completion and is not played again', () => {
+  const { game, player } = fresh();
+  const log = createEventLog();
+  startSession(log, 'later');
+  beginFrame(log);
+  leavePad(player);
+  step(game, player, still());
+  ingestSimulationTick(log, game, player);
+  placeOnFlag(player, ENEMY);
+  step(game, player, still());
+  ingestSimulationTick(log, game, player);
+  const pickupFrame = endFrame(log);
+  const seen = new Set();
+  assert.equal(audibleObjectiveCues(pickupFrame, { seen }).filter((cue) => cue.id === 'flag-pickup').length, 1);
+  assert.equal(visibleNotifications(log).objective.some((item) => item.type === 'flag.local_pickup'), true);
+  beginFrame(log);
+  placeOnFlag(player, HOME);
+  step(game, player, still());
+  ingestSimulationTick(log, game, player);
+  const done = endFrame(log);
+  assert.equal(done.some((cue) => cue.type === 'flag.local_pickup'), false);
+  assert.equal(visibleNotifications(log).objective.some((item) => item.type === 'flag.local_pickup'), false);
+  const played = audibleObjectiveCues(done, { seen });
+  assert.equal(played.filter((cue) => cue.id === 'flag-pickup').length, 0);
+  assert.equal(played.filter((cue) => cue.id === 'flag-capture').length, 1);
+});
+
+test('pause freezes lifetimes and resume expires on the remaining time', () => {
+  const log = createEventLog();
+  startSession(log, 'pause');
+  beginFrame(log);
+  const accepted = ingestTick(log, { tick: 1, events: [{ type: 'depart' }] });
+  const frame = endFrame(log);
+  assert.equal(frame.length, 1);
+  const seen = new Set();
+  assert.equal(audibleObjectiveCues(frame, { seen }).length, 0);
+  let shown = advancePresentation(log, 0.5);
+  assert.equal(shown.objective.length, 1);
+  assert.equal(shown.objective[0].text, 'Run started');
+  assert.equal(shown.clock, 0.5);
+  shown = advancePresentation(log, 10, { paused: true });
+  assert.equal(shown.objective.length, 1);
+  assert.equal(shown.objective[0].id, accepted[0].id);
+  assert.equal(shown.clock, 0.5);
+  shown = advancePresentation(log, 1.5);
+  assert.equal(shown.objective.length, 0);
+  assert.equal(shown.clock, 2);
+  assert.equal(eventQueue(log).length, 1);
+});
+
+test('oscillating around a threshold emits one HP and one energy transition', () => {
+  const log = createEventLog();
+  startSession(log, 'hyst');
+  const hpSteps = [100, 26, 25, 26, 24, 26, 25];
+  let hpCues = 0;
+  hpSteps.forEach((hp, index) => {
+    hpCues += ingestTick(log, { tick: index + 1, hp, maxHp: 100, energy: 1 })
+      .filter((cue) => cue.type === 'hp.critical.enter').length;
+  });
+  assert.equal(hpCues, 1);
+  assert.equal(visibleNotifications(log).objective.filter((item) => item.text === 'Critical health').length, 1);
+  ingestTick(log, { tick: 8, hp: 31, maxHp: 100, energy: 1 });
+  assert.equal(ingestTick(log, { tick: 9, hp: 25, maxHp: 100, energy: 1 })
+    .filter((cue) => cue.type === 'hp.critical.enter').length, 1);
+
+  const energy = createEventLog();
+  startSession(energy, 'energy');
+  const energySteps = [0.16, 0.15, 0.16, 0.14, 0.16, 0.15];
+  let energyCues = 0;
+  energySteps.forEach((value, index) => {
+    energyCues += ingestTick(energy, { tick: index + 1, hp: 100, maxHp: 100, energy: value })
+      .filter((cue) => cue.type === 'energy.low.enter').length;
+  });
+  assert.equal(energyCues, 1);
+  assert.equal(visibleNotifications(energy).objective.filter((item) => item.text === 'Low energy').length, 1);
+  ingestTick(energy, { tick: 8, hp: 100, maxHp: 100, energy: 0.21 });
+  assert.equal(ingestTick(energy, { tick: 9, hp: 100, maxHp: 100, energy: 0.15 })
+    .filter((cue) => cue.type === 'energy.low.enter').length, 1);
+});
+
+test('held empty fire refuses once on the edge and then only at the rate limit', () => {
+  const { game, player } = fresh();
+  player.ammo.disc = 0;
+  player.position.y += 300;
+  const log = createEventLog();
+  startSession(log, 'dry');
+  const firing = { ...still(), fire: true, pitch: 1.1, ski: true };
+  const ticks = [];
+  for (let i = 0; i < 240; i += 1) {
+    step(game, player, firing);
+    const accepted = ingestSimulationTick(log, game, player);
+    if (accepted.some((cue) => cue.type === 'ammo.empty')) ticks.push(game.tick);
+  }
+  assert.equal(player.ammo.disc, 0);
+  assert.equal(ticks.length >= 1, true);
+  assert.equal(ticks.length <= 5, true);
+  for (let index = 1; index < ticks.length; index += 1) {
+    assert.equal(ticks[index] - ticks[index - 1] >= 59, true);
+  }
+  const shown = visibleNotifications(log);
+  assert.equal(shown.refusal.length, 1);
+  assert.match(shown.refusal[0].text, /out of ammunition/);
+  assert.equal(eventChannels(log).refusal.filter((cue) => cue.type === 'ammo.empty').length, ticks.length);
+  assert.equal(shown.refusal.filter((item) => item.type === 'weapon.cooldown').length, 0);
+});
+
+test('self damage and practice destruction use different channels', () => {
+  const practice = fresh();
+  const target = practice.game.targets[0];
+  const log = createEventLog();
+  startSession(log, 'practice');
+  ingestSimulationTick(log, practice.game, practice.player);
+  armTargetShot(practice.game, practice.player, target, 1);
+  step(practice.game, practice.player, still());
+  ingestSimulationTick(log, practice.game, practice.player);
+  const local = visibleNotifications(log).localResult;
+  assert.equal(local.some((item) => item.type === 'target.destroyed'), true);
+  assert.equal(local.some((item) => item.type === 'damage.self'), false);
+  assert.equal(eventChannels(log).localResult.some((cue) => cue.type === 'damage.self'), false);
+
+  const blast = fresh();
+  blast.player.hp = 80;
+  blast.game.projectiles.push({
+    id: 9,
+    age: 1,
+    weaponId: 'disc',
+    position: {
+      x: blast.player.position.x + 0.2,
+      y: blast.player.position.y + 0.9,
+      z: blast.player.position.z,
+    },
+    aim: { x: -1, y: 0, z: 0 },
+    shooterVelocity: { x: 0, y: 0, z: 0 },
+  });
+  const selfLog = createEventLog();
+  startSession(selfLog, 'self');
+  step(blast.game, blast.player, still());
+  ingestSimulationTick(selfLog, blast.game, blast.player);
+  const self = eventQueue(selfLog).filter((cue) => cue.type === 'damage.self');
+  assert.equal(self.length >= 1, true);
+  assert.equal(self[0].channel, 'other');
+  const selfShown = visibleNotifications(selfLog);
+  assert.equal(selfShown.localResult.some((item) => item.type === 'damage.self'), false);
+  assert.equal(selfShown.objective.some((item) => /left|right|behind/i.test(item.text)), false);
+  assert.equal(selfShown.localResult.some((item) => /left|right|behind/i.test(item.text)), false);
+});
+
+function progressText(game, player) {
+  return projectHud(adaptState(game, player, still())).medkitText;
+}
+
+function runMedkit(setup) {
+  const { game, player } = fresh();
+  setup(game, player);
+  const log = createEventLog();
+  startSession(log, 'medkit');
+  return { game, player, log };
+}
+
+test('firing, damage and death end medkit progress without refunding or claiming 35 HP', () => {
+  const fired = runMedkit((game, player) => {
+    player.hp = 50;
+  });
+  step(fired.game, fired.player, { ...still(), medkitPressed: true, ski: true });
+  ingestSimulationTick(fired.log, fired.game, fired.player);
+  assert.equal(fired.player.medkits, 0);
+  assert.match(progressText(fired.game, fired.player), /MEDKIT HEALING/);
+  fired.game.cooldown = 2;
+  step(fired.game, fired.player, { ...still(), fire: true, ski: true });
+  ingestSimulationTick(fired.log, fired.game, fired.player);
+  assert.equal(fired.player.medkit, null);
+  assert.equal(fired.player.medkits, 0);
+  assert.equal(/MEDKIT HEALING/.test(progressText(fired.game, fired.player)), false);
+  assert.equal(eventQueue(fired.log).some((cue) => cue.type === 'medkit.complete'), false);
+  const firedNote = visibleNotifications(fired.log).recovery.find((item) => item.type === 'medkit.interrupted');
+  assert.ok(firedNote);
+  assert.match(firedNote.text, /Healing interrupted/);
+  assert.equal(/35/.test(firedNote.text), false);
+
+  const damaged = runMedkit((game, player) => {
+    player.hp = 40;
+  });
+  step(damaged.game, damaged.player, { ...still(), medkitPressed: true, ski: true });
+  ingestSimulationTick(damaged.log, damaged.game, damaged.player);
+  for (let i = 0; i < 20; i += 1) {
+    step(damaged.game, damaged.player, { ...still(), ski: true });
+    ingestSimulationTick(damaged.log, damaged.game, damaged.player);
+  }
+  const before = damaged.player.hp;
+  damaged.game.projectiles.push({
+    id: 11,
+    age: 1,
+    weaponId: 'disc',
+    position: {
+      x: damaged.player.position.x + 0.2,
+      y: damaged.player.position.y + 0.9,
+      z: damaged.player.position.z,
+    },
+    aim: { x: -1, y: 0, z: 0 },
+    shooterVelocity: { x: 0, y: 0, z: 0 },
+  });
+  step(damaged.game, damaged.player, { ...still(), ski: true });
+  ingestSimulationTick(damaged.log, damaged.game, damaged.player);
+  assert.equal(damaged.player.medkit, null);
+  assert.equal(damaged.player.medkits, 0);
+  assert.ok(damaged.player.hp < before);
+  assert.equal(/MEDKIT HEALING/.test(progressText(damaged.game, damaged.player)), false);
+  assert.equal(eventQueue(damaged.log).some((cue) => cue.type === 'medkit.complete'), false);
+  assert.equal(visibleNotifications(damaged.log).recovery.some((item) => item.type === 'medkit.interrupted'), true);
+
+  const killed = runMedkit((game, player) => {
+    player.hp = 40;
+  });
+  step(killed.game, killed.player, { ...still(), medkitPressed: true, ski: true });
+  ingestSimulationTick(killed.log, killed.game, killed.player);
+  killed.player.hp = 15;
+  killed.game.projectiles.push({
+    id: 12,
+    age: 1,
+    weaponId: 'disc',
+    position: {
+      x: killed.player.position.x + 0.15,
+      y: killed.player.position.y + 0.9,
+      z: killed.player.position.z,
+    },
+    aim: { x: -1, y: 0, z: 0 },
+    shooterVelocity: { x: 0, y: 0, z: 0 },
+  });
+  step(killed.game, killed.player, still());
+  ingestSimulationTick(killed.log, killed.game, killed.player);
+  assert.equal(killed.player.alive, false);
+  assert.equal(killed.player.medkit, null);
+  assert.equal(killed.player.medkits, 0);
+  assert.equal(/MEDKIT HEALING/.test(progressText(killed.game, killed.player)), false);
+  assert.equal(eventQueue(killed.log).some((cue) => cue.type === 'medkit.complete'), false);
+  const deathNote = eventQueue(killed.log).find((cue) => cue.type === 'medkit.interrupted');
+  assert.ok(deathNote);
+  assert.equal(/35/.test(deathNote.text), false);
+
+  const early = runMedkit((game, player) => {
+    player.hp = 90;
+  });
+  step(early.game, early.player, { ...still(), medkitPressed: true, ski: true });
+  ingestSimulationTick(early.log, early.game, early.player);
+  for (let i = 0; i < 239 && early.player.medkit; i += 1) {
+    step(early.game, early.player, { ...still(), ski: true });
+    ingestSimulationTick(early.log, early.game, early.player);
+  }
+  assert.equal(early.player.hp, 100);
+  assert.equal(early.player.medkits, 0);
+  assert.equal(early.player.medkit, null);
+  const done = eventQueue(early.log).filter((cue) => cue.type === 'medkit.complete');
+  assert.equal(done.length, 1);
+  assert.equal(done[0].payload.delivered < 35, true);
+  assert.equal(/35/.test(done[0].text), false);
+  assert.match(done[0].text, /Healing complete/);
+  assert.equal(/MEDKIT HEALING/.test(progressText(early.game, early.player)), false);
+});
+
+test('restart clears every queue and no old message reappears', () => {
+  const log = createEventLog();
+  startSession(log, 'old');
+  ingestTick(log, { tick: 1, events: [{ type: 'depart' }, { type: 'pickup' }] });
+  advancePresentation(log, 0.2);
+  assert.equal(visibleNotifications(log).objective.length, 1);
+  const stale = visibleNotifications(log).objective[0].text;
+  startSession(log, 'new');
+  beginFrame(log);
+  assert.deepEqual(endFrame(log), []);
+  assert.equal(eventQueue(log).length, 0);
+  const cleared = visibleNotifications(log);
+  assert.deepEqual(cleared.objective, []);
+  assert.deepEqual(cleared.localResult, []);
+  assert.deepEqual(cleared.refusal, []);
+  assert.deepEqual(cleared.recovery, []);
+  ingestTick(log, { tick: 1, events: [] });
+  assert.equal(visibleNotifications(log).objective.some((item) => item.text === stale), false);
+  assert.equal(eventQueue(log).some((cue) => cue.text === stale), false);
+});
+
+test('muted audio still shows every visible message', () => {
+  const log = createEventLog();
+  startSession(log, 'mute');
+  beginFrame(log);
+  ingestTick(log, {
+    tick: 1,
+    events: [
+      { type: 'depart' },
+      { type: 'pickup' },
+      { type: 'shot_rejected', reason: 'ammo', itemId: 'disc' },
+    ],
+  });
+  const cues = endFrame(log);
+  const shown = visibleNotifications(log);
+  assert.equal(shown.objective.length, 1);
+  assert.equal(shown.objective[0].text, 'You have the enemy flag');
+  assert.equal(shown.refusal.length, 1);
+  assert.equal(shown.refusal[0].text, 'Disc launcher: out of ammunition');
+  assert.equal(eventQueue(log).some((cue) => cue.text === 'Run started'), true);
+  assert.equal(audibleObjectiveCues(cues, { enabled: false }).length, 0);
+  const heard = audibleObjectiveCues(cues, { enabled: true });
+  assert.equal(heard.length, 1);
+  assert.equal(heard[0].id, 'flag-pickup');
+});
+
+test('station events and weapon cooldown stay unpresented', () => {
+  const log = createEventLog();
+  startSession(log, 'station');
+  ingestTick(log, {
+    tick: 1,
+    events: [
+      { type: 'station_denied', reason: 'closed' },
+      { type: 'repair_drill_started' },
+      { type: 'station_destroyed' },
+      { type: 'shot_rejected', reason: 'cooldown', itemId: 'disc' },
+      { type: 'shot_rejected', reason: 'passive_pack', itemId: 'shield' },
+      { type: 'shot_rejected', reason: 'not_implemented', itemId: 'repair' },
+    ],
+  });
+  const shown = visibleNotifications(log);
+  assert.equal(shown.objective.length, 0);
+  assert.equal(shown.localResult.length, 0);
+  assert.equal(shown.refusal.length, 1);
+  assert.equal(shown.refusal[0].text, 'That tool is not available yet.');
+  assert.equal(shown.refusal.some((item) => item.type === 'weapon.cooldown'), false);
+  assert.equal(eventChannels(log).other.length, 3);
+  const passive = eventChannels(log).refusal.find((cue) => cue.payload.reason === 'passive_pack');
+  assert.equal(passive.text, 'That pack is passive.');
+});
+
+test('a non-simulation notice is cleared with the session', () => {
+  const log = createEventLog();
+  startSession(log, 'note');
+  const accepted = presentNotice(log, {
+    channel: 'refusal',
+    type: 'input.notice',
+    text: 'Mouse capture unavailable. Drag the scene to look; use E for jets.',
+    life: 2.5,
+  });
+  assert.equal(accepted.length, 1);
+  assert.equal(visibleNotifications(log).refusal[0].text.includes('Mouse capture unavailable'), true);
+  presentNotice(log, {
+    channel: 'objective',
+    type: 'position.recovered',
+    text: 'Position recovered. A fresh exercise is ready.',
+    life: 2.5,
+  });
+  assert.equal(visibleNotifications(log).objective[0].text, 'Position recovered. A fresh exercise is ready.');
+  startSession(log, 'note-2');
+  assert.equal(visibleNotifications(log).refusal.length, 0);
+  assert.equal(visibleNotifications(log).objective.length, 0);
 });

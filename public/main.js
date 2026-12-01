@@ -2,14 +2,14 @@ import * as THREE from './vendor/three.module.js';
 import { ARMOURS, FIXED_DT, createPlayer } from './physics.js';
 import { WORLD_SIZE, HOME, ENEMY, heightAt, normalAt, getTerrainMeshData } from './terrain.js';
 import { createInput } from './input.js';
-import { createGame, stepSimulation, resetGame, formatTime, flagPosition } from './game.js';
+import { createGame, stepSimulation, resetGame, flagPosition } from './game.js';
 import { allLayouts } from './world-layout.js';
 import { pauseStations, resumeStations } from './stations.js';
 import { discVelocity } from './combat.js';
 import { WORLD_ART, addWorldArt, createLauncher } from './world-art.js';
 import { createGameAudio } from './audio.js';
 import { adaptState } from './ui/state.js';
-import { beginFrame, createEventLog, endFrame, ingestSimulationTick, startSession } from './ui/events.js';
+import { advancePresentation, beginFrame, createEventLog, endFrame, ingestSimulationTick, presentNotice, startSession, visibleNotifications } from './ui/events.js';
 import { createHud } from './ui/hud.js';
 
 const $=id=>document.getElementById(id);
@@ -92,7 +92,7 @@ for(let i=0;i<20;i++){
   const marker=new THREE.Mesh(routeGeometry,routeMaterials[i<10?0:1]);marker.name='Non-solid route projection';marker.position.set(x,heightAt(x,z)+.7,z);scene.add(marker);
 }
 
-let player=createPlayer('light'),game=createGame(),previous={...player.position},accumulator=0,lastTime=0,started=false,noticeTimer=0,hitTimer=0;
+let player=createPlayer('light'),game=createGame(),previous={...player.position},accumulator=0,lastTime=0,started=false;
 const presentationLog=createEventLog();
 startSession(presentationLog);
 let presentationView=null;
@@ -128,7 +128,6 @@ for(const target of game.targets){
 const weapon=createLauncher(cyan);weapon.position.set(.27,-.26,-.5);camera.add(weapon);scene.add(camera);
 let recoil=0;
 
-function notify(message,duration=3.2){$('notice').textContent=message;$('notice').style.opacity='1';noticeTimer=duration;}
 function pause(){pauseStations(game,[player]);input.pause();sound.pause();document.body.classList.remove('playing');$('menu-title').innerHTML='Hold your<br><em>ground.</em>';$('start-button').textContent='Resume exercise';$('restart-button').hidden=false;accumulator=0;}
 function restoreBriefing(){
   document.body.classList.remove('result-open');
@@ -155,10 +154,9 @@ function reset(suit=player.armourId){
   for(const effect of effects){scene.remove(effect.mesh);effect.mesh.material.dispose();}effects.length=0;
   for(const button of document.querySelectorAll('[data-suit]'))button.setAttribute('aria-pressed',String(button.dataset.suit===suit));
   $('menu-description').textContent='Ski the slopes. Pulse your jets over the ridges. Keep enough energy for the journey back.';
-  notify(`${ARMOURS[suit].name||suit} suit ready. Recover the amber standard.`,2.5);
   startSession(presentationLog);
 }
-const input=createInput(canvas,{onPause:pause,onReset:()=>{reset();if(document.body.classList.contains('result-open'))restoreBriefing();},onNotice:notify});
+const input=createInput(canvas,{onPause:pause,onReset:()=>{reset();if(document.body.classList.contains('result-open'))restoreBriefing();},onNotice:(message)=>presentNotice(presentationLog,{channel:'refusal',type:'input.notice',text:message,life:2.5})});
 const hudView=createHud(document,{onRestart(){reset();restoreBriefing();}});
 $('start-button').addEventListener('click',()=>{if(game.phase==='failed'||player.alive===false)reset();resumeStations(game);void sound.start();started=true;document.body.classList.add('playing');input.start();accumulator=0;lastTime=performance.now();});
 $('pause-button').addEventListener('click',pause);
@@ -174,12 +172,8 @@ function impact(position,hit=false,blastRadius=7.5){
 function events(){for(const event of game.events){
   sound.event(event,player,input.state.yaw);
   if(event.type==='fire')recoil=.055;
-  if(event.type==='damage_applied'&&event.kind==='practice'&&event.hpDamage>0){impact(event.position,true,event.rawDamage>=160?20:event.rawDamage>=90?15:7.5);hitTimer=.18;}
+  if(event.type==='damage_applied'&&event.kind==='practice'&&event.hpDamage>0)impact(event.position,true,event.rawDamage>=160?20:event.rawDamage>=90?15:7.5);
   if(event.type==='impact')impact(event.position,false,event.blastRadius??7.5);
-  if(event.type==='shot_rejected'&&event.reason==='not_implemented')notify('That tool is not available yet.',1.6);
-  if(event.type==='shield_depleted')notify('Shield depleted.',1.4);
-  if(event.type==='pickup')notify('STANDARD RECOVERED · Return to the cyan outpost.',4);
-  if(event.type==='complete')notify(`STANDARD SECURED · ${formatTime(event.elapsed)} · Press R for another run.`,8);
 }}
 function makeProjectile(weaponId){
   const geometry=weaponId==='chaingun'?bulletGeometry:weaponId==='grenade'?grenadeGeometry:weaponId==='mortar'?mortarGeometry:projectileGeometry;
@@ -248,6 +242,7 @@ function aimCone(){
 function frame(timeMs){
   const frameDt=Math.min(.1,Math.max(0,(timeMs-lastTime)/1000));lastTime=timeMs;
   beginFrame(presentationLog);
+  let steps=0;
   if(input.state.active){
     accumulator=Math.min(accumulator+frameDt,FIXED_DT*12);
     while(accumulator>=FIXED_DT){
@@ -255,15 +250,25 @@ function frame(timeMs){
       const wasGrounded=player.grounded,incomingVelocity={...player.velocity};
       const control=input.sample();
       stepSimulation(game,player,control,FIXED_DT);
-      if(player.recovering){reset(player.armourId);notify('Position recovered. A fresh exercise is ready.');break;}
+      if(player.recovering){reset(player.armourId);presentNotice(presentationLog,{channel:'objective',type:'position.recovered',text:'Position recovered. A fresh exercise is ready.',life:2.5});break;}
       if(!wasGrounded&&player.grounded)sound.landing(incomingVelocity,normalAt(player.position.x,player.position.z));
       events();
       ingestSimulationTick(presentationLog,game,player);
       if(game.phase==='failed'||player.alive===false){failAttempt();break;}
       accumulator-=FIXED_DT;
+      steps+=1;
     }
   }else{accumulator=0;previous={...player.position};}
-  endFrame(presentationLog);
+  const cues=endFrame(presentationLog);
+  sound.present(cues);
+  const paused=!input.state.active;
+  advancePresentation(presentationLog,paused?0:steps*FIXED_DT,{paused,invalidate(item){
+    if(item.type==='flag.local_pickup'&&game.phase!=='carrying')return true;
+    if(item.type==='hp.critical.enter'&&player.maxHp>0&&player.hp/player.maxHp>0.3)return true;
+    if(item.type==='energy.low.enter'&&player.energy>0.2)return true;
+    return false;
+  }});
+  const notifications=visibleNotifications(presentationLog);
   presentationView=adaptState(game,player,input.state);
   const resultOpen=document.body.classList.contains('result-open');
   // Capture used to stay audible because completion left input active. sound.update()
@@ -275,14 +280,14 @@ function frame(timeMs){
   camera.position.set(previous.x+(player.position.x-previous.x)*alpha,previous.y+(player.position.y-previous.y)*alpha+(ARMOURS[player.armourId].eyeHeight||1.8),previous.z+(player.position.z-previous.z)*alpha);
   camera.rotation.set(input.state.pitch,input.state.yaw,0,'YXZ');
   renderObjects(input.state.active?frameDt:0);
-  if(noticeTimer>0){noticeTimer-=frameDt;if(noticeTimer<=0)$('notice').style.opacity='0';}
-  hitTimer=Math.max(0,hitTimer-frameDt);$('hit-flash').style.opacity=hitTimer>0?'1':'0';
+  $('hit-flash').style.opacity=notifications.hit?'1':'0';
   aimCone();
   hudView.render(presentationView,{
     markerScreen:projectMarker(presentationView),
     exclusive:!input.state.active||document.body.classList.contains('result-open'),
     viewport:{width:innerWidth,height:innerHeight},
     coarse:matchMedia('(pointer: coarse)').matches,
+    notifications,
   });
   renderer.render(scene,camera);
 }

@@ -580,6 +580,95 @@ test('accepted round-1 desktop and portrait rectangles stay put', () => {
   assert.equal(portrait.equipment.height, 40);
 });
 
+test('notification channels at full line count miss the instruments and the crosshair', () => {
+  const cases = [
+    [{ width: 1280, height: 720 }, false],
+    [{ width: 1920, height: 1080 }, false],
+    [{ width: 1024, height: 768 }, false],
+    [{ width: 667, height: 375 }, false],
+    [{ width: 390, height: 780 }, false],
+    [{ width: 390, height: 780 }, true],
+    [{ width: 844, height: 390 }, true],
+    [{ width: 932, height: 430 }, true],
+    [{ width: 667, height: 375 }, true],
+    [{ width: 568, height: 320 }, true],
+  ];
+  const obstacles = ['wordmark', 'menu', 'clock', 'objective', 'resource', 'equipment', 'joystick', 'actions', 'hint'];
+  for (const [viewport, coarse] of cases) {
+    const bands = layoutBands(viewport, { coarse });
+    const label = `${coarse ? 'touch' : 'desktop'} ${viewport.width}x${viewport.height}`;
+    const notes = [bands.objectiveNote, bands.localResults, bands.refusal];
+    for (const note of notes) {
+      assert.equal(note.height, HUD_METRICS.noteLine, label);
+      assert.equal(rectsOverlap(note, bands.crosshair), false, `${label} crosshair`);
+      for (const key of obstacles) {
+        if (!bands[key]) continue;
+        assert.equal(rectsOverlap(note, bands[key]), false, `${label} ${key}`);
+      }
+      if (coarse && viewport.width > viewport.height) {
+        const band = {
+          x: 0,
+          y: viewport.height * HUD_METRICS.aimBandTop,
+          width: viewport.width,
+          height: viewport.height * (HUD_METRICS.aimBandBottom - HUD_METRICS.aimBandTop),
+        };
+        if (rectsOverlap(note, band)) {
+          assert.ok(note.y + note.height <= bands.crosshair.y + 0.05, `${label} note sits in the aim band`);
+          assert.equal(rectsOverlap(note, bands.crosshair), false, `${label} note covers the crosshair`);
+        }
+      }
+    }
+    assert.equal(rectsOverlap(notes[0], notes[1]), false, label);
+    assert.equal(rectsOverlap(notes[0], notes[2]), false, label);
+    assert.equal(rectsOverlap(notes[1], notes[2]), false, label);
+  }
+  const phone = layoutBands({ width: 568, height: 320 }, { coarse: true });
+  assert.equal(phone.resource.width, 192);
+  assert.equal(phone.equipment.width, 192);
+  assert.ok(phone.equipment.x + phone.equipment.width <= 568.5);
+  assert.ok(phone.resource.x + phone.resource.width <= 568.5);
+  assert.ok(Math.abs((phone.objective.x + phone.objective.width / 2) - 284) < 0.6);
+  const css = readFileSync(new URL('../public/styles.css', import.meta.url), 'utf8');
+  assert.equal(css.includes('#notice'), false);
+  assert.ok(css.includes('max-width:calc((100vw - 184px) / 2)'));
+  assert.ok(css.includes('top:var(--hud-notice-top,22%)'));
+  assert.ok(css.includes('top:var(--hud-notice-top,24%)'));
+  assert.equal(css.includes('backdrop-filter'), false);
+});
+
+test('the HUD draws objective, local-result and refusal lines from the frame', () => {
+  const counter = createCountingDocument();
+  const hud = createHud(counter.doc);
+  const view = liveView();
+  hud.render(view, {
+    ...desktop,
+    notifications: {
+      objective: [{ id: 'a', text: 'Run started' }],
+      localResult: [{ id: 'b', text: 'Target destroyed' }, { id: 'c', text: 'Target destroyed' }],
+      refusal: [{ id: 'd', text: 'Disc launcher: out of ammunition' }],
+      recovery: [{ id: 'e', text: 'Healing interrupted: firing' }],
+      hit: false,
+    },
+  });
+  assert.equal(hud.nodes.objectiveNote.hidden, false);
+  assert.equal(hud.nodes.objectiveNoteText.textContent, 'Run started');
+  assert.equal(hud.nodes.localResults.hidden, false);
+  assert.equal(hud.nodes.localResultText[0].textContent, 'Target destroyed');
+  assert.equal(hud.nodes.localResultText[1].textContent, 'Target destroyed');
+  assert.equal(hud.nodes.refusal.hidden, false);
+  assert.equal(hud.nodes.refusalText.textContent, 'Disc launcher: out of ammunition');
+  assert.equal(hud.nodes.recoveryText.textContent, 'Healing interrupted: firing');
+  assert.equal(hud.nodes.objectiveNote.className.includes('hud-note'), true);
+  const backing = hud.nodes.objectiveNote.children.find((child) => child.className.includes('hud-badge-backing'));
+  assert.ok(backing);
+  counter.reset();
+  hud.render(view, { ...desktop });
+  assert.equal(hud.nodes.objectiveNote.hidden, true);
+  assert.equal(hud.nodes.localResults.hidden, true);
+  assert.equal(hud.nodes.refusal.hidden, true);
+  assert.equal(counter.writes().some((write) => write.startsWith('replace:')), false);
+});
+
 test('run clock does not overlap key hints at 390px desktop width', () => {
   const viewport = { width: 390, height: 720 };
   const bands = layoutBands(viewport, { coarse: false });

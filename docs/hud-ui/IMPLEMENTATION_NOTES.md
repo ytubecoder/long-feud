@@ -187,7 +187,7 @@ Live groups: `#hud`, `#hud-clock`, `#hud-mode`, `#hud-run-time`, `#hud-hits`, `#
 
 Classes: `.hud-group`, `.hud-backing`, `.hud-badge-backing`, `.hud-foreground`, `.hud-marker-shape`, `.hud-marker-label`, `.hud-slot`, `.hud-slot-backing`, `.hud-slot-foreground`, `.hud-slot-underline`, `.is-selected`, `.is-empty`, `.is-home`, `.is-enemy`, `.is-critical`, `.is-low`. Body classes: `hud-stacked` (both groups on the bottom, equipment above the resource group), `hud-stack-slim` (stacked equipment drops the medkit line), `hud-tight` (resource keeps HP and energy only), `hud-hint-off` (key hint hidden), `hud-corner` (touch landscape: resources under the wordmark, equipment under the Menu button, both above the aiming band), `hud-clock-short` (corner clock keeps the run time only), `hud-corner-split` (landscape slots sit on their own row under the selected name), `hud-title-compact` (hides the wordmark subtitle while playing or on a result), `hud-contrast` (not applied by UI-1), `result-open`.
 
-`#notice` is still the legacy toast. UI-2 owns channels. On a viewport at or under 430px tall, `render` sets `--hud-notice-top` so the toast misses the clock and the objective. Touch landscape also keeps it off the two instrument blocks. `placeMarker` then moves the label so it misses that toast. Taller viewports keep the 22% top, or 24% at or under 440px wide, and the toast can still meet the objective there. `#restart-button` remains the pause-menu control. There is no station node and no backing slider.
+`#notice` is removed. UI-2, below, draws the three channels inside `#hud`. `layoutBands` still returns `notice`, the old clearance rectangle, so `placeMarker` and the short-viewport tests keep a real obstacle. `render` still sets `--hud-notice-top` from that rectangle. The channel boxes use their own inline geometry. `#restart-button` remains the pause-menu control. There is no station node and no backing slider.
 
 ### CSS variables UI-3 can drive
 
@@ -222,13 +222,42 @@ Chrome painted overlaps. The model scored a different rectangle, and it scored t
 
 ### Not verified in a browser
 
-Round 3 was not opened in a browser here. The foreman's Chrome pass is what found the slot overprint, the instruments in the aiming band, and the 568×320 break. The new checks are rectangle math in `layoutBands`: label ink against the slot container, and the 35%–65% band. These are still unobserved here:
+Neither UI-1 round 3 nor UI-2 was opened in a browser here. Playwright did not connect. The checks are `npm test` rectangle math and event-log assertions. These are still unobserved on a painted page:
 
-- The painted page after round 3, including the top-anchored blocks, the 12px slot row, and the centred instruction at 568×320.
-- Feather strength, the 12% selected tint, the underline, and text over the valley.
+- The top-anchored blocks, the 12px slot row, and the centred instruction at 568×320, including the new `max-width: calc((100vw - 184px) / 2)` cap.
+- Feather strength, the 28% channel badges, the 12% selected tint, the underline, and text over the valley.
 - That `#hud-restart` is the only visible Restart control on the suit-lost screen.
-- Touch controls, including `#touch-cycle` and `#touch-shield`, pointer lock, the suit picker, the sound toggle, and `window.longFeudDiagnostics`.
+- Touch controls, pointer lock, the suit picker, the sound toggle, and `window.longFeudDiagnostics`.
 - `projectMarker` through the Three.js camera. Only the obstacle step was tested.
-- The capture one-shot in a running audio context. The frame order is the pre-UI-1 order plus a skip of `sound.update()` while `result-open`, so the cue is not silenced. Movement loops hold the gain from the completion frame until reset. `audio.js` was not edited.
-- The WebGL scene, the crosshair, `#notice`, and the hit flash.
-- `public/standalone.html`. `esbuild` is still not installed. The file was not regenerated and was not hand-edited.
+- A running audio context. Objective cues are claimed in pure tests. Firing, impact and movement loops were not played back here.
+- The WebGL scene, the crosshair, the channel notes, and the 120 ms hit flash.
+- Pickup while a target result and a refusal are visible, muted audio in the page, pause with a visible note, and rapid restart.
+- `public/standalone.html`. `esbuild` is not installed (`node_modules/esbuild` is absent). The file was not regenerated and was not hand-edited.
+
+## UI-2 notification channels
+
+`public/ui/events.js` keeps the UI-0 history queues and adds a presentation clock. `advancePresentation(log, dt, { paused, invalidate })` moves that clock only while the solo simulation is running. A paused call freezes every lifetime. The first running call after a pause drops rows `invalidate` rejects and does not replay objective audio. `main.js` advances the clock by consumed simulation steps (`steps * FIXED_DT`) and, on resume, drops a pickup that is no longer carried, a critical-health line once HP is above 30%, and a low-energy line once energy is above 20%.
+
+`visibleNotifications(log)` returns the newest unexpired rows: one objective, two local results, one refusal, one recovery. History bounds are unchanged (objective 4, local result 2, refusal 4, recovery 4, other 8). `startSession` clears the live rows, the clock, the hit flash, threshold arming and the pickup-suppression flag.
+
+Shown copy, with lifetime: Run started (2 s), You have the enemy flag (3 s), Target destroyed (2.5 s), Critical health (2 s), Low energy (2 s), `{item}: out of ammunition` (2 s), No Medkit remaining (2 s), tool and pack refusal sentences (2 s), Shield off: energy depleted (2.5 s), Healing interrupted: `{reason}` (2 s), Healing complete: `{delivered} HP` (2 s). The delivered number is truncated to a tenth and is not rounded up to 35. `weapon.cooldown`, `hit.shield`, `healing.applied`, `medkit.begin`, `exercise.complete`, `exercise.failed` and channel `other` are not toasts. Complete and failed stay on `#hud-result`. A pickup row and its frame cue are removed when completion or failure is accepted, including in the same frame.
+
+Critical HP cues arm at ≤25% and re-arm only above 30%. Low energy cues arm at ≤15% and re-arm only above 20%. The stable CRITICAL and LOW ENERGY labels in `state.js` are unchanged. `hit.hp` sets a 120 ms `hit` flag. `#hit-flash` reads that flag. There is no damage-direction wedge. Self damage stays on channel `other`.
+
+Station events (`station_denied`, `repair_drill_started`, `station_destroyed`, and the other station types) stay on channel `other` and are not shown. `view.stations.presented` is still false.
+
+`presentNotice` carries two lines that are not simulation events: the pointer-lock sentence on the refusal channel, and "Position recovered. A fresh exercise is ready." on the objective channel. Both last 2.5 s.
+
+### DOM ids UI-3 will hook
+
+`#hud-objective-note`, `#hud-objective-note-text`, `#hud-local-results`, `#hud-local-result-0`, `#hud-local-result-1`, `#hud-refusal`, `#hud-refusal-text`, `#hud-recovery`. Each note is `role="status"` and `aria-live="polite"`. The backing child uses `.hud-badge-backing` (28% peak). Recovery text shares the refusal box, so it is not a fourth obstacle. `#hit-flash` remains the accepted-hit mark. There is no `#notice`.
+
+`frame.notifications` is the object `render` reads. Empty channels stay `hidden`. Inline `left`, `top`, `width` and `height` come from `objectiveNote`, `localResults` and `refusal` on `layoutBands`. Those boxes are 32 px tall (two 14 px lines). The stack is 136 px wide. The row is 112 + 4 + 120 + 4 + 136. The placer keeps them off the wordmark, Menu button, clock, objective, resources, equipment, joystick, action buttons, desktop hint and the 96×96 crosshair at the mandated viewports, including touch 568×320. In touch landscape a note may enter the 35–65% band only while it sits entirely above the crosshair.
+
+### 568×320 width cap
+
+The layout model already returns 192 px resource and equipment blocks at 568×320 touch. If the corner width variable is missing, the base 304 px width paints instead and the equipment block runs off the right edge. `styles.css` now caps both blocks, for `pointer: coarse` and `max-width: 666px`, at `calc((100vw - 184px) / 2)` with `overflow: hidden`. 667 px is outside that query, so the 241 px model width is not capped. The corner objective width is set from `--hud-objective-width` in the same query.
+
+### Audio owner
+
+`sound.event` still plays launcher fire and impact, including practice `damage_applied`. It no longer plays pickup or capture. `sound.present(cues)` is the only objective-cue owner. `objectiveCueAsset` maps `flag.local_pickup` to `flag-pickup` and `exercise.complete` to `flag-capture`. `claimObjectiveCue` plays each event id once. Muted or not-ready audio returns no cue. There is no new asset for critical health, low energy, refusals or the hit flash. `sound.reset` clears the claimed ids.

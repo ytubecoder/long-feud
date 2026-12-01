@@ -44,6 +44,35 @@ export function movementAudioTargets(player, ski, normal = { x: 0, y: 1, z: 0 },
   };
 }
 
+/** Objective assets only. Firing, impact and movement stay on their own paths. */
+export function objectiveCueAsset(cue) {
+  if (!cue) return null;
+  if (cue.type === 'flag.local_pickup') return { id: 'flag-pickup', gain: .65 };
+  if (cue.type === 'exercise.complete') return { id: 'flag-capture', gain: .7 };
+  return null;
+}
+
+/** One play per event id. A second claim for the same id returns null. */
+export function claimObjectiveCue(seen, cue) {
+  const asset = objectiveCueAsset(cue);
+  if (!asset || !cue || cue.id == null) return null;
+  if (seen.has(cue.id)) return null;
+  seen.add(cue.id);
+  return asset;
+}
+
+/** Muted playback returns no cues. `seen` records ids that actually play. */
+export function audibleObjectiveCues(cues, options = {}) {
+  if (options.enabled === false) return [];
+  const seen = options.seen || new Set();
+  const played = [];
+  for (const cue of cues || []) {
+    const asset = claimObjectiveCue(seen, cue);
+    if (asset) played.push({ id: asset.id, gain: asset.gain, eventId: cue.id });
+  }
+  return played;
+}
+
 /** Incoming speed perpendicular to a landing surface; horizontal slope impacts count. */
 export function landingAudioGain(velocity, normal) {
   const normalLength = Math.hypot(normal.x, normal.y, normal.z) || 1;
@@ -63,6 +92,7 @@ export function createGameAudio({ onStatus = () => {} } = {}) {
   let context = null, master = null, loadPromise = null, active = false;
   let status = 'idle', previous = null, lastJetEdge = -Infinity, lastLanding = -Infinity;
   const buses = {}, buffers = new Map(), loops = new Map(), voices = new Set();
+  const playedObjectiveIds = new Set();
   const report = () => onStatus({ ...settings, status, loaded: buffers.size, total: Object.keys(AUDIO_ASSETS).length });
   const persist = () => {
     try { globalThis.localStorage?.setItem(STORAGE_KEY, JSON.stringify(settings)); } catch { /* Optional. */ }
@@ -191,8 +221,6 @@ export function createGameAudio({ onStatus = () => {} } = {}) {
     // Events are deliberately never queued while muted, paused or loading.
     if (!ready()) return;
     if (event.type === 'fire' || event.type === 'weapon_fired') makeVoice('launcher-fire', 'weapons', .7);
-    if (event.type === 'pickup') makeVoice('flag-pickup', 'objectives', .65, false, 0, 2);
-    if (event.type === 'complete') makeVoice('flag-capture', 'objectives', .7, false, 0, 2);
     const practiceHit = event.type === 'damage_applied' && event.kind === 'practice' && event.hpDamage > 0;
     const legacyHit = event.type === 'hit' || event.type === 'impact';
     if ((practiceHit || legacyHit) && event.position) {
@@ -224,6 +252,13 @@ export function createGameAudio({ onStatus = () => {} } = {}) {
     previous = { jetting: Boolean(player.jetting) };
   }
 
+  function present(cues) {
+    if (!ready()) return [];
+    const played = audibleObjectiveCues(cues, { seen: playedObjectiveIds });
+    for (const asset of played) makeVoice(asset.id, 'objectives', asset.gain, false, 0, 2);
+    return played;
+  }
+
   function landing(incomingVelocity, contactNormal) {
     if (!ready()) return;
     const gain = landingAudioGain(incomingVelocity, contactNormal), now = context.currentTime;
@@ -235,10 +270,10 @@ export function createGameAudio({ onStatus = () => {} } = {}) {
 
   report();
   return {
-    unlock, event, update, landing,
+    unlock, event, update, landing, present,
     start() { active = true; previous = null; return unlock(); },
     pause() { active = false; silence(); },
-    reset() { silence(); },
+    reset() { silence(); playedObjectiveIds.clear(); },
     setEnabled(value) {
       settings.enabled = Boolean(value);
       if (!settings.enabled) silence();
