@@ -98,7 +98,7 @@ The middle band ends at the **mission boundary**, modelled on the Tribes out-of-
 
 - **Grid:** a translucent curtain of hexagonal cells stands on the boundary. It is invisible from a distance and fades in as a player comes within about 150 m, brightest where they are heading. It is drawn only near the player and tall enough that it cannot be seen over. It is not solid: players and shots pass through.
 - **Countdown:** being outside the mission area starts a countdown, 6 seconds to begin with. "Outside" is a test of horizontal position at any height, not contact with the curtain, so flying over changes nothing. The countdown and a "return to the mission area" notice stay on the HUD the whole time the player is outside or the timer is below full. Coming back inside stops it, and it refills at one second per second, so hopping in and out does not reset it. The run clock keeps running throughout.
-- **Death:** at zero the attempt fails: the run stops and waits for a restart. This is the outcome the combat spec already defines for death (its section 8), so both branches agree, and it applies in every phase of a run. It is not a silent teleport back to spawn.
+- **Death:** at zero the attempt fails: the run stops and waits for a restart. This is the outcome the combat spec already defines for death (its section 8), so both branches agree. It applies in every phase except a completed run, which stays complete. While an attempt is failed or complete the player is not moved at all, so a failed skier cannot coast on into the terrain edge. It is not a silent teleport back to spawn.
 - **Flag:** a carried flag goes back to its stand the moment its carrier leaves the mission area, and the run returns to the outbound phase with the enemy standard shown again (Tribes 2 dropped the flag at the edge; with one player a dropped flag has no one to return it).
 - **Skirting:** short excursions are meant to work. A route may clip outside for a few seconds and come back.
 - **Ground beyond:** real, collidable terrain continues about 510 m past the grid and rises toward the terrain edge, so nothing visibly ends at the line. The margin is sized to the countdown: 6 seconds at 70 m/s is 420 m. There is no invisible stop anywhere. A player who still reaches the last 20 m of terrain fails the attempt at once; the old position clamp remains only as a numeric guard behind that. The rising ground inside the terrain square is collidable terrain; the backdrop's ridge meshes begin outside the square and continue its shape.
@@ -142,7 +142,7 @@ These numbers are my proposal. They live in the level definition and are expecte
 | Terrain square | 1,024 m | 4,096 m (4× width, 16× area) |
 | Mission area (inside the grid) | 1,014 m | 3,072 m square, centred |
 | Collision grid | 4 m | 4 m, unchanged |
-| Base to base | 680 m | 1,800 m (bases at x = ±900, z = 0) |
+| Base to base | 680 m | 1,800 m flag to flag (flags at x = ±900, z = 0) |
 | Open ground behind each base | 172 m | about 635 m to the grid, then about 510 m more |
 | Core band | whole map | roughly \|x\| ≤ 1,100, \|z\| ≤ 600 |
 | Edge | invisible clamp | hexagonal grid, countdown, then death; see section 4 |
@@ -164,7 +164,7 @@ The reference run is a numeric input tape (per-tick keys and heading) checked in
 ## 6. Terrain drawing
 
 - Heights are stored once at 4 m over the whole map (1,025² samples, about 4 MB). `heightAt` and `normalAt` keep their exact-triangle behaviour.
-- `terrain.js` keeps exporting `WORLD_SIZE`, `GRID_SPACING`, `HOME` and `ENEMY`, now read from the level definition. The whole-map triangle list (`getTerrainMeshData`) is removed: at this size it would cost about 50 MB. It is replaced by an accessor that generates the collision triangles for a range of cells from the height array, with today's winding (`a-c-b`, `b-c-d`), so a sweep hits the same surface the player skis. Tests that assert the old mesh layout are rewritten against the accessor.
+- `terrain.js` keeps exporting `WORLD_SIZE`, `GRID_SPACING`, `HOME` and `ENEMY`, now read from the level definition. `HOME` and `ENEMY` mean each base's **spawn** position, since the code and the combat spec use `HOME` as where a player starts and restarts; flag and apron positions get their own names. The whole-map triangle list (`getTerrainMeshData`) is removed: at this size it would cost about 50 MB. It is replaced by an accessor that generates the collision triangles for a range of cells from the height array, with today's winding (`a-c-b`, `b-c-d`), so a sweep hits the same surface the player skis. Tests that assert the old mesh layout are rewritten against the accessor.
 - The view is drawn in square chunks at a level of detail chosen by distance. The full-detail ring, where drawn triangles are the collision triangles, reaches at least four seconds of travel at 60 m/s, so 240 m, because that is the distance at which the next crest is read. Beyond it, coarser chunks may simplify, but they take their shading normals from the full-resolution heights so light does not pop as a chunk refines.
 - **This narrows an existing rule.** `AGENTS.md` says visible mesh and contact use the same triangles. That now holds within the near ring only. The rule file is updated when this lands.
 - Seams between detail levels must not show cracks or pop visibly at ski speed.
@@ -224,7 +224,7 @@ Movement rules indoors, all inside the existing fixed-step physics:
 - The body tested against solids is the capsule the combat spec gives each suit (radius/height 0.35/1.80, 0.38/2.00, 0.42/2.20 m). Terrain contact stays a point at the feet, as today.
 - A support only catches a body whose feet reach it from above. It never pulls a jumping or jetting player down onto the nearest surface.
 - When one substep meets two surfaces, the earliest contact is resolved first and the remaining motion continues from there, so a corner is slid around, not stuck on.
-- Under every building footprint the level's heightfield is cut below the building's floor, so terrain never pokes through a room and the floor piece is the support.
+- Under every building footprint the level's heightfield is cut below the building's floor, so terrain never pokes through a room and the floor piece is the support. This applies to the two bases only; the waystation's floor is flush with the uncut ground. Starting and restarting place the player on the spawn room's floor piece, not at terrain height, which under a cut would be below the floor.
 - No piece is thinner than 0.5 m. Wall and ceiling contact is a swept test along the motion, not a check of the end position: at the 220 m/s guard speed one substep travels about 0.6 m, which a position check would tunnel through.
 
 The combat branch (`peon/lf-disc-hp`) has uncommitted code that indexes the whole-map triangle list, sweeps small spheres against it, and tests cover with a ray. Stage 1 of this branch removes that list, so it breaks that code as written; the cell-range accessor above is its replacement. This branch also connects the existing placeholder projectile to the solid sweep. Whichever branch reaches `main` second adapts to the other; if combat lands first, this branch does the adapting.
@@ -263,7 +263,7 @@ Each stage ends playable and could merge on its own.
 ## 10. Evidence required
 
 - `npm test` passes, with new tests for full-map height sampling, the mission boundary (countdown start, stop, refill, death, flag return), and each solid-piece rule in 8.1 (support, wall slide, ceiling, step, no pass-through at guard speed, segment hits).
-- `docs/maps/terrain-review.json` and its figure are regenerated for the new map, including the reference run time against the 40–70 second target.
+- `docs/maps/terrain-review.json` and its figure are regenerated for the new map, including the reference run time against the 60–90 second target.
 - Real WebGL captures from saved poses: each base looking out, each bowl, the saddle, one outer loop, inside the bay hall looking out, and the roof. Each is paired with the plate it answers.
 - A skiing capture along one inner-flank run showing no cracks, popping or shimmer.
 - All three suits walk every doorway and corridor, land on the roof, and ski through the waystation without snagging.
