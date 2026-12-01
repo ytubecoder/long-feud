@@ -1,8 +1,9 @@
 /**
  * Relay Valley level definition.
  * Plain data and pure functions only: no renderer and no DOM.
- * Stage 1 owns the landform, bases and boundary. Ground material, backdrop
- * art and solid pieces are recorded here for later stages and are not drawn yet.
+ * Stage 1 owns the landform, bases and boundary. The presentation block is the
+ * ground, sun, fill and haze for stage 2. Backdrop art and solid pieces are
+ * recorded here and are not drawn yet.
  */
 
 const PAD_HEIGHT = 55;
@@ -96,23 +97,91 @@ export const routeMarkers = Object.freeze([
   Object.freeze({ x: 870, z: 24 }),
 ]);
 
-/** Numbers for later stages. Stage 1 reads haze, sun and the pad height only. */
+/**
+ * Look parameters for the ground shader and the scene lights.
+ * Sun azimuth is degrees from +X toward +Z (0 east, 90 north, 180 west).
+ * `position` is the same direction, used by the scene directional light.
+ * Haze is linear: nothing at or before `near`, full horizon colour at `far`.
+ * `near` stays past 600 m so the ground under the player is not washed out.
+ */
 export const presentation = Object.freeze({
   padHeight: PAD_HEIGHT,
   sun: Object.freeze({
-    color: '#ffe0b3',
-    intensity: 2.25,
+    color: '#ffd0a6',
+    intensity: 2.7,
     elevationDegrees: 30,
-    position: Object.freeze({ x: -900, y: 780, z: 420 }),
+    azimuthDegrees: 208,
+    wrap: 0.18,
+    shadeGrade: 0.55,
+    position: Object.freeze({ x: -3058.62, y: 2000, z: -1626.297 }),
   }),
-  fill: Object.freeze({ sky: '#eadbda', ground: '#5f536c', intensity: 1.7 }),
-  haze: Object.freeze({ color: '#e4c3a6', density: 0.00028 }),
+  fill: Object.freeze({ sky: '#d5c3cf', ground: '#3c3348', intensity: 0.62 }),
+  haze: Object.freeze({ color: '#e8c4a8', near: 760, far: 5600 }),
   ground: Object.freeze({
-    low: '#777087',
-    high: '#b3a3ad',
-    rock: '#69677b',
-    strataScale: 18,
-    depositScale: 40,
+    basin: '#6a5d78',
+    shoulder: '#c9a08e',
+    crest: '#f3e6d0',
+    rust: '#c2654e',
+    seam: '#3e3648',
+    rock: '#7a564c',
+    ceramic: '#ddd6c8',
+    shadeCool: '#b7c0d6',
+    shadeWarm: '#ffd2b4',
+    heightLow: 16,
+    heightHigh: 82,
+    slopeRockStart: 0.16,
+    slopeRockFull: 0.48,
+    capStart: 0.55,
+    capEnd: 0.9,
+    capSlopeStart: 0.08,
+    capSlopeEnd: 0.36,
+    capStrength: 0.82,
+    strataSpacing: 11.5,
+    strataWarpMetres: 8,
+    strataWarpFrequency: 0.0105,
+    strataContrast: 0.72,
+    strataCreamCenter: 0.08,
+    strataCreamWidth: 0.15,
+    strataRustCenter: 0.36,
+    strataRustWidth: 0.13,
+    strataSeamWidth: 0.03,
+    strataAliasStart: 0.2,
+    strataAliasEnd: 0.62,
+    depositFrequency: 0.042,
+    depositContrast: 0.38,
+    depositPaleStart: 0.52,
+    depositPaleEnd: 0.72,
+    depositDarkStart: 0.4,
+    depositDarkEnd: 0.22,
+    depositSlopeStart: 0.06,
+    depositSlopeEnd: 0.34,
+    depositAliasStart: 0.22,
+    depositAliasEnd: 0.8,
+    metreFrequency: 0.21,
+    metreContrast: 0.2,
+    metreCenter: 0.44,
+    metreFadeStart: 22,
+    metreFadeEnd: 88,
+    metreAliasStart: 0.28,
+    metreAliasEnd: 0.95,
+    metreStreakFrequency: 0.47,
+    metreStreakStart: 0.74,
+    metreStreakEnd: 0.9,
+    grainMetres: 2.4,
+    grainFadeStart: 8,
+    grainFadeEnd: 38,
+    grainAlbedo: 0.72,
+    grainWarmth: 0.16,
+    grainNormal: 1,
+    grainSlopeScale: 0.45,
+    grainAnisotropy: 4,
+    grainAliasStart: 1.5,
+    grainAliasEnd: 5,
+    apronRadius: 22,
+    apronSoftness: 18,
+    apronStrength: 0.8,
+    apronSlopeLimit: 0.2,
+    apronSlopeSoft: 0.1,
   }),
   backdrop: Object.freeze({
     stage: 'placeholder-ridge',

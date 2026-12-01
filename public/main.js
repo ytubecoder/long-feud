@@ -8,6 +8,7 @@ import { discVelocity } from './combat.js';
 import { WEAPONS } from './weapons.js';
 import { WORLD_ART, addWorldArt, createLauncher } from './world-art.js';
 import { createTerrainView } from './terrain-view.js';
+import { createGroundMaterial, groundDiagnostics } from './ground-material.js';
 import { createGameAudio } from './audio.js';
 
 const $=id=>document.getElementById(id);
@@ -40,7 +41,8 @@ renderer.toneMappingExposure=1.05;
 const scene=new THREE.Scene();
 const camera=new THREE.PerspectiveCamera(80,innerWidth/innerHeight,.08,40000);camera.rotation.order='YXZ';
 const world=addWorldArt(scene,{worldSize:WORLD_SIZE,heightAt});
-const terrainView=createTerrainView(scene);
+const groundMaterial=createGroundMaterial();
+const terrainView=createTerrainView(scene, groundMaterial);
 
 const cyan=WORLD_ART.home,amber=WORLD_ART.enemy;
 function makeOutpost(point,color,label) {
@@ -290,4 +292,4 @@ window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camer
 canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();pause();$('failure').hidden=false;$('failure-message').textContent='The graphics context was lost. Reload the page to restart the demo.';});
 renderer.setAnimationLoop(frame);
 // Read-only diagnostics are intentionally exposed for manual QA, without a gameplay bypass.
-window.longFeudDiagnostics=()=>({phase:game.phase,position:{...player.position},velocity:{...player.velocity},energy:player.energy,hp:player.hp,disc:player.ammo?.disc??0,ammo:{...player.ammo},selected:player.selected,slots:[...(player.slots||[])],shield:player.shieldActive,pack:player.pack,medkits:player.medkits,alive:player.alive,suit:player.armourId,hits:game.hits,elapsed:game.elapsed,boundaryTime:game.boundaryTime,outsideMission:game.outsideMission,terrain:terrainView.stats(),renderer:renderer.info.render,audio:sound.getStatus()});
+window.longFeudDiagnostics=()=>({phase:game.phase,position:{...player.position},velocity:{...player.velocity},energy:player.energy,hp:player.hp,disc:player.ammo?.disc??0,ammo:{...player.ammo},selected:player.selected,slots:[...(player.slots||[])],shield:player.shieldActive,pack:player.pack,medkits:player.medkits,alive:player.alive,suit:player.armourId,hits:game.hits,elapsed:game.elapsed,boundaryTime:game.boundaryTime,outsideMission:game.outsideMission,terrain:terrainView.stats(),renderer:renderer.info.render,audio:sound.getStatus(),ground:groundDiagnostics()});
