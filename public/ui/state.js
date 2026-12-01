@@ -238,6 +238,18 @@ function energyView(player) {
   };
 }
 
+/**
+ * Same words as the speed readout. Jets follow a held key with energy left,
+ * which is the live HUD rule. Ground contact is the simulation flag.
+ */
+export function motionLabel(player, input = {}) {
+  const energy = player && Number.isFinite(player.energy) ? player.energy : 0;
+  if (input.jet && energy > 0) return 'JETS ACTIVE';
+  if (!player || !player.grounded) return 'AIRBORNE';
+  if (input.ski) return 'SKIING';
+  return 'ON FOOT';
+}
+
 function movementView(player, input) {
   const velocity = player.velocity;
   const speed = velocity && velocity.known ? Math.hypot(velocity.x, velocity.y, velocity.z) * 3.6 : null;

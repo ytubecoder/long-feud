@@ -13,7 +13,8 @@ import { WORLD_ART, addWorldArt, createLauncher } from './world-art.js';
 import { createTerrainView } from './terrain-view.js';
 import { createGroundMaterial, groundDiagnostics } from './ground-material.js';
 import { createGameAudio } from './audio.js';
-import { adaptState, equipmentReadout } from './ui/state.js';
+import { reasonText, shotRefusalText } from './ui/reasons.js';
+import { adaptState, equipmentReadout, motionLabel } from './ui/state.js';
 import { beginFrame, createEventLog, endFrame, ingestSimulationTick, startSession } from './ui/events.js';
 import { applyPreset, grantSpawnHand, normalisePreset, parseDevLoadout } from './loadouts.js';
 import { createPackState } from './packs.js';
@@ -148,7 +149,12 @@ function syncPackRegistry(dev){
 function publishDevNotice(dev){
   const node=$('dev-loadout-notice');
   if(!node) return;
-  const text=dev&&dev.notice?dev.notice:'';
+  let text=dev&&dev.notice?dev.notice:'';
+  if(dev&&typeof dev.reason==='string'&&/[_:]/.test(dev.reason)&&text.includes(dev.reason)){
+    const phrase=reasonText(dev.reason);
+    const fragment=phrase?phrase.charAt(0).toLowerCase()+phrase.slice(1):'';
+    if(fragment)text=text.split(dev.reason).join(fragment);
+  }
   node.textContent=text;
   node.hidden=!text;
 }
@@ -190,7 +196,7 @@ function events(){
   if(event.type==='damage_applied'&&event.kind==='practice'&&event.hpDamage>0){impact(event.position,true,event.rawDamage>=160?20:event.rawDamage>=90?15:7.5);hitTimer=.18;}
   if(event.type==='impact'&&event.itemId!=='plasma'&&event.itemId!=='blaster')impact(event.position,false,event.blastRadius??7.5);
   const gearNotice=equipmentNoticeText(event);if(gearNotice)notify(gearNotice,1.6);
-  if(event.type==='shot_rejected'&&event.reason==='not_implemented')notify('That tool is not available yet.',1.6);
+  else if(event.type==='shot_rejected'){const text=shotRefusalText(event.reason);if(text)notify(text,1.6);}
   if(event.type==='shield_depleted')notify('Shield depleted.',1.4);
   if(event.type==='pickup')notify('STANDARD RECOVERED · Return to the cyan outpost.',4);
   if(event.type==='complete')notify(`STANDARD SECURED · ${formatTime(event.elapsed)} · Press R for another run.`,8);
@@ -281,7 +287,7 @@ function hud(){
   }
   $('medkit-count').textContent=String(player.medkits??0);
   $('medkit-progress').textContent=player.medkit?` ${Math.min(100,Math.round(100*player.medkit.delivered/35))}%`:'';
-  $('motion-state').textContent=input.state.jet&&player.energy>0?'JETS ACTIVE':!player.grounded?'AIRBORNE':input.state.ski?'SKIING':'ON FOOT';
+  $('motion-state').textContent=motionLabel(player,input.state);
   $('run-time').textContent=formatTime(game.elapsed);$('hit-count').textContent=String(game.hits);
   const home=game.phase==='carrying'||game.phase==='complete',point=home?HOME_FLAG:ENEMY_FLAG;
   const boundaryWarning=$('boundary-warning');
