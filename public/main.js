@@ -2,6 +2,8 @@ import * as THREE from './vendor/three.module.js';
 import { ARMOURS, FIXED_DT, createPlayer } from './physics.js';
 import { WORLD_SIZE, HOME, ENEMY, heightAt, normalAt, getTerrainMeshData } from './terrain.js';
 import { createInput } from './input.js';
+import { createBindingMap, renderControlGrid, renderDesktopHint } from './ui/controller.js';
+import { applyPreferences, createPreferences, loadPreferences } from './ui/preferences.js';
 import { createGame, stepSimulation, resetGame, flagPosition } from './game.js';
 import { allLayouts } from './world-layout.js';
 import { pauseStations, resumeStations } from './stations.js';
@@ -14,18 +16,41 @@ import { createHud } from './ui/hud.js';
 
 const $=id=>document.getElementById(id);
 const canvas=$('world');
+const bindings=createBindingMap();
+renderDesktopHint($('desktop-hint'),bindings);
+renderControlGrid($('control-grid'),bindings);
+function syncSoundButtons(enabled,volume){
+  const label=enabled?'Sound on':'Sound off';
+  for(const id of ['sound-toggle','settings-sound-toggle']){
+    const node=$(id);
+    if(!node)continue;
+    node.setAttribute('aria-pressed',String(enabled));
+    node.textContent=label;
+  }
+  const percent=String(Math.round(volume*100));
+  const text=`${Math.round(volume*100)}%`;
+  if(document.activeElement!==$('sound-volume'))$('sound-volume').value=percent;
+  $('sound-volume-value').value=text;
+  if($('settings-volume')&&document.activeElement!==$('settings-volume'))$('settings-volume').value=percent;
+  if($('settings-volume-value'))$('settings-volume-value').textContent=text;
+}
 const sound=createGameAudio({onStatus:({enabled,volume,status})=>{
-  $('sound-toggle').setAttribute('aria-pressed',String(enabled));
-  $('sound-toggle').textContent=enabled?'Sound on':'Sound off';
-  $('sound-volume').value=String(Math.round(volume*100));
-  $('sound-volume-value').value=`${Math.round(volume*100)}%`;
+  syncSoundButtons(enabled,volume);
   const message=status==='unavailable'?'Sound is unavailable. You can keep playing.':status==='partial'?'Some sounds are unavailable. You can keep playing.':status==='loading'?'Loading sound…':'';
   if($('sound-status').textContent!==message)$('sound-status').textContent=message;
 }});
-$('sound-toggle').addEventListener('click',()=>{sound.setEnabled(!sound.getStatus().enabled);if(sound.getStatus().enabled)void sound.unlock();});
-$('sound-volume').addEventListener('input',event=>sound.setVolume(Number(event.target.value)/100));
 document.addEventListener('visibilitychange',()=>{if(document.hidden)sound.pause();});
 window.addEventListener('pagehide',()=>sound.pause());
+const loadedPreferences=loadPreferences(localStorage);
+const preferences=createPreferences(localStorage);
+if(loadedPreferences.source==='storage'){
+  sound.setEnabled(loadedPreferences.values.audioEnabled);
+  sound.setVolume(loadedPreferences.values.volume);
+}else if(loadedPreferences.source!=='threw'){
+  const audio=sound.getStatus();
+  preferences.set({audioEnabled:audio.enabled,volume:audio.volume});
+}
+applyPreferences(document,preferences.get());
 let renderer;
 try {
   renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
@@ -128,7 +153,8 @@ for(const target of game.targets){
 const weapon=createLauncher(cyan);weapon.position.set(.27,-.26,-.5);camera.add(weapon);scene.add(camera);
 let recoil=0;
 
-function pause(){pauseStations(game,[player]);input.pause();sound.pause();document.body.classList.remove('playing');$('menu-title').innerHTML='Hold your<br><em>ground.</em>';$('start-button').textContent='Resume exercise';$('restart-button').hidden=false;accumulator=0;}
+function showPauseMenu(){pauseStations(game,[player]);document.body.classList.remove('playing');$('menu-title').innerHTML='Hold your<br><em>ground.</em>';$('start-button').textContent='Resume exercise';$('restart-button').hidden=false;accumulator=0;}
+function pause(){input.pause();}
 function restoreBriefing(){
   document.body.classList.remove('result-open');
   $('menu-title').innerHTML='Own the<br><em>momentum.</em>';
@@ -137,7 +163,7 @@ function restoreBriefing(){
   $('restart-button').hidden=true;
 }
 function openResult(){
-  input.pause();
+  input.enterDead();
   document.body.classList.remove('playing');
   document.body.classList.add('result-open');
   $('restart-button').hidden=true;
@@ -156,9 +182,95 @@ function reset(suit=player.armourId){
   $('menu-description').textContent='Ski the slopes. Pulse your jets over the ridges. Keep enough energy for the journey back.';
   startSession(presentationLog);
 }
-const input=createInput(canvas,{onPause:pause,onReset:()=>{reset();if(document.body.classList.contains('result-open'))restoreBriefing();},onNotice:(message)=>presentNotice(presentationLog,{channel:'refusal',type:'input.notice',text:message,life:2.5})});
+const input=createInput(canvas,{
+  onPause:showPauseMenu,
+  onStopLoops:()=>sound.stopLoops(),
+  onReset:()=>{reset();if(document.body.classList.contains('result-open'))restoreBriefing();},
+  onNotice:(message)=>presentNotice(presentationLog,{channel:'refusal',type:'input.notice',text:message,life:2.5}),
+}, {bindings});
 const hudView=createHud(document,{onRestart(){reset();restoreBriefing();}});
-$('start-button').addEventListener('click',()=>{if(game.phase==='failed'||player.alive===false)reset();resumeStations(game);void sound.start();started=true;document.body.classList.add('playing');input.start();accumulator=0;lastTime=performance.now();});
+function syncSettingsForm(values){
+  $('hud-scale').value=String(Math.round(values.hudScale*100));
+  $('hud-scale-value').textContent=`${Math.round(values.hudScale*100)}%`;
+  $('hud-text').value=String(Math.round(values.textScale*100));
+  $('hud-text-value').textContent=`${Math.round(values.textScale*100)}%`;
+  $('hud-safe').value=String(values.safeInset);
+  $('hud-safe-value').textContent=`${values.safeInset} px`;
+  $('hud-opacity').value=String(Math.round(values.hudOpacity*100));
+  $('hud-opacity-value').textContent=`${Math.round(values.hudOpacity*100)}%`;
+  $('hud-palette').value=values.palette;
+  $('hud-reticle').value=values.reticle;
+  $('hud-reduced-motion').checked=values.reducedMotion;
+  $('hud-reduced-flash').checked=values.reducedFlash;
+  syncSoundButtons(values.audioEnabled,values.volume);
+}
+function applySettingsPatch(patch){
+  const next=preferences.set(patch);
+  applyPreferences(document,next);
+  syncSettingsForm(next);
+  return next;
+}
+function closeSettings(options={}){
+  const panel=$('hud-settings');
+  if(!panel)return;
+  const wasOpen=panel.hidden!==true;
+  panel.hidden=true;
+  if($('menu'))$('menu').inert=false;
+  if(wasOpen&&options.focus!==false)$('open-settings').focus();
+}
+function openSettings(){
+  syncSettingsForm(preferences.get());
+  if($('menu'))$('menu').inert=true;
+  $('hud-settings').hidden=false;
+  $('hud-scale').focus();
+}
+function readSettingsPatch(){
+  return {
+    hudScale:Number($('hud-scale').value)/100,
+    textScale:Number($('hud-text').value)/100,
+    safeInset:Number($('hud-safe').value),
+    hudOpacity:Number($('hud-opacity').value)/100,
+    palette:$('hud-palette').value,
+    reticle:$('hud-reticle').value,
+    reducedMotion:$('hud-reduced-motion').checked,
+    reducedFlash:$('hud-reduced-flash').checked,
+  };
+}
+syncSettingsForm(preferences.get());
+for(const id of ['hud-scale','hud-text','hud-safe','hud-opacity','hud-palette','hud-reticle','hud-reduced-motion','hud-reduced-flash']){
+  $(id).addEventListener('input',()=>applySettingsPatch(readSettingsPatch()));
+  $(id).addEventListener('change',()=>applySettingsPatch(readSettingsPatch()));
+}
+function setSoundEnabled(enabled){
+  sound.setEnabled(enabled);
+  if(sound.getStatus().enabled)void sound.unlock();
+  preferences.set({audioEnabled:sound.getStatus().enabled});
+}
+$('sound-toggle').addEventListener('click',()=>setSoundEnabled(!sound.getStatus().enabled));
+$('settings-sound-toggle').addEventListener('click',()=>setSoundEnabled(!sound.getStatus().enabled));
+function onVolume(event){
+  sound.setVolume(Number(event.target.value)/100);
+  preferences.set({volume:sound.getStatus().volume});
+}
+$('sound-volume').addEventListener('input',onVolume);
+$('settings-volume').addEventListener('input',onVolume);
+$('open-settings').addEventListener('click',openSettings);
+$('settings-back').addEventListener('click',()=>closeSettings());
+$('settings-reset').addEventListener('click',()=>{
+  const next=preferences.reset();
+  applyPreferences(document,next);
+  sound.setEnabled(next.audioEnabled);
+  sound.setVolume(next.volume);
+  syncSettingsForm(next);
+});
+$('hud-settings').addEventListener('click',(event)=>{if(event.target===$('hud-settings'))closeSettings();});
+window.addEventListener('keydown',(event)=>{
+  if($('hud-settings').hidden||event.key!=='Escape')return;
+  event.preventDefault();
+  event.stopPropagation();
+  closeSettings();
+},true);
+$('start-button').addEventListener('click',(event)=>{closeSettings({focus:false});if(game.phase==='failed'||player.alive===false)reset();resumeStations(game);void sound.start();started=true;document.body.classList.add('playing');input.start(event);accumulator=0;lastTime=performance.now();});
 $('pause-button').addEventListener('click',pause);
 $('restart-button').addEventListener('click',()=>{reset();$('menu-title').innerHTML='Own the<br><em>momentum.</em>';$('start-button').textContent='Enter the valley';});
 for(const button of document.querySelectorAll('[data-suit]'))button.addEventListener('click',()=>reset(button.dataset.suit));
@@ -271,16 +383,17 @@ function frame(timeMs){
   const notifications=visibleNotifications(presentationLog);
   presentationView=adaptState(game,player,input.state);
   const resultOpen=document.body.classList.contains('result-open');
-  // Capture used to stay audible because completion left input active. sound.update()
-  // silences every voice once input is inactive, so this frame updates first and later
-  // result frames skip it. Failure has already called sound.reset().
+  // This frame can still present the capture one-shot. The exclusive transition then
+  // stops movement loops once and leaves that one-shot playing. Later result frames
+  // skip update. Failure has already called sound.reset().
   if(!resultOpen)sound.update(player,input.state,normalAt(player.position.x,player.position.z));
   if(presentationView&&presentationView.objective&&presentationView.objective.result&&!resultOpen)openResult();
   const alpha=input.state.active?accumulator/FIXED_DT:1;
   camera.position.set(previous.x+(player.position.x-previous.x)*alpha,previous.y+(player.position.y-previous.y)*alpha+(ARMOURS[player.armourId].eyeHeight||1.8),previous.z+(player.position.z-previous.z)*alpha);
   camera.rotation.set(input.state.pitch,input.state.yaw,0,'YXZ');
   renderObjects(input.state.active?frameDt:0);
-  $('hit-flash').style.opacity=notifications.hit?'1':'0';
+  const display=preferences.get();
+  $('hit-flash').style.opacity=display.reducedFlash?'0':(notifications.hit?'1':'0');
   aimCone();
   hudView.render(presentationView,{
     markerScreen:projectMarker(presentationView),
@@ -288,11 +401,14 @@ function frame(timeMs){
     viewport:{width:innerWidth,height:innerHeight},
     coarse:matchMedia('(pointer: coarse)').matches,
     notifications,
+    hudScale:display.hudScale,
+    textScale:display.textScale,
+    safeInset:display.safeInset,
   });
   renderer.render(scene,camera);
 }
 window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));});
-canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();pause();$('failure').hidden=false;$('failure-message').textContent='The graphics context was lost. Reload the page to restart the demo.';});
+canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();input.enterError();document.body.classList.remove('playing');$('failure').hidden=false;$('failure-message').textContent='The graphics context was lost. Reload the page to restart the demo.';});
 renderer.setAnimationLoop(frame);
 // Read-only diagnostics are intentionally exposed for manual QA, without a gameplay bypass.
-window.longFeudDiagnostics=()=>({phase:game.phase,position:{...player.position},velocity:{...player.velocity},energy:player.energy,hp:player.hp,disc:player.ammo?.disc??0,ammo:{...player.ammo},selected:player.selected,slots:[...(player.slots||[])],shield:player.shieldActive,pack:player.pack,medkits:player.medkits,alive:player.alive,suit:player.armourId,hits:game.hits,elapsed:game.elapsed,mode:game.mode,stations:(game.stations||[]).map(station=>({id:station.id,hp:station.hp,operational:station.operational,claimantId:station.claimantId})),renderer:renderer.info.render,audio:sound.getStatus(),presentation:presentationView});
+window.longFeudDiagnostics=()=>({phase:game.phase,position:{...player.position},velocity:{...player.velocity},energy:player.energy,hp:player.hp,disc:player.ammo?.disc??0,ammo:{...player.ammo},selected:player.selected,slots:[...(player.slots||[])],shield:player.shieldActive,pack:player.pack,medkits:player.medkits,alive:player.alive,suit:player.armourId,hits:game.hits,elapsed:game.elapsed,mode:game.mode,inputMode:input.controller.mode(),stations:(game.stations||[]).map(station=>({id:station.id,hp:station.hp,operational:station.operational,claimantId:station.claimantId})),renderer:renderer.info.render,audio:sound.getStatus(),presentation:presentationView,preferences:preferences.get()});

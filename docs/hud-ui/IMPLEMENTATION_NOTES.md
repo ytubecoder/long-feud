@@ -261,3 +261,62 @@ The layout model already returns 192 px resource and equipment blocks at 568×32
 ### Audio owner
 
 `sound.event` still plays launcher fire and impact, including practice `damage_applied`. It no longer plays pickup or capture. `sound.present(cues)` is the only objective-cue owner. `objectiveCueAsset` maps `flag.local_pickup` to `flag-pickup` and `exercise.complete` to `flag-capture`. `claimObjectiveCue` plays each event id once. Muted or not-ready audio returns no cue. There is no new asset for critical health, low energy, refusals or the hit flash. `sound.reset` clears the claimed ids.
+
+## UI-3 input ownership, preferences and help
+
+`public/ui/controller.js` owns the mode. Shipped modes are `gameplay`, `menu`, `dead` and `error`. `LATER_MODES` names editor, chat, quick-command, scoreboard, spectator and connection-blocked. `request()` refuses those names, leaves the mode unchanged and returns `stopLoops: 0`. Scoreboard is the only later contract that is not exclusive. No control is bound to an unshipped mode.
+
+`createInput` applies the effect after `request()` has already stored the mode. It then clears held movement, fire, jet and the pending jump and medkit edges, releases pointer lock, and calls `onStopLoops` once when `stopLoops` is 1. `onPause` runs only for `menu`. A second request for the same mode does nothing. Pointer-lock loss opens the menu only while the mode is still `gameplay`, so the unlock caused by opening the menu does not open it again. Lost pointer capture clears mouse and touch holds and does not change mode. Pointer-lock denial stays in `gameplay`, clears those holds and shows the existing drag-fallback sentence. Blur and a hidden page open the menu once from `gameplay`.
+
+Gameplay keys do nothing while the focused element is an `input`, `select`, `textarea`, `button`, contenteditable, or a `textbox`, `combobox` or `listbox`. That includes R while the exercise is inactive. Ctrl, Meta and Alt are not prevented. The pointer id that went down outside gameplay is consumed if that same id then hits the canvas, so the closing press does not fire. A later press does.
+
+`sound.stopLoops()` stops movement loops and marks audio inactive. It does not stop one-shot voices, so the capture cue started on the completion frame can finish. `sound.pause()` is unchanged and still silences every voice. The page still calls `pause()` on `visibilitychange` and `pagehide`. Opening the menu no longer calls `pause()`.
+
+Help text is `desktopHintText` and `controlGridText`. `main.js` fills `#desktop-hint` and `#control-grid` from `createBindingMap()` on boot. The static markup is the no-JS fallback. There is no rebind control.
+
+### Preferences
+
+`public/ui/preferences.js` stores `long-feud-preferences-v1` at version 1. Missing storage, a store that throws, malformed JSON and a version other than 1 return defaults and do not throw. A version-1 record clamps fields and drops unknown keys. `reset()` writes the defaults.
+
+Allowed ranges, clamped so the HUD rectangles still miss each other:
+
+| Field | Min | Max | Default |
+| --- | ---: | ---: | ---: |
+| HUD scale | 0.94 | 1 | 1 |
+| Text size | 0.85 | 1 | 1 |
+| Safe-area inset | 0 px | 12 px | 0 |
+| HUD background opacity | 0% | 60% | 18% |
+| Volume | 0 | 1 | 0.6 |
+
+Scale and text only shrink. At 667×375 and 568×320 several HUD boxes already touch. A scale or text size above 1 would intersect them. The safe inset is extra pixels inside the existing 24 px margin. `layoutBands` returns the same object when scale, text and inset are the defaults. Otherwise it shrinks the clock, objective, resources, equipment, hint and the three notes about their centres, then crops anything that crosses `24 + inset`. Wordmark, Menu, crosshair, joystick and the touch buttons are not scaled. The slot row still fits the equipment width at those limits.
+
+`--hud-backing` stays the saved slider. Badges use `--hud-badge-backing`, which is the saved value plus 0.10, capped at 0.80. Palette `high` adds `body.hud-contrast`, forces the live backing and the badge variable to 0.95, and does not overwrite the saved slider. Turning it off restores that saved value. `--hud-dialog-backing` (0.90), `--hud-dialog-scrim` (0.12), `--hud-chat-backing`, `--hud-station-backing` and `--hud-scoreboard-backing` are not written by the slider. Foreground opacity is not set.
+
+Audio volume and mute are the existing master only. Preferences apply onto `sound` only when a stored preferences record existed, so an older `long-feud-audio-v1` volume is not replaced by the preference default on first run. The menu sound controls and the settings controls call the same `setEnabled` / `setVolume`. There is no effects, objective, voice or music bus, and no ski toggle.
+
+### DOM and exports UI-4 can hook
+
+Controller: `createController`, `request`, `mode`, `exclusive`, `SHIPPED_MODES`, `LATER_MODES`, `createBindingMap`, `desktopHintText`, `controlGridText`, `renderDesktopHint`, `renderControlGrid`, `focusOwnsGameplay`, `browserShortcut`.
+
+Input: `start`, `pause`, `enterMenu`, `enterDead`, `enterError`, `clear`, `sample`, `bindings`, `controller`. `enterDead` does not rewrite the briefing title. WebGL context loss calls `enterError` once.
+
+Preferences: `createPreferences` (`get`, `set`, `reset`, `backing`, `variables`, `source`), `loadPreferences`, `savePreferences`, `applyPreferences`, `sanitizePreferences`, `cssVariables`, `liveBacking`, `badgePercent`, `badgeOpacity`, `defaultPreferences`, `PREFERENCE_VERSION`, `PREFERENCE_KEY`, `PREFERENCE_RANGES`.
+
+Elements: `#open-settings`, `#hud-settings`, `#hud-settings-panel`, `#hud-settings-title`, `#hud-scale`, `#hud-text`, `#hud-safe`, `#hud-opacity`, `#hud-palette`, `#hud-reticle`, `#hud-reduced-motion`, `#hud-reduced-flash`, `#settings-sound-toggle`, `#settings-volume`, `#settings-back`, `#settings-reset`. The panel is a sibling of `#menu`, not inside it. While it is open, `#menu` is `inert`. Escape closes the panel and returns focus to `#open-settings`. Settings stays in menu mode.
+
+CSS variables written on the root: `--hud-backing`, `--hud-badge-backing`, `--hud-scale`, `--hud-text`, `--hud-safe-extra`. An inset above 0 also sets inline `--hud-safe` to `24 + inset` px. Inset 0 removes that inline property so the stylesheet's `24px` remains. `render` publishes the tuned `--hud-resource-width`, `--hud-equipment-width`, `--hud-slot-size` and the existing placement variables. Body classes: `hud-contrast`, `hud-palette-night`, `hud-reduced-motion`, `hud-reduced-flash`, `hud-scaled`. Reticle classes on `#crosshair`: `reticle-cross`, `reticle-dot`, `reticle-chevron`.
+
+`longFeudDiagnostics()` adds `inputMode` and `preferences`.
+
+### Not verified in a browser
+
+UI-3 was not opened in a browser. Playwright did not connect, and no local browser window was opened. `npm test` is the check (160 passing, the previous 143 plus the new input, preference and layout tests). These are still unobserved on a painted page:
+
+- Keyboard-only start, pause, settings, back and restart, and focus return to `#open-settings`.
+- The settings panel, its 90% surface, the 12% scrim, and the absence of a backdrop blur.
+- Pointer-lock denial and the drag fallback in a real browser.
+- Touch hold, release and cancel on a device.
+- Whether a movement loop is actually silent after a menu, result or error transition. The test counts `onStopLoops`. It does not play audio.
+- Reticle glyphs, the night ink, reduced flash, and high-contrast paint.
+- HUD scale, text size and safe inset as painted pixels. The rectangle test uses `layoutBands`, not a screenshot.
+- `public/standalone.html`. `esbuild` is not installed (`node_modules/esbuild` is absent, and `import('esbuild')` throws `ERR_MODULE_NOT_FOUND`). The file was not regenerated and was not hand-edited.

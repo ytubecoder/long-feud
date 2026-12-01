@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createHud, crosshairExclusion, hintRows, HUD_METRICS, layoutBands, MEDIUM_SLOT_LABELS, placeMarker, projectHud, rectsOverlap, slotRowWidth } from '../public/ui/hud.js';
+import { PREFERENCE_RANGES } from '../public/ui/preferences.js';
 import { adaptState } from '../public/ui/state.js';
 import { fresh, leavePad, step, still } from './fixtures/ui-fixtures.mjs';
 
@@ -684,4 +685,60 @@ test('run clock does not overlap key hints at 390px desktop width', () => {
     y: bands.resource.y + bands.resource.height - 10,
   }, viewport, { coarse: false });
   assert.equal(rectsOverlap(buried.rect, bands.resource), false);
+});
+
+test('HUD scale and text size extremes do not intersect at the mandated viewports', () => {
+  const cases = [
+    [{ width: 1280, height: 720 }, false],
+    [{ width: 1920, height: 1080 }, false],
+    [{ width: 1024, height: 768 }, false],
+    [{ width: 667, height: 375 }, false],
+    [{ width: 390, height: 780 }, false],
+    [{ width: 390, height: 780 }, true],
+    [{ width: 844, height: 390 }, true],
+    [{ width: 932, height: 430 }, true],
+    [{ width: 667, height: 375 }, true],
+    [{ width: 568, height: 320 }, true],
+  ];
+  const keys = ['wordmark', 'menu', 'clock', 'objective', 'resource', 'equipment', 'hint', 'joystick', 'actions', 'crosshair', 'objectiveNote', 'localResults', 'refusal'];
+  const extremes = [
+    { hudScale: PREFERENCE_RANGES.hudScale.min, textScale: PREFERENCE_RANGES.textScale.min, safeInset: PREFERENCE_RANGES.safeInset.min },
+    { hudScale: PREFERENCE_RANGES.hudScale.max, textScale: PREFERENCE_RANGES.textScale.max, safeInset: PREFERENCE_RANGES.safeInset.min },
+    { hudScale: PREFERENCE_RANGES.hudScale.min, textScale: PREFERENCE_RANGES.textScale.max, safeInset: PREFERENCE_RANGES.safeInset.max },
+    { hudScale: PREFERENCE_RANGES.hudScale.max, textScale: PREFERENCE_RANGES.textScale.min, safeInset: PREFERENCE_RANGES.safeInset.max },
+  ];
+  assert.equal(PREFERENCE_RANGES.hudScale.min, 0.94);
+  assert.equal(PREFERENCE_RANGES.hudScale.max, 1);
+  assert.equal(PREFERENCE_RANGES.textScale.min, 0.85);
+  assert.equal(PREFERENCE_RANGES.textScale.max, 1);
+  assert.equal(PREFERENCE_RANGES.safeInset.max, 12);
+  for (const [viewport, coarse] of cases) {
+    for (const extreme of extremes) {
+      const bands = layoutBands(viewport, { coarse, ...extreme });
+      const label = `${coarse ? 'touch' : 'desktop'} ${viewport.width}x${viewport.height} scale ${extreme.hudScale} text ${extreme.textScale} inset ${extreme.safeInset}`;
+      for (let i = 0; i < keys.length; i += 1) {
+        for (let j = i + 1; j < keys.length; j += 1) {
+          if (!bands[keys[i]] || !bands[keys[j]]) continue;
+          assert.equal(rectsOverlap(bands[keys[i]], bands[keys[j]]), false, `${label} ${keys[i]} ${keys[j]}`);
+        }
+      }
+      const row = slotRowWidth(MEDIUM_SLOT_LABELS, bands.slotAdvance, HUD_METRICS.slotGap);
+      assert.ok(row <= bands.equipment.width + 0.01, `${label} slot row ${row} > ${bands.equipment.width}`);
+    }
+  }
+  const identity = layoutBands({ width: 1280, height: 720 }, { coarse: false, hudScale: 1, textScale: 1, safeInset: 0 });
+  const untouched = layoutBands({ width: 1280, height: 720 }, { coarse: false });
+  assert.equal(identity.resource.y, untouched.resource.y);
+  assert.equal(identity.resource.y, 408);
+  assert.equal(identity.clock.y, 24);
+  const shrunk = projectHud(null, {
+    viewport: { width: 1280, height: 720 },
+    coarse: false,
+    hudScale: PREFERENCE_RANGES.hudScale.min,
+    textScale: PREFERENCE_RANGES.textScale.min,
+    safeInset: 0,
+  });
+  const full = projectHud(null, { viewport: { width: 1280, height: 720 }, coarse: false });
+  assert.ok(shrunk.resourceWidth < full.resourceWidth);
+  assert.equal(full.resourceWidth, 304);
 });

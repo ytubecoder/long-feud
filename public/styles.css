@@ -88,7 +88,7 @@ body.hud-contrast .hud-backing{background:radial-gradient(ellipse at 50% 55%,rgb
 #hud{position:absolute;inset:0;z-index:2;pointer-events:none;color:var(--hud-ink);font-family:ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 .hud-group{position:absolute;pointer-events:none}
 .hud-backing{position:absolute;z-index:0;inset:-16px -32px;pointer-events:none;background:radial-gradient(ellipse at 50% 58%,rgb(var(--hud-backing-ink) / var(--hud-backing-applied)) 0%,rgb(var(--hud-backing-ink) / calc(var(--hud-backing-applied) * .45)) 48%,transparent 78%)}
-.hud-badge-backing{background:radial-gradient(ellipse at 50% 50%,rgb(var(--hud-backing-ink) / min(.8,calc(var(--hud-backing-applied) + .1))) 0%,rgb(var(--hud-backing-ink) / calc(min(.8,calc(var(--hud-backing-applied) + .1)) * .5)) 52%,transparent 80%)}
+.hud-badge-backing{background:radial-gradient(ellipse at 50% 50%,rgb(var(--hud-backing-ink) / var(--hud-badge-backing, min(.8, calc(var(--hud-backing-applied) + .1)))) 0%,rgb(var(--hud-backing-ink) / calc(var(--hud-badge-backing, min(.8, calc(var(--hud-backing-applied) + .1))) * .5)) 52%,transparent 80%)}
 .hud-foreground{position:relative;z-index:1;text-shadow:0 1px 2px #02070c,0 0 3px #02070ccc}
 .hud-kicker,.hud-label{display:block;font-size:18px;line-height:20px;letter-spacing:.08em;color:#d5dfe1;font-weight:650}
 .hud-value,.hud-clock-value,.hud-speed,.hud-resource-value,.hud-selected-name{font-variant-numeric:tabular-nums;font-weight:500;color:var(--hud-ink)}
@@ -196,3 +196,28 @@ body.hud-hint-off #desktop-hint{display:none!important}
 
 
 @media (pointer:coarse) and (max-width:666px){body.hud-corner #hud-resources,body.hud-corner #hud-equipment{max-width:calc((100vw - 184px) / 2);overflow:hidden}body.hud-corner .hud-objective{width:var(--hud-objective-width)}}
+
+/* UI-3 settings. New rules only. Dialog opacity uses --hud-dialog-backing and
+   --hud-dialog-scrim, not the live HUD slider. No backdrop blur. */
+body.playing #open-settings,body.result-open #open-settings{display:none}
+body.hud-palette-night{--hud-backing-ink:3 8 16}
+body.hud-reduced-motion #hit-flash{transition:none}
+body.hud-reduced-flash #hit-flash{opacity:0!important}
+#crosshair.reticle-dot span:first-child{left:8px;top:8px;width:4px;height:4px}
+#crosshair.reticle-dot span:last-child{display:none}
+#crosshair.reticle-chevron span:first-child{left:4px;top:7px;width:12px;height:2px;transform:rotate(32deg);transform-origin:left center}
+#crosshair.reticle-chevron span:last-child{left:4px;top:11px;width:12px;height:2px;transform:rotate(-32deg);transform-origin:left center}
+#hud-settings{position:absolute;inset:0;z-index:6;display:flex;align-items:center;justify-content:center;padding:24px;background:rgb(8 18 27 / var(--hud-dialog-scrim));pointer-events:auto}
+#hud-settings-panel{width:min(420px,100%);max-height:min(640px,100%);overflow:auto;margin:0;padding:1.15rem 1.25rem 1rem;color:var(--hud-ink);background:rgb(var(--hud-backing-ink) / var(--hud-dialog-backing));border:1px solid #dac9ad59;box-shadow:0 18px 48px rgb(0 0 0 / .28)}
+#hud-settings-title{margin:0 0 .85rem;font-size:1.35rem;font-weight:560;line-height:1.2;color:var(--hud-ink)}
+#hud-settings .hud-settings-group{display:grid;gap:.35rem .75rem;margin:0 0 .85rem;padding-top:.75rem;border-top:1px solid #dac9ad33}
+#hud-settings label{display:flex;align-items:center;justify-content:space-between;gap:.5rem;font-size:.875rem;line-height:1.4;color:#d5d9da}
+#hud-settings output{font-variant-numeric:tabular-nums;color:var(--hud-ink)}
+#hud-settings input,#hud-settings select{width:100%;min-height:44px;margin:0 0 .35rem;accent-color:#e0c4a0;font:inherit;color:var(--hud-ink);background:#101820;border:1px solid #dac9ad40}
+#hud-settings input[type=checkbox]{width:1.15rem;min-height:1.15rem;margin:0 .5rem 0 0;accent-color:#e0c4a0}
+#hud-settings .hud-settings-check{justify-content:flex-start}
+#hud-settings input:focus-visible,#hud-settings select:focus-visible,#hud-settings button:focus-visible{outline:3px solid #9cedec;outline-offset:4px}
+#hud-settings .hud-settings-actions{display:flex;gap:.6rem}
+#hud-settings .hud-settings-actions button{flex:1;min-height:44px;padding:.7rem .8rem;background:#e0c4a0;color:#1e292d;font-weight:650;border:0}
+#hud-settings #settings-reset{background:#10212bd9;color:#eff7fb;border:1px solid #ffffff30}
+#hud-settings #settings-sound-toggle{margin-bottom:.35rem}
