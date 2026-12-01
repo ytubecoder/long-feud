@@ -15,6 +15,12 @@
 
 Read `AGENTS.md` before editing. These contracts supersede the original demo brief wherever it permits instant class changes, omits HP or makes blast impulse optional. Preserve other fixed-step, input, terrain and objective invariants.
 
+## Additional research for later work
+
+The new [map inspiration archive](inspiration-maps/README.md) documents **Broadside, Snowblind, Stonehenge, Dangerous Crossing and Raindance**, with pinned mission data, measured placement diagrams, gameplay analysis and future reconstruction briefs. The user has explicitly deferred building these maps.
+
+Historical values and later map proposals in this archive do not override the current contracts or automatically become milestones A–F below.
+
 ## Required player experience
 
 The player should see the next descent and rise, feel the ground passing beneath them and recognise the outposts as places with a function. Skiing keeps momentum. Releasing ski on the ground gives immediate directional walking or an immediate stop; releasing it in the air leaves momentum intact.

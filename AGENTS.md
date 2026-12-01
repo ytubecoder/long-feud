@@ -1,6 +1,6 @@
 # Project guidance
 
-Read `README.md`, `docs/DEMO_SPEC.md` and `docs/HANDOFF.md` before changing the game. Read `docs/SETTING.md` before introducing lore. The setting is provisional original fiction; historical Tribes material belongs in `docs/ORIGINAL_TRIBES_RESEARCH.md` and `docs/TRIBES_REFERENCE_RESEARCH.md`.
+Read `README.md`, `docs/DEMO_SPEC.md` and `docs/HANDOFF.md` before changing the game. Read `docs/SETTING.md` before introducing lore. The setting is provisional original fiction; historical Tribes material belongs in `docs/ORIGINAL_TRIBES_RESEARCH.md`, `docs/TRIBES_REFERENCE_RESEARCH.md` and the map archive `docs/inspiration-maps/`. The five inspiration maps are research for later work, not automatic additions to the current build scope. Preserve source provenance and the distinction between historical facts and Long Feud choices.
 
 For the next gameplay/level build, read `docs/NEXT_BUILD.md` and its linked map, station/loadout and weapon/combat specifications. They supersede the prototype's anywhere class-switch and optional-explosion rules. These are implementation assignments, not claims that the systems already exist.
 

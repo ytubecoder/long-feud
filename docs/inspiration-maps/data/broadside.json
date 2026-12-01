@@ -1,0 +1,5157 @@
+{
+  "schema_version": 1,
+  "slug": "broadside",
+  "title": "Broadside",
+  "source": {
+    "landing_url": "https://library.theexiled.pwnageservers.com/file.php?id=2094",
+    "download_url": "https://library.theexiled.pwnageservers.com/download.php?id=2094",
+    "archive_sha256": "2141a69aee59335e6390145240b349f77d490979bbe2bcb83e5da604d123d1d6",
+    "mission_file": "Broadside.MIS",
+    "mission_sha256": "438e73851083ea40ad1a0881c34dee13ab96362f41daada83573c59432614a8d",
+    "variant_caveat": "Archive includes custom team-base map labels; this is an identifiable archival variant, not a verified pristine retail mission."
+  },
+  "coordinate_contract": {
+    "units": "native T1 world units; conversion to Long Feud not calibrated",
+    "axes": "X/Y horizontal, Z up; source compass north not established",
+    "structures": "asset origins only; no footprint, doorway, collision or terrain inferred",
+    "flag_positions": "home_position is authoritative for layout; position is saved snapshot",
+    "rotations": "raw source Euler values; use a verified source rotation convention before import",
+    "ownership": "team_group is case-normalized hierarchy, not a simulated ownership or power graph"
+  },
+  "environment": {
+    "terrain": {
+      "origin": [
+        -3072.0,
+        -3072.0,
+        0.0
+      ],
+      "visible_distance": 600,
+      "haze_distance": 400,
+      "gravity_vector": [
+        0.0,
+        0.0,
+        -20.0
+      ],
+      "drag": 0,
+      "source_line": 62
+    },
+    "mission_rectangle": {
+      "x": -827,
+      "y": -717,
+      "w": 1000,
+      "h": 1000
+    },
+    "source_capture_limit": 5
+  },
+  "derived": {
+    "home_flags": [
+      {
+        "team": "team0",
+        "position": [
+          -196.751,
+          -212.394,
+          196.129
+        ],
+        "source_line": 509
+      },
+      {
+        "team": "team1",
+        "position": [
+          -466.907,
+          -221.125,
+          189.194
+        ],
+        "source_line": 1142
+      }
+    ],
+    "flag_xy_separation": 270.2970489979496,
+    "flag_3d_separation": 270.3859998631586,
+    "flag_z_delta_team1_minus_team0": -6.935000000000002,
+    "object_counts_by_category": {
+      "flag": 2,
+      "map_marker": 2,
+      "moving_object": 4,
+      "observer": 8,
+      "path_marker": 8,
+      "pickup": 4,
+      "power": 6,
+      "sensor": 2,
+      "spawn": 65,
+      "static_object": 37,
+      "station": 16,
+      "structure_origin": 8,
+      "trigger": 4,
+      "turret": 6
+    },
+    "team_equipment_counts": {
+      "team0": {
+        "AmmoStation": 3,
+        "CommandStation": 1,
+        "Generator": 2,
+        "IndoorTurret": 1,
+        "InventoryStation": 4,
+        "MortarTurret": 1,
+        "PlasmaTurret": 1,
+        "PulseSensor": 1,
+        "SolarPanel": 1,
+        "repairpack": 2
+      },
+      "team1": {
+        "AmmoStation": 3,
+        "CommandStation": 1,
+        "Generator": 2,
+        "IndoorTurret": 1,
+        "InventoryStation": 4,
+        "MortarTurret": 1,
+        "PlasmaTurret": 1,
+        "PulseSensor": 1,
+        "SolarPanel": 1,
+        "repairpack": 2
+      },
+      "outside_team_group": {}
+    },
+    "spawn_counts_by_group": {
+      "team0": {
+        "Random": 16,
+        "start": 16
+      },
+      "team1": {
+        "Random": 17,
+        "start": 16
+      },
+      "outside_team_group": {
+        "ObserverDropPoints": 8
+      }
+    }
+  },
+  "objects": [
+    {
+      "id": "line-100",
+      "source_line": 100,
+      "class": "Marker",
+      "name": "Start1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "DropPoints",
+        "start",
+        "Start1"
+      ],
+      "team_group": "team0",
+      "category": "spawn",
+      "position": [
+        -202.558,
+        -198.651,
+        195.844
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -2.61525
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "start"
+    },
+    {
+      "id": "line-106",
+      "source_line": 106,
+      "class": "Marker",
+      "name": "Drop Point1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "DropPoints",
+        "start",
+        "Drop Point1"
+      ],
+      "team_group": "team0",
+      "category": "spawn",
+      "position": [
+        -188.844,
+        -227.9,
+        194.896
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        0.399989
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "start"
+    },
+    {
+      "id": "line-112",
+      "source_line": 112,
+      "class": "Marker",
+      "name": "Drop Point1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "DropPoints",
+        "start",
+        "Drop Point1"
+      ],
+      "team_group": "team0",
+      "category": "spawn",
+      "position": [
+        -161.324,
+        -216.326,
+        194.896
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        1.7799
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "start"
+    },
+    {
+      "id": "line-118",
+      "source_line": 118,
+      "class": "Marker",
+      "name": "Drop Point1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "DropPoints",
+        "start",
+        "Drop Point1"
+      ],
+      "team_group": "team0",
+      "category": "spawn",
+      "position": [
+        -171.111,
+        -191.237,
+        194.896
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        1.88325
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "start"
+    },
+    {
+      "id": "line-124",
+      "source_line": 124,
+      "class": "Marker",
+      "name": "Drop Point1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "DropPoints",
+        "start",
+        "Drop Point1"
+      ],
+      "team_group": "team0",
+      "category": "spawn",
+      "position": [
+        -187.724,
+        -205.216,
+        189.896
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -1.25975
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "start"
+    },
+    {
+      "id": "line-130",
+      "source_line": 130,
+      "class": "Marker",
+      "name": "Drop Point1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "DropPoints",
+        "start",
+        "Drop Point1"
+      ],
+      "team_group": "team0",
+      "category": "spawn",
+      "position": [
+        -183.75,
+        -213.43,
+        189.896
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -1.17975
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "start"
+    },
+    {
+      "id": "line-136",
+      "source_line": 136,
+      "class": "Marker",
+      "name": "Drop Point1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "DropPoints",
+        "start",
+        "Drop Point1"
+      ],
+      "team_group": "team0",
+      "category": "spawn",
+      "position": [
+        -185.683,
+        -209.842,
+        189.896
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -0.979843
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "start"
+    },
+    {
+      "id": "line-142",
+      "source_line": 142,
+      "class": "Marker",
+      "name": "Drop Point1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "DropPoints",
+        "start",
+        "Drop Point1"
+      ],
+      "team_group": "team0",
+      "category": "spawn",
+      "position": [
+        -174.261,
+        -211.905,
+        194.896
+      ],
+      "rotation_source_euler": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "start"
+    },
+    {
+      "id": "line-148",
+      "source_line": 148,
+      "class": "Marker",
+      "name": "Drop Point1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "DropPoints",
+        "start",
+        "Drop Point1"
+      ],
+      "team_group": "team0",
+      "category": "spawn",
+      "position": [
+        -173.73,
+        -198.875,
+        194.896
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        2.87972
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "start"
+    },
+    {
+      "id": "line-154",
+      "source_line": 154,
+      "class": "Marker",
+      "name": "Drop Point1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "DropPoints",
+        "start",
+        "Drop Point1"
+      ],
+      "team_group": "team0",
+      "category": "spawn",
+      "position": [
+        -195.797,
+        -214.857,
+        189.896
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        0.459822
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "start"
+    },
+    {
+      "id": "line-160",
+      "source_line": 160,
+      "class": "Marker",
+      "name": "Drop Point1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "DropPoints",
+        "start",
+        "Drop Point1"
+      ],
+      "team_group": "team0",
+      "category": "spawn",
+      "position": [
+        -176.812,
+        -187.938,
+        189.896
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -2.34325
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "start"
+    },
+    {
+      "id": "line-166",
+      "source_line": 166,
+      "class": "Marker",
+      "name": "Drop Point1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "DropPoints",
+        "start",
+        "Drop Point1"
+      ],
+      "team_group": "team0",
+      "category": "spawn",
+      "position": [
+        -162.699,
+        -217.005,
+        189.896
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        0.0199919
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "start"
+    },
+    {
+      "id": "line-172",
+      "source_line": 172,
+      "class": "Marker",
+      "name": "Drop Point1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "DropPoints",
+        "start",
+        "Drop Point1"
+      ],
+      "team_group": "team0",
+      "category": "spawn",
+      "position": [
+        -163.864,
+        -200.104,
+        184.896
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        1.97974
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "start"
+    },
+    {
+      "id": "line-178",
+      "source_line": 178,
+      "class": "Marker",
+      "name": "Drop Point1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "DropPoints",
+        "start",
+        "Drop Point1"
+      ],
+      "team_group": "team0",
+      "category": "spawn",
+      "position": [
+        -192.424,
+        -193.085,
+        204.396
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -1.67973
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "start"
+    },
+    {
+      "id": "line-184",
+      "source_line": 184,
+      "class": "Marker",
+      "name": "Drop Point1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "DropPoints",
+        "start",
+        "Drop Point1"
+      ],
+      "team_group": "team0",
+      "category": "spawn",
+      "position": [
+        -186.325,
+        -223.716,
+        204.396
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        2.18329
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "start"
+    },
+    {
+      "id": "line-190",
+      "source_line": 190,
+      "class": "Marker",
+      "name": "Drop Point1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "DropPoints",
+        "start",
+        "Drop Point1"
+      ],
+      "team_group": "team0",
+      "category": "spawn",
+      "position": [
+        -169.307,
+        -209.757,
+        218.144
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        2.2765
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "start"
+    },
+    {
+      "id": "line-198",
+      "source_line": 198,
+      "class": "Marker",
+      "name": "Drop Point1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "DropPoints",
+        "Random",
+        "Drop Point1"
+      ],
+      "team_group": "team0",
+      "category": "spawn",
+      "position": [
+        -169.375,
+        -209.714,
+        218.144
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        2.33649
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "Random"
+    },
+    {
+      "id": "line-204",
+      "source_line": 204,
+      "class": "Marker",
+      "name": "Drop Point1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "DropPoints",
+        "Random",
+        "Drop Point1"
+      ],
+      "team_group": "team0",
+      "category": "spawn",
+      "position": [
+        -189.131,
+        -219.842,
+        204.394
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -1.6397
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "Random"
+    },
+    {
+      "id": "line-210",
+      "source_line": 210,
+      "class": "Marker",
+      "name": "Drop Point1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "DropPoints",
+        "Random",
+        "Drop Point1"
+      ],
+      "team_group": "team0",
+      "category": "spawn",
+      "position": [
+        -162.314,
+        -203.915,
+        186.423
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        1.69973
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "Random"
+    },
+    {
+      "id": "line-216",
+      "source_line": 216,
+      "class": "Marker",
+      "name": "Drop Point1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "DropPoints",
+        "Random",
+        "Drop Point1"
+      ],
+      "team_group": "team0",
+      "category": "spawn",
+      "position": [
+        -198.19,
+        -205.429,
+        204.394
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -1.67972
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "Random"
+    },
+    {
+      "id": "line-222",
+      "source_line": 222,
+      "class": "Marker",
+      "name": "Drop Point1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "DropPoints",
+        "Random",
+        "Drop Point1"
+      ],
+      "team_group": "team0",
+      "category": "spawn",
+      "position": [
+        -187.946,
+        -204.143,
+        189.894
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -1.47974
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "Random"
+    },
+    {
+      "id": "line-228",
+      "source_line": 228,
+      "class": "Marker",
+      "name": "Drop Point1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "DropPoints",
+        "Random",
+        "Drop Point1"
+      ],
+      "team_group": "team0",
+      "category": "spawn",
+      "position": [
+        -183.517,
+        -214.385,
+        189.894
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -1.25969
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "Random"
+    },
+    {
+      "id": "line-234",
+      "source_line": 234,
+      "class": "Marker",
+      "name": "Drop Point1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "DropPoints",
+        "Random",
+        "Drop Point1"
+      ],
+      "team_group": "team0",
+      "category": "spawn",
+      "position": [
+        -185.892,
+        -209.557,
+        189.894
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -1.15974
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "Random"
+    },
+    {
+      "id": "line-240",
+      "source_line": 240,
+      "class": "Marker",
+      "name": "Drop Point1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "DropPoints",
+        "Random",
+        "Drop Point1"
+      ],
+      "team_group": "team0",
+      "category": "spawn",
+      "position": [
+        -173.457,
+        -211.708,
+        194.894
+      ],
+      "rotation_source_euler": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "Random"
+    },
+    {
+      "id": "line-246",
+      "source_line": 246,
+      "class": "Marker",
+      "name": "Drop Point1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "DropPoints",
+        "Random",
+        "Drop Point1"
+      ],
+      "team_group": "team0",
+      "category": "spawn",
+      "position": [
+        -169.132,
+        -207.59,
+        194.894
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        1.57971
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "Random"
+    },
+    {
+      "id": "line-252",
+      "source_line": 252,
+      "class": "Marker",
+      "name": "Drop Point1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "DropPoints",
+        "Random",
+        "Drop Point1"
+      ],
+      "team_group": "team0",
+      "category": "spawn",
+      "position": [
+        -196.961,
+        -215.091,
+        189.894
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        0.499813
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "Random"
+    },
+    {
+      "id": "line-258",
+      "source_line": 258,
+      "class": "Marker",
+      "name": "Drop Point1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "DropPoints",
+        "Random",
+        "Drop Point1"
+      ],
+      "team_group": "team0",
+      "category": "spawn",
+      "position": [
+        -146.466,
+        -219.625,
+        184.896
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        2.03988
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "Random"
+    },
+    {
+      "id": "line-264",
+      "source_line": 264,
+      "class": "Marker",
+      "name": "Drop Point1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "DropPoints",
+        "Random",
+        "Drop Point1"
+      ],
+      "team_group": "team0",
+      "category": "spawn",
+      "position": [
+        -170.942,
+        -173.105,
+        184.896
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        2.01988
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "Random"
+    },
+    {
+      "id": "line-270",
+      "source_line": 270,
+      "class": "Marker",
+      "name": "Drop Point1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "DropPoints",
+        "Random",
+        "Drop Point1"
+      ],
+      "team_group": "team0",
+      "category": "spawn",
+      "position": [
+        -186.25,
+        -240.506,
+        184.896
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        1.96309
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "Random"
+    },
+    {
+      "id": "line-276",
+      "source_line": 276,
+      "class": "Marker",
+      "name": "Drop Point1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "DropPoints",
+        "Random",
+        "Drop Point1"
+      ],
+      "team_group": "team0",
+      "category": "spawn",
+      "position": [
+        -210.8,
+        -192.586,
+        184.896
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        1.95988
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "Random"
+    },
+    {
+      "id": "line-282",
+      "source_line": 282,
+      "class": "Marker",
+      "name": "Drop Point1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "DropPoints",
+        "Random",
+        "Drop Point1"
+      ],
+      "team_group": "team0",
+      "category": "spawn",
+      "position": [
+        -307.956,
+        -139.599,
+        131.625
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -1.69988
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "Random"
+    },
+    {
+      "id": "line-288",
+      "source_line": 288,
+      "class": "Marker",
+      "name": "Drop Point1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "DropPoints",
+        "Random",
+        "Drop Point1"
+      ],
+      "team_group": "team0",
+      "category": "spawn",
+      "position": [
+        -292.628,
+        -270.89,
+        134.95
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -0.959984
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "Random"
+    },
+    {
+      "id": "line-297",
+      "source_line": 297,
+      "class": "Marker",
+      "name": "Map Marker1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "AirShips",
+        "Map Marker1"
+      ],
+      "team_group": "team0",
+      "category": "map_marker",
+      "position": [
+        -182.0,
+        -208.0,
+        180.0
+      ],
+      "rotation_source_euler": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "data_block": "MapMarker"
+    },
+    {
+      "id": "line-304",
+      "source_line": 304,
+      "class": "InteriorShape",
+      "name": "acommand1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "AirShips",
+        "acommand",
+        "acommand1"
+      ],
+      "team_group": "team0",
+      "category": "structure_origin",
+      "position": [
+        -182.177,
+        -208.289,
+        180.895
+      ],
+      "rotation_source_euler": [
+        0.0,
+        0.0,
+        2.04193
+      ],
+      "asset_file": "acommand.0.dis",
+      "source_properties": {
+        "iscontainer": 1
+      }
+    },
+    {
+      "id": "line-315",
+      "source_line": 315,
+      "class": "StaticShape",
+      "name": "Generator1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "Items",
+        "Generator1"
+      ],
+      "team_group": "team0",
+      "category": "power",
+      "position": [
+        -166.456,
+        -207.529,
+        213.564
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        0.419975
+      ],
+      "data_block": "Generator",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "False"
+      }
+    },
+    {
+      "id": "line-327",
+      "source_line": 327,
+      "class": "Marker",
+      "name": "Marker1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "Items",
+        "LowerElevator",
+        "Path1",
+        "Marker1"
+      ],
+      "team_group": "team0",
+      "category": "path_marker",
+      "position": [
+        -199.272,
+        -217.093,
+        188.892
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        2.04996
+      ],
+      "data_block": "PathMarker"
+    },
+    {
+      "id": "line-334",
+      "source_line": 334,
+      "class": "Marker",
+      "name": "Marker1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "Items",
+        "LowerElevator",
+        "Path1",
+        "Marker1"
+      ],
+      "team_group": "team0",
+      "category": "path_marker",
+      "position": [
+        -199.272,
+        -217.012,
+        203.382
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        2.04995
+      ],
+      "data_block": "PathMarker"
+    },
+    {
+      "id": "line-341",
+      "source_line": 341,
+      "class": "Trigger",
+      "name": "GroupTrigger1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "Items",
+        "LowerElevator",
+        "GroupTrigger1"
+      ],
+      "team_group": "team0",
+      "category": "trigger",
+      "position": [
+        -203.203,
+        -213.284,
+        190.819
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        0.479987
+      ],
+      "data_block": "GroupTrigger",
+      "source_properties": {
+        "boundingbox": "-1 -1 -1 1 1 1",
+        "issphere": "True"
+      }
+    },
+    {
+      "id": "line-349",
+      "source_line": 349,
+      "class": "Trigger",
+      "name": "GroupTrigger1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "Items",
+        "LowerElevator",
+        "GroupTrigger1"
+      ],
+      "team_group": "team0",
+      "category": "trigger",
+      "position": [
+        -198.392,
+        -222.332,
+        191.15
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -0.999994
+      ],
+      "data_block": "GroupTrigger",
+      "source_properties": {
+        "boundingbox": "-1 -1 -1 1 1 1",
+        "issphere": "True"
+      }
+    },
+    {
+      "id": "line-357",
+      "source_line": 357,
+      "class": "Moveable",
+      "name": "elevator_8x41",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "Items",
+        "LowerElevator",
+        "elevator_8x41"
+      ],
+      "team_group": "team0",
+      "category": "moving_object",
+      "position": [
+        -199.272,
+        -217.093,
+        188.892
+      ],
+      "rotation_source_euler": [
+        0.0,
+        0.0,
+        2.04996
+      ],
+      "data_block": "elevator8x4",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "False"
+      }
+    },
+    {
+      "id": "line-374",
+      "source_line": 374,
+      "class": "StaticShape",
+      "name": "solar1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "Items",
+        "solar1"
+      ],
+      "team_group": "team0",
+      "category": "power",
+      "position": [
+        -166.377,
+        -208.604,
+        224.896
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        2.03229
+      ],
+      "data_block": "SolarPanel",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "False"
+      }
+    },
+    {
+      "id": "line-382",
+      "source_line": 382,
+      "class": "StaticShape",
+      "name": "AmmoStation1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "Items",
+        "AmmoStation1"
+      ],
+      "team_group": "team0",
+      "category": "station",
+      "position": [
+        -178.391,
+        -200.087,
+        189.895
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -1.01454
+      ],
+      "data_block": "AmmoStation",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "False"
+      }
+    },
+    {
+      "id": "line-390",
+      "source_line": 390,
+      "class": "StaticShape",
+      "name": "AmmoStation2",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "Items",
+        "AmmoStation2"
+      ],
+      "team_group": "team0",
+      "category": "station",
+      "position": [
+        -190.475,
+        -198.754,
+        180.895
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        0.479987
+      ],
+      "data_block": "AmmoStation",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "False"
+      }
+    },
+    {
+      "id": "line-399",
+      "source_line": 399,
+      "class": "StaticShape",
+      "name": "AmmoStation3",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "Items",
+        "AmmoStation3"
+      ],
+      "team_group": "team0",
+      "category": "station",
+      "position": [
+        -191.711,
+        -224.772,
+        204.395
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        2.05972
+      ],
+      "data_block": "AmmoStation",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "False"
+      }
+    },
+    {
+      "id": "line-409",
+      "source_line": 409,
+      "class": "StaticShape",
+      "name": "InventoryStation1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "Items",
+        "InventoryStation1"
+      ],
+      "team_group": "team0",
+      "category": "station",
+      "position": [
+        -197.832,
+        -209.875,
+        218.141
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        1.55605
+      ],
+      "data_block": "InventoryStation",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "False"
+      }
+    },
+    {
+      "id": "line-420",
+      "source_line": 420,
+      "class": "StaticShape",
+      "name": "InventoryStation2",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "Items",
+        "InventoryStation2"
+      ],
+      "team_group": "team0",
+      "category": "station",
+      "position": [
+        -174.15,
+        -210.256,
+        189.895
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -1.05989
+      ],
+      "data_block": "InventoryStation",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "False"
+      }
+    },
+    {
+      "id": "line-432",
+      "source_line": 432,
+      "class": "StaticShape",
+      "name": "InventoryStation3",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "Items",
+        "InventoryStation3"
+      ],
+      "team_group": "team0",
+      "category": "station",
+      "position": [
+        -179.697,
+        -219.739,
+        180.894
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -2.73971
+      ],
+      "data_block": "InventoryStation",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "False"
+      }
+    },
+    {
+      "id": "line-443",
+      "source_line": 443,
+      "class": "StaticShape",
+      "name": "InventoryStation4",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "Items",
+        "InventoryStation4"
+      ],
+      "team_group": "team0",
+      "category": "station",
+      "position": [
+        -200.399,
+        -206.441,
+        204.394
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        2.07966
+      ],
+      "data_block": "InventoryStation",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "False"
+      }
+    },
+    {
+      "id": "line-456",
+      "source_line": 456,
+      "class": "StaticShape",
+      "name": "CommandStation1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "Items",
+        "CommandStation1"
+      ],
+      "team_group": "team0",
+      "category": "station",
+      "position": [
+        -175.484,
+        -204.942,
+        194.896
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        2.05175
+      ],
+      "data_block": "CommandStation",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "False"
+      }
+    },
+    {
+      "id": "line-465",
+      "source_line": 465,
+      "class": "Turret",
+      "name": "IndoorTurret1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "Items",
+        "IndoorTurret1"
+      ],
+      "team_group": "team0",
+      "category": "turret",
+      "position": [
+        -170.139,
+        -202.411,
+        218.145
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        2.05974
+      ],
+      "data_block": "IndoorTurret",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "False"
+      }
+    },
+    {
+      "id": "line-476",
+      "source_line": 476,
+      "class": "Turret",
+      "name": "PlasmaTurret1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "Items",
+        "PlasmaTurret1"
+      ],
+      "team_group": "team0",
+      "category": "turret",
+      "position": [
+        -232.125,
+        -204.481,
+        185.208
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        0.484284
+      ],
+      "data_block": "PlasmaTurret",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "False"
+      }
+    },
+    {
+      "id": "line-489",
+      "source_line": 489,
+      "class": "Turret",
+      "name": "MortarTurret1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "Items",
+        "MortarTurret1"
+      ],
+      "team_group": "team0",
+      "category": "turret",
+      "position": [
+        -170.592,
+        -200.054,
+        224.896
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        0.45927
+      ],
+      "data_block": "MortarTurret",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "False"
+      }
+    },
+    {
+      "id": "line-500",
+      "source_line": 500,
+      "class": "Sensor",
+      "name": "Sensor1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "Items",
+        "Sensor1"
+      ],
+      "team_group": "team0",
+      "category": "sensor",
+      "position": [
+        -185.992,
+        -210.197,
+        229.168
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        0.454037
+      ],
+      "data_block": "PulseSensor",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "False"
+      }
+    },
+    {
+      "id": "line-509",
+      "source_line": 509,
+      "class": "Item",
+      "name": "flag",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "Items",
+        "flag"
+      ],
+      "team_group": "team0",
+      "category": "flag",
+      "position": [
+        -196.751,
+        -212.394,
+        196.13
+      ],
+      "rotation_source_euler": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "data_block": "flag",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "False",
+        "count": 1
+      },
+      "home_position": [
+        -196.751,
+        -212.394,
+        196.129
+      ],
+      "home_position_basis": "originalPosition",
+      "serialized_match_state_ignored": [
+        "athome",
+        "carrier"
+      ]
+    },
+    {
+      "id": "line-537",
+      "source_line": 537,
+      "class": "InteriorShape",
+      "name": "DSSfloatingpad1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "Items",
+        "DSSfloatingpad1"
+      ],
+      "team_group": "team0",
+      "category": "structure_origin",
+      "position": [
+        -236.802,
+        -162.154,
+        130.072
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        0.259993
+      ],
+      "asset_file": "DSSfloatingPad.0.dis",
+      "source_properties": {
+        "iscontainer": 1
+      }
+    },
+    {
+      "id": "line-544",
+      "source_line": 544,
+      "class": "InteriorShape",
+      "name": "DSSfloatingpad1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "Items",
+        "DSSfloatingpad1"
+      ],
+      "team_group": "team0",
+      "category": "structure_origin",
+      "position": [
+        -233.629,
+        -181.161,
+        149.875
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        0.279993
+      ],
+      "asset_file": "DSSfloatingPad.1.dis",
+      "source_properties": {
+        "iscontainer": 1
+      }
+    },
+    {
+      "id": "line-552",
+      "source_line": 552,
+      "class": "StaticShape",
+      "name": "DisplayV11",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "Items",
+        "Panels",
+        "DisplayV11"
+      ],
+      "team_group": "team0",
+      "category": "static_object",
+      "position": [
+        -186.449,
+        -200.44,
+        209.902
+      ],
+      "rotation_source_euler": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "data_block": "VOnePanel",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "True"
+      }
+    },
+    {
+      "id": "line-561",
+      "source_line": 561,
+      "class": "StaticShape",
+      "name": "DisplayV21",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "Items",
+        "Panels",
+        "DisplayV21"
+      ],
+      "team_group": "team0",
+      "category": "static_object",
+      "position": [
+        -183.352,
+        -217.625,
+        209.875
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        0.569739
+      ],
+      "data_block": "VTwoPanel",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "True"
+      }
+    },
+    {
+      "id": "line-570",
+      "source_line": 570,
+      "class": "StaticShape",
+      "name": "DisplayV21",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "Items",
+        "Panels",
+        "DisplayV21"
+      ],
+      "team_group": "team0",
+      "category": "static_object",
+      "position": [
+        -183.191,
+        -217.75,
+        209.899
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        0.497939
+      ],
+      "data_block": "VTwoPanel",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "True"
+      }
+    },
+    {
+      "id": "line-579",
+      "source_line": 579,
+      "class": "StaticShape",
+      "name": "DisplayH11",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "Items",
+        "Panels",
+        "DisplayH11"
+      ],
+      "team_group": "team0",
+      "category": "static_object",
+      "position": [
+        -189.031,
+        -220.409,
+        209.908
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        0.439969
+      ],
+      "data_block": "HOnePanel",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "True"
+      }
+    },
+    {
+      "id": "line-590",
+      "source_line": 590,
+      "class": "StaticShape",
+      "name": "DisplayH21",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "Items",
+        "Panels",
+        "DisplayH21"
+      ],
+      "team_group": "team0",
+      "category": "static_object",
+      "position": [
+        -185.504,
+        -218.761,
+        209.903
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        0.479968
+      ],
+      "data_block": "HTwoPanel",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "True"
+      }
+    },
+    {
+      "id": "line-601",
+      "source_line": 601,
+      "class": "StaticShape",
+      "name": "DisplayV11",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "Items",
+        "Panels",
+        "DisplayV11"
+      ],
+      "team_group": "team0",
+      "category": "static_object",
+      "position": [
+        -187.444,
+        -200.437,
+        209.902
+      ],
+      "rotation_source_euler": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "data_block": "VOnePanel",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "True"
+      }
+    },
+    {
+      "id": "line-610",
+      "source_line": 610,
+      "class": "StaticShape",
+      "name": "DisplayH21",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "Items",
+        "Panels",
+        "DisplayH21"
+      ],
+      "team_group": "team0",
+      "category": "static_object",
+      "position": [
+        -189.926,
+        -200.422,
+        209.9
+      ],
+      "rotation_source_euler": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "data_block": "HTwoPanel",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "True"
+      }
+    },
+    {
+      "id": "line-619",
+      "source_line": 619,
+      "class": "StaticShape",
+      "name": "DisplayH11",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "Items",
+        "Panels",
+        "DisplayH11"
+      ],
+      "team_group": "team0",
+      "category": "static_object",
+      "position": [
+        -193.909,
+        -200.432,
+        209.891
+      ],
+      "rotation_source_euler": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "data_block": "HOnePanel",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "True"
+      }
+    },
+    {
+      "id": "line-628",
+      "source_line": 628,
+      "class": "StaticShape",
+      "name": "BluePanel1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "Items",
+        "Panels",
+        "BluePanel1"
+      ],
+      "team_group": "team0",
+      "category": "static_object",
+      "position": [
+        -196.519,
+        -203.036,
+        209.876
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        1.57791
+      ],
+      "data_block": "BluePanel",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "True"
+      }
+    },
+    {
+      "id": "line-637",
+      "source_line": 637,
+      "class": "StaticShape",
+      "name": "DisplayV21",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "Items",
+        "Panels",
+        "DisplayV21"
+      ],
+      "team_group": "team0",
+      "category": "static_object",
+      "position": [
+        -182.449,
+        -217.19,
+        209.875
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        0.569757
+      ],
+      "data_block": "VTwoPanel",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "True"
+      }
+    },
+    {
+      "id": "line-646",
+      "source_line": 646,
+      "class": "StaticShape",
+      "name": "BluePanel1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "Items",
+        "Panels",
+        "BluePanel1"
+      ],
+      "team_group": "team0",
+      "category": "static_object",
+      "position": [
+        -168.793,
+        -201.439,
+        219.147
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -1.0598
+      ],
+      "data_block": "BluePanel",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "True"
+      }
+    },
+    {
+      "id": "line-655",
+      "source_line": 655,
+      "class": "StaticShape",
+      "name": "DisplayH11",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "Items",
+        "Panels",
+        "DisplayH11"
+      ],
+      "team_group": "team0",
+      "category": "static_object",
+      "position": [
+        -171.25,
+        -202.75,
+        214.639
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -1.05973
+      ],
+      "data_block": "HOnePanel",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "True"
+      }
+    },
+    {
+      "id": "line-664",
+      "source_line": 664,
+      "class": "StaticShape",
+      "name": "DisplayV11",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "Items",
+        "Panels",
+        "DisplayV11"
+      ],
+      "team_group": "team0",
+      "category": "static_object",
+      "position": [
+        -169.938,
+        -199.198,
+        219.147
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        2.07964
+      ],
+      "data_block": "VOnePanel",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "True"
+      }
+    },
+    {
+      "id": "line-672",
+      "source_line": 672,
+      "class": "StaticShape",
+      "name": "BluePanel1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "Items",
+        "Panels",
+        "BluePanel1"
+      ],
+      "team_group": "team0",
+      "category": "static_object",
+      "position": [
+        -170.199,
+        -211.287,
+        195.889
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -2.66326
+      ],
+      "data_block": "BluePanel",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "True"
+      }
+    },
+    {
+      "id": "line-681",
+      "source_line": 681,
+      "class": "StaticShape",
+      "name": "YellowPanel1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "Items",
+        "Panels",
+        "YellowPanel1"
+      ],
+      "team_group": "team0",
+      "category": "static_object",
+      "position": [
+        -177.855,
+        -196.878,
+        195.898
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        0.479987
+      ],
+      "data_block": "YellowPanel",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "True"
+      }
+    },
+    {
+      "id": "line-690",
+      "source_line": 690,
+      "class": "StaticShape",
+      "name": "YellowPanel1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "Items",
+        "Panels",
+        "YellowPanel1"
+      ],
+      "team_group": "team0",
+      "category": "static_object",
+      "position": [
+        -175.032,
+        -180.587,
+        190.893
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        0.479987
+      ],
+      "data_block": "YellowPanel",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "True"
+      }
+    },
+    {
+      "id": "line-699",
+      "source_line": 699,
+      "class": "StaticShape",
+      "name": "DisplayH21",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "Items",
+        "Panels",
+        "DisplayH21"
+      ],
+      "team_group": "team0",
+      "category": "static_object",
+      "position": [
+        -180.358,
+        -183.335,
+        190.917
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -2.67983
+      ],
+      "data_block": "HTwoPanel",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "True"
+      }
+    },
+    {
+      "id": "line-708",
+      "source_line": 708,
+      "class": "InteriorShape",
+      "name": "BEscargo21",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "Items",
+        "BEscargo21"
+      ],
+      "team_group": "team0",
+      "category": "structure_origin",
+      "position": [
+        -196.661,
+        -212.409,
+        194.896
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        0.519987
+      ],
+      "asset_file": "BEScargo2.0.dis",
+      "source_properties": {
+        "iscontainer": 0
+      }
+    },
+    {
+      "id": "line-715",
+      "source_line": 715,
+      "class": "Item",
+      "name": "RepairPack1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "Items",
+        "RepairPack1"
+      ],
+      "team_group": "team0",
+      "category": "pickup",
+      "position": [
+        -170.254,
+        -206.449,
+        195.894
+      ],
+      "rotation_source_euler": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "data_block": "repairpack",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "False",
+        "count": 1
+      }
+    },
+    {
+      "id": "line-726",
+      "source_line": 726,
+      "class": "Item",
+      "name": "RepairPack1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "Items",
+        "RepairPack1"
+      ],
+      "team_group": "team0",
+      "category": "pickup",
+      "position": [
+        -174.167,
+        -198.356,
+        195.894
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        0.139973
+      ],
+      "data_block": "repairpack",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "False",
+        "count": 1
+      }
+    },
+    {
+      "id": "line-741",
+      "source_line": 741,
+      "class": "Marker",
+      "name": "Markerl",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "Items",
+        "UpperElevator",
+        "Path1",
+        "Markerl"
+      ],
+      "team_group": "team0",
+      "category": "path_marker",
+      "position": [
+        -194.465,
+        -214.527,
+        208.642
+      ],
+      "rotation_source_euler": [
+        0.0,
+        0.0,
+        -1.09989
+      ],
+      "data_block": "PathMarker"
+    },
+    {
+      "id": "line-747",
+      "source_line": 747,
+      "class": "Marker",
+      "name": "Markeru",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "Items",
+        "UpperElevator",
+        "Path1",
+        "Markeru"
+      ],
+      "team_group": "team0",
+      "category": "path_marker",
+      "position": [
+        -194.465,
+        -214.282,
+        213.142
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -1.09989
+      ],
+      "data_block": "PathMarker"
+    },
+    {
+      "id": "line-754",
+      "source_line": 754,
+      "class": "Moveable",
+      "name": "elevator_6x51",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "Items",
+        "UpperElevator",
+        "elevator_6x51"
+      ],
+      "team_group": "team0",
+      "category": "moving_object",
+      "position": [
+        -194.465,
+        -214.527,
+        208.642
+      ],
+      "rotation_source_euler": [
+        0.0,
+        0.0,
+        -1.09989
+      ],
+      "data_block": "elevator6x5",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "False"
+      }
+    },
+    {
+      "id": "line-767",
+      "source_line": 767,
+      "class": "StaticShape",
+      "name": "Generator1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team0",
+        "Items",
+        "Generator1"
+      ],
+      "team_group": "team0",
+      "category": "power",
+      "position": [
+        -171.021,
+        -196.0,
+        213.564
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        0.379975
+      ],
+      "data_block": "Generator",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "False"
+      }
+    },
+    {
+      "id": "line-780",
+      "source_line": 780,
+      "class": "Marker",
+      "name": "Start1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "DropPoints",
+        "Random",
+        "Start1"
+      ],
+      "team_group": "team1",
+      "category": "spawn",
+      "position": [
+        -487.376,
+        -212.256,
+        211.25
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -2.0597
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "Random"
+    },
+    {
+      "id": "line-786",
+      "source_line": 786,
+      "class": "Marker",
+      "name": "Start1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "DropPoints",
+        "Random",
+        "Start1"
+      ],
+      "team_group": "team1",
+      "category": "spawn",
+      "position": [
+        -487.0,
+        -196.751,
+        199.5
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -2.0597
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "Random"
+    },
+    {
+      "id": "line-792",
+      "source_line": 792,
+      "class": "Marker",
+      "name": "Start1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "DropPoints",
+        "Random",
+        "Start1"
+      ],
+      "team_group": "team1",
+      "category": "spawn",
+      "position": [
+        -498.395,
+        -223.034,
+        199.5
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -1.97969
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "Random"
+    },
+    {
+      "id": "line-798",
+      "source_line": 798,
+      "class": "Marker",
+      "name": "Drop Point1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "DropPoints",
+        "Random",
+        "Drop Point1"
+      ],
+      "team_group": "team1",
+      "category": "spawn",
+      "position": [
+        -478.688,
+        -221.551,
+        183.0
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        1.1197
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "Random"
+    },
+    {
+      "id": "line-804",
+      "source_line": 804,
+      "class": "Marker",
+      "name": "Drop Point1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "DropPoints",
+        "Random",
+        "Drop Point1"
+      ],
+      "team_group": "team1",
+      "category": "spawn",
+      "position": [
+        -476.415,
+        -216.956,
+        183.0
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        1.07651
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "Random"
+    },
+    {
+      "id": "line-810",
+      "source_line": 810,
+      "class": "Marker",
+      "name": "Drop Point1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "DropPoints",
+        "Random",
+        "Drop Point1"
+      ],
+      "team_group": "team1",
+      "category": "spawn",
+      "position": [
+        -473.705,
+        -211.827,
+        183.0
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        1.11652
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "Random"
+    },
+    {
+      "id": "line-816",
+      "source_line": 816,
+      "class": "Marker",
+      "name": "Drop Point1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "DropPoints",
+        "Random",
+        "Drop Point1"
+      ],
+      "team_group": "team1",
+      "category": "spawn",
+      "position": [
+        -490.75,
+        -216.5,
+        188.0
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -2.00297
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "Random"
+    },
+    {
+      "id": "line-822",
+      "source_line": 822,
+      "class": "Marker",
+      "name": "Drop Point1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "DropPoints",
+        "Random",
+        "Drop Point1"
+      ],
+      "team_group": "team1",
+      "category": "spawn",
+      "position": [
+        -487.5,
+        -207.169,
+        188.0
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -2.02297
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "Random"
+    },
+    {
+      "id": "line-828",
+      "source_line": 828,
+      "class": "Marker",
+      "name": "Start1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "DropPoints",
+        "Random",
+        "Start1"
+      ],
+      "team_group": "team1",
+      "category": "spawn",
+      "position": [
+        -467.037,
+        -209.0,
+        197.5
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -2.05974
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "Random"
+    },
+    {
+      "id": "line-834",
+      "source_line": 834,
+      "class": "Marker",
+      "name": "Start1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "DropPoints",
+        "Random",
+        "Start1"
+      ],
+      "team_group": "team1",
+      "category": "spawn",
+      "position": [
+        -475.251,
+        -229.663,
+        197.5
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -2.00295
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "Random"
+    },
+    {
+      "id": "line-840",
+      "source_line": 840,
+      "class": "Marker",
+      "name": "Drop Point1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "DropPoints",
+        "Random",
+        "Drop Point1"
+      ],
+      "team_group": "team1",
+      "category": "spawn",
+      "position": [
+        -466.71,
+        -221.909,
+        183.0
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        2.71648
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "Random"
+    },
+    {
+      "id": "line-846",
+      "source_line": 846,
+      "class": "Marker",
+      "name": "Drop Point1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "DropPoints",
+        "Random",
+        "Drop Point1"
+      ],
+      "team_group": "team1",
+      "category": "spawn",
+      "position": [
+        -477.228,
+        -247.625,
+        178.0
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -2.01987
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "Random"
+    },
+    {
+      "id": "line-852",
+      "source_line": 852,
+      "class": "Marker",
+      "name": "Drop Point1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "DropPoints",
+        "Random",
+        "Drop Point1"
+      ],
+      "team_group": "team1",
+      "category": "spawn",
+      "position": [
+        -516.375,
+        -228.26,
+        178.0
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -2.05987
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "Random"
+    },
+    {
+      "id": "line-858",
+      "source_line": 858,
+      "class": "Marker",
+      "name": "Drop Point1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "DropPoints",
+        "Random",
+        "Drop Point1"
+      ],
+      "team_group": "team1",
+      "category": "spawn",
+      "position": [
+        -491.21,
+        -180.54,
+        178.0
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -2.05987
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "Random"
+    },
+    {
+      "id": "line-864",
+      "source_line": 864,
+      "class": "Marker",
+      "name": "Drop Point1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "DropPoints",
+        "Random",
+        "Drop Point1"
+      ],
+      "team_group": "team1",
+      "category": "spawn",
+      "position": [
+        -452.888,
+        -200.083,
+        178.0
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -2.01987
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "Random"
+    },
+    {
+      "id": "line-870",
+      "source_line": 870,
+      "class": "Marker",
+      "name": "Drop Point1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "DropPoints",
+        "Random",
+        "Drop Point1"
+      ],
+      "team_group": "team1",
+      "category": "spawn",
+      "position": [
+        -271.708,
+        -138.638,
+        135.576
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        0.879984
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "Random"
+    },
+    {
+      "id": "line-876",
+      "source_line": 876,
+      "class": "Marker",
+      "name": "Drop Point1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "DropPoints",
+        "Random",
+        "Drop Point1"
+      ],
+      "team_group": "team1",
+      "category": "spawn",
+      "position": [
+        -247.419,
+        -252.128,
+        141.454
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        2.09987
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "Random"
+    },
+    {
+      "id": "line-884",
+      "source_line": 884,
+      "class": "Marker",
+      "name": "Start1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "DropPoints",
+        "start",
+        "Start1"
+      ],
+      "team_group": "team1",
+      "category": "spawn",
+      "position": [
+        -497.503,
+        -207.021,
+        178.0
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -1.9997
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "start"
+    },
+    {
+      "id": "line-890",
+      "source_line": 890,
+      "class": "Marker",
+      "name": "Start2",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "DropPoints",
+        "start",
+        "Start2"
+      ],
+      "team_group": "team1",
+      "category": "spawn",
+      "position": [
+        -485.878,
+        -192.375,
+        183.0
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        2.71967
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "start"
+    },
+    {
+      "id": "line-896",
+      "source_line": 896,
+      "class": "Marker",
+      "name": "Drop Point1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "DropPoints",
+        "start",
+        "Drop Point1"
+      ],
+      "team_group": "team1",
+      "category": "spawn",
+      "position": [
+        -501.584,
+        -227.375,
+        183.0
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -0.463193
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "start"
+    },
+    {
+      "id": "line-902",
+      "source_line": 902,
+      "class": "Marker",
+      "name": "Drop Point1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "DropPoints",
+        "start",
+        "Drop Point1"
+      ],
+      "team_group": "team1",
+      "category": "spawn",
+      "position": [
+        -478.687,
+        -221.549,
+        183.0
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        1.1197
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "start"
+    },
+    {
+      "id": "line-908",
+      "source_line": 908,
+      "class": "Marker",
+      "name": "Drop Point1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "DropPoints",
+        "start",
+        "Drop Point1"
+      ],
+      "team_group": "team1",
+      "category": "spawn",
+      "position": [
+        -476.412,
+        -216.956,
+        183.0
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        1.07651
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "start"
+    },
+    {
+      "id": "line-914",
+      "source_line": 914,
+      "class": "Marker",
+      "name": "Drop Point1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "DropPoints",
+        "start",
+        "Drop Point1"
+      ],
+      "team_group": "team1",
+      "category": "spawn",
+      "position": [
+        -473.705,
+        -211.827,
+        183.0
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        1.11651
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "start"
+    },
+    {
+      "id": "line-920",
+      "source_line": 920,
+      "class": "Marker",
+      "name": "Drop Point1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "DropPoints",
+        "start",
+        "Drop Point1"
+      ],
+      "team_group": "team1",
+      "category": "spawn",
+      "position": [
+        -490.75,
+        -216.5,
+        188.0
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -2.00296
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "start"
+    },
+    {
+      "id": "line-926",
+      "source_line": 926,
+      "class": "Marker",
+      "name": "Drop Point1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "DropPoints",
+        "start",
+        "Drop Point1"
+      ],
+      "team_group": "team1",
+      "category": "spawn",
+      "position": [
+        -487.5,
+        -207.167,
+        188.0
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -2.02296
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "start"
+    },
+    {
+      "id": "line-932",
+      "source_line": 932,
+      "class": "Marker",
+      "name": "Drop Point1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "DropPoints",
+        "start",
+        "Drop Point1"
+      ],
+      "team_group": "team1",
+      "category": "spawn",
+      "position": [
+        -473.04,
+        -234.805,
+        188.338
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -0.423204
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "start"
+    },
+    {
+      "id": "line-938",
+      "source_line": 938,
+      "class": "Marker",
+      "name": "Drop Point1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "DropPoints",
+        "start",
+        "Drop Point1"
+      ],
+      "team_group": "team1",
+      "category": "spawn",
+      "position": [
+        -461.576,
+        -208.818,
+        188.139
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        2.71647
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "start"
+    },
+    {
+      "id": "line-944",
+      "source_line": 944,
+      "class": "Marker",
+      "name": "Drop Point1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "DropPoints",
+        "start",
+        "Drop Point1"
+      ],
+      "team_group": "team1",
+      "category": "spawn",
+      "position": [
+        -465.694,
+        -222.301,
+        183.0
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        2.71648
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "start"
+    },
+    {
+      "id": "line-950",
+      "source_line": 950,
+      "class": "Marker",
+      "name": "Start1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "DropPoints",
+        "start",
+        "Start1"
+      ],
+      "team_group": "team1",
+      "category": "spawn",
+      "position": [
+        -475.25,
+        -229.663,
+        197.5
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -2.00294
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "start"
+    },
+    {
+      "id": "line-956",
+      "source_line": 956,
+      "class": "Marker",
+      "name": "Start1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "DropPoints",
+        "start",
+        "Start1"
+      ],
+      "team_group": "team1",
+      "category": "spawn",
+      "position": [
+        -467.037,
+        -209.0,
+        197.5
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -2.05973
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "start"
+    },
+    {
+      "id": "line-962",
+      "source_line": 962,
+      "class": "Marker",
+      "name": "Start1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "DropPoints",
+        "start",
+        "Start1"
+      ],
+      "team_group": "team1",
+      "category": "spawn",
+      "position": [
+        -498.394,
+        -223.032,
+        199.5
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -1.97969
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "start"
+    },
+    {
+      "id": "line-968",
+      "source_line": 968,
+      "class": "Marker",
+      "name": "Start1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "DropPoints",
+        "start",
+        "Start1"
+      ],
+      "team_group": "team1",
+      "category": "spawn",
+      "position": [
+        -487.0,
+        -196.75,
+        199.5
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -2.05969
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "start"
+    },
+    {
+      "id": "line-974",
+      "source_line": 974,
+      "class": "Marker",
+      "name": "Start1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "DropPoints",
+        "start",
+        "Start1"
+      ],
+      "team_group": "team1",
+      "category": "spawn",
+      "position": [
+        -487.077,
+        -211.75,
+        211.25
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -2.05969
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "start"
+    },
+    {
+      "id": "line-983",
+      "source_line": 983,
+      "class": "StaticShape",
+      "name": "Generator1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "Items",
+        "Generator1"
+      ],
+      "team_group": "team1",
+      "category": "power",
+      "position": [
+        -490.681,
+        -204.25,
+        206.75
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -0.319964
+      ],
+      "data_block": "Generator",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "False"
+      }
+    },
+    {
+      "id": "line-991",
+      "source_line": 991,
+      "class": "StaticShape",
+      "name": "Generator1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "Items",
+        "Generator1"
+      ],
+      "team_group": "team1",
+      "category": "power",
+      "position": [
+        -495.708,
+        -215.151,
+        206.75
+      ],
+      "rotation_source_euler": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "data_block": "Generator",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "False"
+      }
+    },
+    {
+      "id": "line-999",
+      "source_line": 999,
+      "class": "StaticShape",
+      "name": "solar1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "Items",
+        "solar1"
+      ],
+      "team_group": "team1",
+      "category": "power",
+      "position": [
+        -496.876,
+        -218.049,
+        218.0
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -0.939919
+      ],
+      "data_block": "SolarPanel",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "False"
+      }
+    },
+    {
+      "id": "line-1007",
+      "source_line": 1007,
+      "class": "StaticShape",
+      "name": "AmmoStation1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "Items",
+        "AmmoStation1"
+      ],
+      "team_group": "team1",
+      "category": "station",
+      "position": [
+        -470.16,
+        -232.375,
+        197.5
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -2.01968
+      ],
+      "data_block": "AmmoStation",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "False"
+      }
+    },
+    {
+      "id": "line-1015",
+      "source_line": 1015,
+      "class": "StaticShape",
+      "name": "AmmoStation1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "Items",
+        "AmmoStation1"
+      ],
+      "team_group": "team1",
+      "category": "station",
+      "position": [
+        -483.069,
+        -207.5,
+        183.0
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        1.11968
+      ],
+      "data_block": "AmmoStation",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "False"
+      }
+    },
+    {
+      "id": "line-1023",
+      "source_line": 1023,
+      "class": "StaticShape",
+      "name": "AmmoStation1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "Items",
+        "AmmoStation1"
+      ],
+      "team_group": "team1",
+      "category": "station",
+      "position": [
+        -472.341,
+        -206.405,
+        174.0
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -0.379969
+      ],
+      "data_block": "AmmoStation",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "False"
+      }
+    },
+    {
+      "id": "line-1031",
+      "source_line": 1031,
+      "class": "StaticShape",
+      "name": "InventoryStation1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "Items",
+        "InventoryStation1"
+      ],
+      "team_group": "team1",
+      "category": "station",
+      "position": [
+        -469.17,
+        -220.166,
+        211.25
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -2.05969
+      ],
+      "data_block": "InventoryStation",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "False"
+      }
+    },
+    {
+      "id": "line-1042",
+      "source_line": 1042,
+      "class": "StaticShape",
+      "name": "InventoryStation1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "Items",
+        "InventoryStation1"
+      ],
+      "team_group": "team1",
+      "category": "station",
+      "position": [
+        -461.325,
+        -213.165,
+        197.417
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -1.99969
+      ],
+      "data_block": "InventoryStation",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "False"
+      }
+    },
+    {
+      "id": "line-1053",
+      "source_line": 1053,
+      "class": "StaticShape",
+      "name": "InventoryStation1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "Items",
+        "InventoryStation1"
+      ],
+      "team_group": "team1",
+      "category": "station",
+      "position": [
+        -487.596,
+        -218.125,
+        183.0
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        1.17973
+      ],
+      "data_block": "InventoryStation",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "False"
+      }
+    },
+    {
+      "id": "line-1064",
+      "source_line": 1064,
+      "class": "StaticShape",
+      "name": "InventoryStation1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "Items",
+        "InventoryStation1"
+      ],
+      "team_group": "team1",
+      "category": "station",
+      "position": [
+        -481.786,
+        -227.184,
+        174.0
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        2.72294
+      ],
+      "data_block": "InventoryStation",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "False"
+      }
+    },
+    {
+      "id": "line-1075",
+      "source_line": 1075,
+      "class": "StaticShape",
+      "name": "CommandStation1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "Items",
+        "CommandStation1"
+      ],
+      "team_group": "team1",
+      "category": "station",
+      "position": [
+        -486.752,
+        -212.548,
+        188.0
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -1.99969
+      ],
+      "data_block": "CommandStation",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "False"
+      }
+    },
+    {
+      "id": "line-1083",
+      "source_line": 1083,
+      "class": "Turret",
+      "name": "PlasmaTurret1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "Items",
+        "PlasmaTurret1"
+      ],
+      "team_group": "team1",
+      "category": "turret",
+      "position": [
+        -429.672,
+        -211.764,
+        178.0
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -0.482557
+      ],
+      "data_block": "PlasmaTurret",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "False"
+      }
+    },
+    {
+      "id": "line-1096",
+      "source_line": 1096,
+      "class": "Turret",
+      "name": "MortarTurret1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "Items",
+        "MortarTurret1"
+      ],
+      "team_group": "team1",
+      "category": "turret",
+      "position": [
+        -490.079,
+        -203.272,
+        218.0
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -0.44498
+      ],
+      "data_block": "MortarTurret",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "False"
+      }
+    },
+    {
+      "id": "line-1107",
+      "source_line": 1107,
+      "class": "Sensor",
+      "name": "Sensor1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "Items",
+        "Sensor1"
+      ],
+      "team_group": "team1",
+      "category": "sensor",
+      "position": [
+        -473.942,
+        -218.267,
+        222.274
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -2.0317
+      ],
+      "data_block": "PulseSensor",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "False"
+      }
+    },
+    {
+      "id": "line-1116",
+      "source_line": 1116,
+      "class": "Turret",
+      "name": "IndoorTurret1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "Items",
+        "IndoorTurret1"
+      ],
+      "team_group": "team1",
+      "category": "turret",
+      "position": [
+        -492.055,
+        -209.271,
+        211.25
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -1.99973
+      ],
+      "data_block": "IndoorTurret",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "False"
+      }
+    },
+    {
+      "id": "line-1128",
+      "source_line": 1128,
+      "class": "InteriorShape",
+      "name": "BESfloatingpad1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "Items",
+        "BESfloatingpad1"
+      ],
+      "team_group": "team1",
+      "category": "structure_origin",
+      "position": [
+        -398.528,
+        -184.288,
+        125.429
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -0.479972
+      ],
+      "asset_file": "BESfloatingPad.0.dis",
+      "source_properties": {
+        "iscontainer": 1
+      }
+    },
+    {
+      "id": "line-1135",
+      "source_line": 1135,
+      "class": "InteriorShape",
+      "name": "BESfloatingpad1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "Items",
+        "BESfloatingpad1"
+      ],
+      "team_group": "team1",
+      "category": "structure_origin",
+      "position": [
+        -420.0,
+        -180.81,
+        145.0
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -0.539971
+      ],
+      "asset_file": "BESfloatingPad.1.dis",
+      "source_properties": {
+        "iscontainer": 1
+      }
+    },
+    {
+      "id": "line-1142",
+      "source_line": 1142,
+      "class": "Item",
+      "name": "flag",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "Items",
+        "flag"
+      ],
+      "team_group": "team1",
+      "category": "flag",
+      "position": [
+        -466.907,
+        -221.125,
+        189.197
+      ],
+      "rotation_source_euler": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "data_block": "flag",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "False",
+        "count": 1
+      },
+      "home_position": [
+        -466.907,
+        -221.125,
+        189.194
+      ],
+      "home_position_basis": "originalPosition",
+      "serialized_match_state_ignored": [
+        "athome",
+        "carrier"
+      ]
+    },
+    {
+      "id": "line-1170",
+      "source_line": 1170,
+      "class": "Item",
+      "name": "RepairPack1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "Items",
+        "RepairPack1"
+      ],
+      "team_group": "team1",
+      "category": "pickup",
+      "position": [
+        -493.507,
+        -215.25,
+        189.0
+      ],
+      "rotation_source_euler": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "data_block": "repairpack",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "False",
+        "count": 1
+      }
+    },
+    {
+      "id": "line-1181",
+      "source_line": 1181,
+      "class": "Item",
+      "name": "RepairPack1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "Items",
+        "RepairPack1"
+      ],
+      "team_group": "team1",
+      "category": "pickup",
+      "position": [
+        -488.787,
+        -204.95,
+        189.0
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -0.0399971
+      ],
+      "data_block": "repairpack",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "False",
+        "count": 1
+      }
+    },
+    {
+      "id": "line-1193",
+      "source_line": 1193,
+      "class": "StaticShape",
+      "name": "YellowPanel1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "Items",
+        "Panels",
+        "YellowPanel1"
+      ],
+      "team_group": "team1",
+      "category": "static_object",
+      "position": [
+        -506.534,
+        -226.055,
+        184.0
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        2.65968
+      ],
+      "data_block": "YellowPanel",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "True"
+      }
+    },
+    {
+      "id": "line-1202",
+      "source_line": 1202,
+      "class": "StaticShape",
+      "name": "BluePanel1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "Items",
+        "Panels",
+        "BluePanel1"
+      ],
+      "team_group": "team1",
+      "category": "static_object",
+      "position": [
+        -487.025,
+        -187.881,
+        183.973
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -0.459971
+      ],
+      "data_block": "BluePanel",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "True"
+      }
+    },
+    {
+      "id": "line-1211",
+      "source_line": 1211,
+      "class": "StaticShape",
+      "name": "YellowPanel1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "Items",
+        "Panels",
+        "YellowPanel1"
+      ],
+      "team_group": "team1",
+      "category": "static_object",
+      "position": [
+        -491.633,
+        -218.828,
+        189.0
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        2.65963
+      ],
+      "data_block": "YellowPanel",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "True"
+      }
+    },
+    {
+      "id": "line-1220",
+      "source_line": 1220,
+      "class": "StaticShape",
+      "name": "BluePanel1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "Items",
+        "Panels",
+        "BluePanel1"
+      ],
+      "team_group": "team1",
+      "category": "static_object",
+      "position": [
+        -484.158,
+        -204.049,
+        189.0
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -0.479971
+      ],
+      "data_block": "BluePanel",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "True"
+      }
+    },
+    {
+      "id": "line-1229",
+      "source_line": 1229,
+      "class": "StaticShape",
+      "name": "DisplayV21",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "Items",
+        "Panels",
+        "DisplayV21"
+      ],
+      "team_group": "team1",
+      "category": "static_object",
+      "position": [
+        -472.539,
+        -210.514,
+        203.0
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -0.459971
+      ],
+      "data_block": "VTwoPanel",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "True"
+      }
+    },
+    {
+      "id": "line-1238",
+      "source_line": 1238,
+      "class": "StaticShape",
+      "name": "DisplayV21",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "Items",
+        "Panels",
+        "DisplayV21"
+      ],
+      "team_group": "team1",
+      "category": "static_object",
+      "position": [
+        -471.651,
+        -211.0,
+        203.0
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -0.479969
+      ],
+      "data_block": "VTwoPanel",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "True"
+      }
+    },
+    {
+      "id": "line-1247",
+      "source_line": 1247,
+      "class": "StaticShape",
+      "name": "DisplayH21",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "Items",
+        "Panels",
+        "DisplayH21"
+      ],
+      "team_group": "team1",
+      "category": "static_object",
+      "position": [
+        -469.412,
+        -212.132,
+        203.002
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -0.479971
+      ],
+      "data_block": "HTwoPanel",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "True"
+      }
+    },
+    {
+      "id": "line-1256",
+      "source_line": 1256,
+      "class": "StaticShape",
+      "name": "DisplayH11",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "Items",
+        "Panels",
+        "DisplayH11"
+      ],
+      "team_group": "team1",
+      "category": "static_object",
+      "position": [
+        -465.887,
+        -213.974,
+        203.012
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -0.479971
+      ],
+      "data_block": "HOnePanel",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "True"
+      }
+    },
+    {
+      "id": "line-1265",
+      "source_line": 1265,
+      "class": "StaticShape",
+      "name": "BluePanel1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "Items",
+        "Panels",
+        "BluePanel1"
+      ],
+      "team_group": "team1",
+      "category": "static_object",
+      "position": [
+        -464.75,
+        -217.424,
+        202.956
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -2.06292
+      ],
+      "data_block": "BluePanel",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "True"
+      }
+    },
+    {
+      "id": "line-1274",
+      "source_line": 1274,
+      "class": "StaticShape",
+      "name": "BluePanel1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "Items",
+        "Panels",
+        "BluePanel1"
+      ],
+      "team_group": "team1",
+      "category": "static_object",
+      "position": [
+        -469.534,
+        -226.75,
+        203.0
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -2.06292
+      ],
+      "data_block": "BluePanel",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "True"
+      }
+    },
+    {
+      "id": "line-1283",
+      "source_line": 1283,
+      "class": "StaticShape",
+      "name": "DisplayH11",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "Items",
+        "Panels",
+        "DisplayH11"
+      ],
+      "team_group": "team1",
+      "category": "static_object",
+      "position": [
+        -472.968,
+        -227.796,
+        203.0
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -0.45997
+      ],
+      "data_block": "HOnePanel",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "True"
+      }
+    },
+    {
+      "id": "line-1292",
+      "source_line": 1292,
+      "class": "StaticShape",
+      "name": "DisplayH21",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "Items",
+        "Panels",
+        "DisplayH21"
+      ],
+      "team_group": "team1",
+      "category": "static_object",
+      "position": [
+        -476.508,
+        -226.035,
+        203.0
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -0.45997
+      ],
+      "data_block": "HTwoPanel",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "True"
+      }
+    },
+    {
+      "id": "line-1301",
+      "source_line": 1301,
+      "class": "StaticShape",
+      "name": "DisplayV11",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "Items",
+        "Panels",
+        "DisplayV11"
+      ],
+      "team_group": "team1",
+      "category": "static_object",
+      "position": [
+        -478.765,
+        -224.91,
+        203.0
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -0.479971
+      ],
+      "data_block": "VOnePanel",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "True"
+      }
+    },
+    {
+      "id": "line-1310",
+      "source_line": 1310,
+      "class": "StaticShape",
+      "name": "DisplayV11",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "Items",
+        "Panels",
+        "DisplayV11"
+      ],
+      "team_group": "team1",
+      "category": "static_object",
+      "position": [
+        -479.661,
+        -224.465,
+        203.0
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -0.459969
+      ],
+      "data_block": "VOnePanel",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "True"
+      }
+    },
+    {
+      "id": "line-1319",
+      "source_line": 1319,
+      "class": "StaticShape",
+      "name": "DisplayH11",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "Items",
+        "Panels",
+        "DisplayH11"
+      ],
+      "team_group": "team1",
+      "category": "static_object",
+      "position": [
+        -490.954,
+        -209.927,
+        207.75
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        1.1197
+      ],
+      "data_block": "HOnePanel",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "True"
+      }
+    },
+    {
+      "id": "line-1328",
+      "source_line": 1328,
+      "class": "StaticShape",
+      "name": "DisplayV11",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "Items",
+        "Panels",
+        "DisplayV11"
+      ],
+      "team_group": "team1",
+      "category": "static_object",
+      "position": [
+        -494.5,
+        -211.019,
+        212.25
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        1.09972
+      ],
+      "data_block": "VOnePanel",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "True"
+      }
+    },
+    {
+      "id": "line-1337",
+      "source_line": 1337,
+      "class": "StaticShape",
+      "name": "DisplayV11",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "Items",
+        "Panels",
+        "DisplayV11"
+      ],
+      "team_group": "team1",
+      "category": "static_object",
+      "position": [
+        -492.067,
+        -206.631,
+        212.254
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        1.09972
+      ],
+      "data_block": "VOnePanel",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "True"
+      }
+    },
+    {
+      "id": "line-1346",
+      "source_line": 1346,
+      "class": "StaticShape",
+      "name": "BluePanel1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "Items",
+        "Panels",
+        "BluePanel1"
+      ],
+      "team_group": "team1",
+      "category": "static_object",
+      "position": [
+        -493.293,
+        -208.812,
+        212.25
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        1.07972
+      ],
+      "data_block": "BluePanel",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "True"
+      }
+    },
+    {
+      "id": "line-1355",
+      "source_line": 1355,
+      "class": "StaticShape",
+      "name": "YellowPanel1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "Items",
+        "Panels",
+        "YellowPanel1"
+      ],
+      "team_group": "team1",
+      "category": "static_object",
+      "position": [
+        -481.697,
+        -190.566,
+        184.0
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -0.459983
+      ],
+      "data_block": "YellowPanel",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "True"
+      }
+    },
+    {
+      "id": "line-1363",
+      "source_line": 1363,
+      "class": "StaticShape",
+      "name": "DisplayH21",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "Items",
+        "Panels",
+        "DisplayH21"
+      ],
+      "team_group": "team1",
+      "category": "static_object",
+      "position": [
+        -501.25,
+        -228.934,
+        183.98
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -0.479983
+      ],
+      "data_block": "HTwoPanel",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "True"
+      }
+    },
+    {
+      "id": "line-1372",
+      "source_line": 1372,
+      "class": "InteriorShape",
+      "name": "DSscargo21",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "Items",
+        "DSscargo21"
+      ],
+      "team_group": "team1",
+      "category": "structure_origin",
+      "position": [
+        -466.908,
+        -221.172,
+        188.0
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -0.419972
+      ],
+      "asset_file": "DSScargo2.0.dis",
+      "source_properties": {
+        "iscontainer": 0
+      }
+    },
+    {
+      "id": "line-1383",
+      "source_line": 1383,
+      "class": "Marker",
+      "name": "Marker1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "Items",
+        "Lower Elevator",
+        "Path1",
+        "Marker1"
+      ],
+      "team_group": "team1",
+      "category": "path_marker",
+      "position": [
+        -462.824,
+        -224.302,
+        182.035
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -2.03977
+      ],
+      "data_block": "PathMarker"
+    },
+    {
+      "id": "line-1389",
+      "source_line": 1389,
+      "class": "Marker",
+      "name": "Marker1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "Items",
+        "Lower Elevator",
+        "Path1",
+        "Marker1"
+      ],
+      "team_group": "team1",
+      "category": "path_marker",
+      "position": [
+        -462.825,
+        -224.303,
+        196.5
+      ],
+      "rotation_source_euler": [
+        0.0,
+        0.0,
+        -2.03977
+      ],
+      "data_block": "PathMarker"
+    },
+    {
+      "id": "line-1396",
+      "source_line": 1396,
+      "class": "Moveable",
+      "name": "elevator_8x41",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "Items",
+        "Lower Elevator",
+        "elevator_8x41"
+      ],
+      "team_group": "team1",
+      "category": "moving_object",
+      "position": [
+        -462.824,
+        -224.302,
+        182.035
+      ],
+      "rotation_source_euler": [
+        0.0,
+        0.0,
+        -2.03977
+      ],
+      "data_block": "elevator8x4",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "False"
+      }
+    },
+    {
+      "id": "line-1409",
+      "source_line": 1409,
+      "class": "Trigger",
+      "name": "GroupTrigger1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "Items",
+        "Lower Elevator",
+        "GroupTrigger1"
+      ],
+      "team_group": "team1",
+      "category": "trigger",
+      "position": [
+        -463.5,
+        -229.644,
+        184.075
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -0.459983
+      ],
+      "data_block": "GroupTrigger",
+      "source_properties": {
+        "boundingbox": "-1 -1 -1 1 1 1",
+        "issphere": "True"
+      }
+    },
+    {
+      "id": "line-1417",
+      "source_line": 1417,
+      "class": "Trigger",
+      "name": "GroupTrigger1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "Items",
+        "Lower Elevator",
+        "GroupTrigger1"
+      ],
+      "team_group": "team1",
+      "category": "trigger",
+      "position": [
+        -458.843,
+        -220.585,
+        184.206
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        -0.479983
+      ],
+      "data_block": "GroupTrigger",
+      "source_properties": {
+        "boundingbox": "-1 -1 -1 1 1 1",
+        "issphere": "True"
+      }
+    },
+    {
+      "id": "line-1430",
+      "source_line": 1430,
+      "class": "Marker",
+      "name": "Marker1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "Items",
+        "Upper Elevator",
+        "Path1",
+        "Marker1"
+      ],
+      "team_group": "team1",
+      "category": "path_marker",
+      "position": [
+        -467.626,
+        -221.875,
+        201.504
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        1.09978
+      ],
+      "data_block": "PathMarker"
+    },
+    {
+      "id": "line-1436",
+      "source_line": 1436,
+      "class": "Marker",
+      "name": "Marker1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "Items",
+        "Upper Elevator",
+        "Path1",
+        "Marker1"
+      ],
+      "team_group": "team1",
+      "category": "path_marker",
+      "position": [
+        -467.625,
+        -221.875,
+        206.25
+      ],
+      "rotation_source_euler": [
+        0.0,
+        -0.0,
+        1.09975
+      ],
+      "data_block": "PathMarker"
+    },
+    {
+      "id": "line-1443",
+      "source_line": 1443,
+      "class": "Moveable",
+      "name": "elevator_6x51",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "Items",
+        "Upper Elevator",
+        "elevator_6x51"
+      ],
+      "team_group": "team1",
+      "category": "moving_object",
+      "position": [
+        -467.626,
+        -221.875,
+        201.504
+      ],
+      "rotation_source_euler": [
+        0.0,
+        0.0,
+        1.09978
+      ],
+      "data_block": "elevator6x5",
+      "source_properties": {
+        "destroyable": "True",
+        "deleteondestroy": "False"
+      }
+    },
+    {
+      "id": "line-1457",
+      "source_line": 1457,
+      "class": "Marker",
+      "name": "Map Marker1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "Map Marker1"
+      ],
+      "team_group": "team1",
+      "category": "map_marker",
+      "position": [
+        -479.0,
+        -215.0,
+        174.0
+      ],
+      "rotation_source_euler": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "data_block": "MapMarker"
+    },
+    {
+      "id": "line-1463",
+      "source_line": 1463,
+      "class": "InteriorShape",
+      "name": "acommand1",
+      "group_path": [
+        "MissionGroup",
+        "Teams",
+        "team1",
+        "acommand1"
+      ],
+      "team_group": "team1",
+      "category": "structure_origin",
+      "position": [
+        -479.876,
+        -215.625,
+        174.0
+      ],
+      "rotation_source_euler": [
+        0.0,
+        0.0,
+        -2.04178
+      ],
+      "asset_file": "acommand.1.dis",
+      "source_properties": {
+        "iscontainer": 1
+      }
+    },
+    {
+      "id": "line-1474",
+      "source_line": 1474,
+      "class": "Marker",
+      "name": "Drop Point1",
+      "group_path": [
+        "MissionGroup",
+        "ObserverDropPoints",
+        "Drop Point1"
+      ],
+      "team_group": null,
+      "category": "observer",
+      "position": [
+        -354.162,
+        -162.0,
+        207.125
+      ],
+      "rotation_source_euler": [
+        -0.392168,
+        0.0,
+        2.1981
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "ObserverDropPoints"
+    },
+    {
+      "id": "line-1480",
+      "source_line": 1480,
+      "class": "Marker",
+      "name": "Drop Point1",
+      "group_path": [
+        "MissionGroup",
+        "ObserverDropPoints",
+        "Drop Point1"
+      ],
+      "team_group": null,
+      "category": "observer",
+      "position": [
+        -269.217,
+        -113.165,
+        206.097
+      ],
+      "rotation_source_euler": [
+        -0.410166,
+        0.0,
+        -2.50861
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "ObserverDropPoints"
+    },
+    {
+      "id": "line-1486",
+      "source_line": 1486,
+      "class": "Marker",
+      "name": "Drop Point1",
+      "group_path": [
+        "MissionGroup",
+        "ObserverDropPoints",
+        "Drop Point1"
+      ],
+      "team_group": null,
+      "category": "observer",
+      "position": [
+        -193.626,
+        -206.396,
+        199.397
+      ],
+      "rotation_source_euler": [
+        -0.37416,
+        -0.0,
+        -2.07585
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "ObserverDropPoints"
+    },
+    {
+      "id": "line-1492",
+      "source_line": 1492,
+      "class": "Marker",
+      "name": "Drop Point1",
+      "group_path": [
+        "MissionGroup",
+        "ObserverDropPoints",
+        "Drop Point1"
+      ],
+      "team_group": null,
+      "category": "observer",
+      "position": [
+        -171.04,
+        -218.592,
+        217.198
+      ],
+      "rotation_source_euler": [
+        -0.30777,
+        0.0,
+        0.81468
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "ObserverDropPoints"
+    },
+    {
+      "id": "line-1498",
+      "source_line": 1498,
+      "class": "Marker",
+      "name": "Drop Point1",
+      "group_path": [
+        "MissionGroup",
+        "ObserverDropPoints",
+        "Drop Point1"
+      ],
+      "team_group": null,
+      "category": "observer",
+      "position": [
+        -163.381,
+        -213.296,
+        221.581
+      ],
+      "rotation_source_euler": [
+        -0.283767,
+        -0.0,
+        1.04896
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "ObserverDropPoints"
+    },
+    {
+      "id": "line-1504",
+      "source_line": 1504,
+      "class": "Marker",
+      "name": "Drop Point1",
+      "group_path": [
+        "MissionGroup",
+        "ObserverDropPoints",
+        "Drop Point1"
+      ],
+      "team_group": null,
+      "category": "observer",
+      "position": [
+        -501.0,
+        -222.643,
+        214.718
+      ],
+      "rotation_source_euler": [
+        -0.311765,
+        0.0,
+        -1.17501
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "ObserverDropPoints"
+    },
+    {
+      "id": "line-1510",
+      "source_line": 1510,
+      "class": "Marker",
+      "name": "Drop Point1",
+      "group_path": [
+        "MissionGroup",
+        "ObserverDropPoints",
+        "Drop Point1"
+      ],
+      "team_group": null,
+      "category": "observer",
+      "position": [
+        -495.0,
+        -219.75,
+        210.566
+      ],
+      "rotation_source_euler": [
+        -0.337766,
+        0.0,
+        -1.21058
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "ObserverDropPoints"
+    },
+    {
+      "id": "line-1516",
+      "source_line": 1516,
+      "class": "Marker",
+      "name": "Drop Point1",
+      "group_path": [
+        "MissionGroup",
+        "ObserverDropPoints",
+        "Drop Point1"
+      ],
+      "team_group": null,
+      "category": "observer",
+      "position": [
+        -473.875,
+        -227.221,
+        191.875
+      ],
+      "rotation_source_euler": [
+        -0.348185,
+        0.0,
+        0.34671
+      ],
+      "data_block": "DropPointMarker",
+      "spawn_group": "ObserverDropPoints"
+    }
+  ]
+}
