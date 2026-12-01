@@ -1,8 +1,12 @@
-import { HOME, ENEMY, heightAt } from './terrain.js';
+import { HOME_FLAG, ENEMY_FLAG, heightAt } from './terrain.js';
 import { ARMOURS, createPlayer, stepPlayer, FIXED_DT } from './physics.js';
 import { beginCombatTick, endCombatTick } from './combat.js';
 import { rechargeRate } from './resources.js';
 import { PRACTICE_TARGET_HP } from './weapons.js';
+import {
+  bases, boundary as boundaryRules, practiceTargets,
+  outsideMission, inTerrainEdgeBand, inStartRegion,
+} from './levels/relay-valley.js';
 
 /** All objective/combat rules use simulation coordinates, never camera interpolation. */
 export function pointSegmentDistanceSquared(point, a, b) {
@@ -22,7 +26,9 @@ export function createGame() {
     tick: 0, simTime: 0, projectiles: [], events: [],
     jetFraction: 0, shieldAbsorbed: false,
     lastRejectReason: '', lastRejectAt: -Infinity,
-    targets: [[-256, -25], [-218, 24], [-88, -88], [145, 72], [286, -30]].map(([x, z], id) => ({
+    boundaryTime: boundaryRules.countdownSeconds,
+    outsideMission: false,
+    targets: practiceTargets.map(({ x, z }, id) => ({
       id, position: { x, y: heightAt(x, z) + 5, z }, radius: 3.7, respawn: 0,
       hp: PRACTICE_TARGET_HP, maxHp: PRACTICE_TARGET_HP, kind: 'practice', teamId: null,
     })),
@@ -46,17 +52,61 @@ function frozen(game, player) {
   return game.phase === 'complete' || game.phase === 'failed' || player.alive === false;
 }
 
+function failBoundary(game, player, cause) {
+  if (player.alive === false || game.phase === 'failed' || game.phase === 'complete') return;
+  player.alive = false;
+  player.hp = 0;
+  player.jetting = false;
+  player.shieldActive = false;
+  player.spin = 0;
+  if (player.medkit) {
+    player.medkit = null;
+    game.events.push({ type: 'medkit_interrupted', tick: game.tick, reason: 'death' });
+  }
+  game.phase = 'failed';
+  game.events.push({ type: 'player_died', tick: game.tick, cause, position: { ...player.position } });
+}
+
+/**
+ * Mission square and the outer terrain band. Horizontal position only:
+ * height never counts as inside. A completed run is left complete.
+ */
+function stepBoundary(game, player, dt) {
+  if (game.phase === 'complete' || game.phase === 'failed' || player.alive === false) return;
+  const { x, z } = player.position;
+  const outside = outsideMission(x, z);
+  const edge = inTerrainEdgeBand(x, z);
+  game.outsideMission = outside || edge;
+  if ((outside || edge) && game.phase === 'carrying' && boundaryRules.flagOnLeave === 'return-to-stand') {
+    game.phase = 'outbound';
+    game.events.push({ type: 'flag_returned', tick: game.tick });
+  }
+  if (edge) {
+    failBoundary(game, player, 'terrain-edge');
+    return;
+  }
+  if (outside) {
+    game.boundaryTime = Math.max(0, game.boundaryTime - dt);
+    if (game.boundaryTime <= 0) failBoundary(game, player, 'boundary');
+    return;
+  }
+  const full = boundaryRules.countdownSeconds;
+  if (game.boundaryTime < full) {
+    game.boundaryTime = Math.min(full, game.boundaryTime + boundaryRules.refillPerSecond * dt);
+  }
+}
+
 function applyObjectives(game, player, previous, dt) {
   const position = player.position;
-  if (game.phase === 'ready' && Math.hypot(position.x - HOME.x, position.z - HOME.z, position.y - heightAt(HOME.x, HOME.z)) > 12) {
+  if (game.phase === 'ready' && !inStartRegion(bases.home, position.x, position.z)) {
     game.phase = 'outbound';
     game.events.push({ type: 'depart' });
   }
   if (game.phase === 'outbound' || game.phase === 'carrying') game.elapsed += dt;
-  if (game.phase === 'outbound' && pointSegmentDistanceSquared(flagPosition(ENEMY), previous, position) < 81) {
+  if (game.phase === 'outbound' && pointSegmentDistanceSquared(flagPosition(ENEMY_FLAG), previous, position) < 81) {
     game.phase = 'carrying';
     game.events.push({ type: 'pickup' });
-  } else if (game.phase === 'carrying' && pointSegmentDistanceSquared(flagPosition(HOME), previous, position) < 81) {
+  } else if (game.phase === 'carrying' && pointSegmentDistanceSquared(flagPosition(HOME_FLAG), previous, position) < 81) {
     game.phase = 'complete';
     game.events.push({ type: 'complete', elapsed: game.elapsed });
   }
@@ -75,6 +125,7 @@ export function stepGame(game, player, input, previousPosition, eyeHeight, dt) {
   beginCombatTick(game, player, input, dt, eyeHeight);
   if (!frozen(game, player)) endCombatTick(game, player, dt, { start, end: player.position });
   if (!frozen(game, player)) applyObjectives(game, player, start, dt);
+  if (!frozen(game, player)) stepBoundary(game, player, dt);
   return game;
 }
 
@@ -98,12 +149,13 @@ export function stepSimulation(game, player, input = {}, dt = FIXED_DT) {
   }
   if (player.recovering) return game;
   if (!frozen(game, player)) endCombatTick(game, player, dt, { start, end: player.position });
+  if (!frozen(game, player)) applyObjectives(game, player, start, dt);
+  if (!frozen(game, player)) stepBoundary(game, player, dt);
   const jetHeld = Boolean(input.jet);
   const shieldBusy = player.shieldActive || game.shieldAbsorbed;
   if (!jetHeld && !shieldBusy && player.alive !== false && game.phase !== 'failed' && game.phase !== 'complete') {
     player.energy = Math.min(1, player.energy + rechargeRate(armour, player.pack) * dt);
   }
-  if (!frozen(game, player)) applyObjectives(game, player, start, dt);
   return game;
 }
 

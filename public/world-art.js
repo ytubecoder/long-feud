@@ -1,4 +1,5 @@
 import * as THREE from './vendor/three.module.js';
+import { presentation } from './levels/relay-valley.js';
 
 /** Presentation only. These values never feed terrain contact or movement rules. */
 export const WORLD_ART = Object.freeze({
@@ -16,13 +17,8 @@ export const WORLD_ART = Object.freeze({
   enemy: 0xffbc72,
 });
 
-const seeded = n => {
-  const value = Math.sin(n * 127.1 + 311.7) * 43758.5453123;
-  return value - Math.floor(value);
-};
-
-function addSky(scene) {
-  const geometry = new THREE.SphereGeometry(3800, 32, 16);
+function addSky(scene, radius) {
+  const geometry = new THREE.SphereGeometry(radius, 32, 16);
   const positions = geometry.attributes.position;
   const colours = new Float32Array(positions.count * 3);
   const horizon = new THREE.Color(WORLD_ART.skyHorizon);
@@ -30,7 +26,7 @@ function addSky(scene) {
   const below = new THREE.Color(WORLD_ART.terrainRock);
   const colour = new THREE.Color();
   for (let i = 0; i < positions.count; i++) {
-    const y = positions.getY(i) / 3800;
+    const y = positions.getY(i) / radius;
     colour.copy(horizon).lerp(y > 0 ? high : below, Math.min(1, Math.abs(y) * (y > 0 ? 1.4 : 2)));
     colour.toArray(colours, i * 3);
   }
@@ -42,80 +38,82 @@ function addSky(scene) {
   sky.userData.role = 'sky';
   sky.renderOrder = -1000;
   scene.add(sky);
+  return sky;
 }
 
-/** Exterior ground begins at the existing boundary; no playable terrain is replaced. */
-function addExteriorGround(scene, worldSize, heightAt) {
+/**
+ * Placeholder ridge outside the terrain square. The inner ring sits on the
+ * perimeter samples so the seam has no gap and no interior overlap.
+ * Later rings step outward along the radial and rise, then fall away.
+ */
+function addPlaceholderRidge(scene, worldSize, heightAt) {
   const half = worldSize / 2;
-  const outer = 3000;
-  const floor = -40;
-  const group = new THREE.Group();
-  group.name = 'Exterior ground / beyond movement bounds';
-  group.userData.role = 'exterior-ground';
-  const material = new THREE.MeshStandardMaterial({ color: '#8a7f91', roughness: 1 });
-  const rectangle = (width, depth, x, z, name) => {
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, depth), material);
-    mesh.name = name;
-    mesh.rotation.x = -Math.PI / 2;
-    mesh.position.set(x, floor, z);
-    group.add(mesh);
+  const step = 32;
+  const distances = [0, 40, 120, 240, 420, 680];
+  const lifts = [0, 8, 28, 70, 90, 50];
+  const perimeter = [];
+  const pushEdge = (x0, z0, x1, z1) => {
+    const count = Math.round(Math.hypot(x1 - x0, z1 - z0) / step);
+    for (let i = 0; i < count; i++) {
+      const t = i / count;
+      perimeter.push({ x: x0 + (x1 - x0) * t, z: z0 + (z1 - z0) * t });
+    }
   };
-  rectangle(outer - half, worldSize, (outer + half) / 2, 0, 'East mineral plain');
-  rectangle(outer - half, worldSize, -(outer + half) / 2, 0, 'West mineral plain');
-  rectangle(outer * 2, outer - half, 0, (outer + half) / 2, 'South mineral plain');
-  rectangle(outer * 2, outer - half, 0, -(outer + half) / 2, 'North mineral plain');
-
-  // A vertical skirt joins the exact heightfield edge to the exterior plain. It
-  // stays on the boundary, beyond the controller's inset horizontal limit.
-  const positions = [], indices = [];
-  const samples = worldSize / 4;
-  for (let side = 0; side < 4; side++) {
-    const start = positions.length / 3;
-    for (let i = 0; i <= samples; i++) {
-      const value = -half + worldSize * i / samples;
-      const x = side === 0 ? half : side === 1 ? -half : value;
-      const z = side === 2 ? half : side === 3 ? -half : value;
-      positions.push(x, heightAt(x, z), z, x, floor, z);
-      if (i < samples) {
-        const a = start + i * 2;
-        indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
-      }
+  pushEdge(half, -half, half, half);
+  pushEdge(half, half, -half, half);
+  pushEdge(-half, half, -half, -half);
+  pushEdge(-half, -half, half, -half);
+  const rings = distances.length;
+  const positions = new Float32Array(perimeter.length * rings * 3);
+  for (let i = 0; i < perimeter.length; i++) {
+    const point = perimeter[i];
+    const radial = Math.hypot(point.x, point.z) || 1;
+    const rx = point.x / radial;
+    const rz = point.z / radial;
+    const edgeY = heightAt(point.x, point.z);
+    for (let ring = 0; ring < rings; ring++) {
+      const offset = (i * rings + ring) * 3;
+      positions[offset] = point.x + rx * distances[ring];
+      positions[offset + 1] = edgeY + lifts[ring];
+      positions[offset + 2] = point.z + rz * distances[ring];
     }
   }
-  const skirtGeometry = new THREE.BufferGeometry();
-  skirtGeometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  skirtGeometry.setIndex(indices);
-  skirtGeometry.computeVertexNormals();
-  const skirt = new THREE.Mesh(skirtGeometry, new THREE.MeshStandardMaterial({
-    color: WORLD_ART.terrainRock, roughness: 1, side: THREE.DoubleSide,
-  }));
-  skirt.name = 'Heightfield boundary skirt';
-  skirt.userData.role = 'edge-skirt';
-  group.add(skirt);
-  scene.add(group);
-}
-
-function addMountains(scene, worldSize) {
-  const group = new THREE.Group();
-  group.name = 'Distant mineral peaks';
-  const geometry = new THREE.ConeGeometry(1, 1, 5);
-  const material = new THREE.MeshStandardMaterial({ color: '#81788e', roughness: 1, flatShading: true });
-  const squareRadius = worldSize / Math.SQRT2;
-  for (let i = 0; i < 34; i++) {
-    const angle = i / 34 * Math.PI * 2;
-    const radius = 130 + seeded(i + 20) * 140;
-    const height = 160 + seeded(i + 30) * 290;
-    // The entire base circle clears the playable square's circumscribed circle.
-    const distance = squareRadius + radius + 90 + seeded(i) * 320;
-    const mountain = new THREE.Mesh(geometry, material);
-    mountain.name = `Remote peak ${i + 1}`;
-    mountain.userData.role = 'solid-scenery';
-    mountain.scale.set(radius, height, radius);
-    mountain.position.set(Math.cos(angle) * distance, height / 2 - 40, Math.sin(angle) * distance);
-    mountain.rotation.y = seeded(i + 5) * Math.PI * 2;
-    group.add(mountain);
+  const indices = [];
+  const pushUp = (a, b, c) => {
+    const ax = positions[a * 3];
+    const ay = positions[a * 3 + 1];
+    const az = positions[a * 3 + 2];
+    const bx = positions[b * 3] - ax;
+    const by = positions[b * 3 + 1] - ay;
+    const bz = positions[b * 3 + 2] - az;
+    const cx = positions[c * 3] - ax;
+    const cy = positions[c * 3 + 1] - ay;
+    const cz = positions[c * 3 + 2] - az;
+    const ny = bz * cx - bx * cz;
+    if (ny >= 0) indices.push(a, b, c);
+    else indices.push(a, c, b);
+  };
+  for (let i = 0; i < perimeter.length; i++) {
+    const next = (i + 1) % perimeter.length;
+    for (let ring = 0; ring < rings - 1; ring++) {
+      const a = i * rings + ring;
+      const b = next * rings + ring;
+      const c = i * rings + ring + 1;
+      const d = next * rings + ring + 1;
+      pushUp(a, b, c);
+      pushUp(b, d, c);
+    }
   }
-  scene.add(group);
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  const ridge = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({
+    color: WORLD_ART.terrainRock, roughness: 1,
+  }));
+  ridge.name = 'Placeholder ridge / outside the terrain square';
+  ridge.userData.role = 'placeholder-ridge';
+  scene.add(ridge);
 }
 
 function taperedPier() {
@@ -136,13 +134,16 @@ function taperedPier() {
 }
 
 /** A remote working relay, inspired by plate 01. It has no gameplay collisions. */
-function addRelay(scene, worldSize) {
+function addRelay(scene, worldSize, heightAt) {
   const relay = new THREE.Group();
   relay.name = 'Quiet Works / remote relay landmark';
   relay.userData.role = 'solid-scenery';
-  // All local Z extents are within 100 m; after rotation the nearest face lies
-  // east of X=750, well beyond the current X=512 playable boundary.
-  relay.position.set(worldSize / 2 + 338, 0, 0);
+  // rotation.y = +PI/2 sends local +z toward world -x, so the near face
+  // (local z about +95) sits 95 m closer to the map than the group origin.
+  // half+420 keeps that face outside the terrain square. The group sits
+  // above the placeholder ridge rather than in the edge slope.
+  const half = worldSize / 2;
+  relay.position.set(half + 420, heightAt(half, 0) + 140, 0);
   relay.rotation.y = Math.PI / 2;
   const box = new THREE.BoxGeometry(1, 1, 1);
   const ceramic = new THREE.MeshStandardMaterial({ color: WORLD_ART.ceramic, roughness: .78, metalness: .1 });
@@ -207,18 +208,18 @@ function addRelay(scene, worldSize) {
 }
 
 export function addWorldArt(scene, { worldSize, heightAt }) {
-  scene.background = new THREE.Color(WORLD_ART.sky);
-  scene.fog = new THREE.FogExp2(WORLD_ART.sky, .0005);
-  const hemisphere = new THREE.HemisphereLight('#eadbda', '#5f536c', 1.7);
+  scene.background = new THREE.Color(presentation.haze.color);
+  scene.fog = new THREE.FogExp2(presentation.haze.color, presentation.haze.density);
+  const hemisphere = new THREE.HemisphereLight(presentation.fill.sky, presentation.fill.ground, presentation.fill.intensity);
   hemisphere.name = 'Warm sky / cool mineral fill';
-  const sun = new THREE.DirectionalLight('#ffe0b3', 2.25);
+  const sun = new THREE.DirectionalLight(presentation.sun.color, presentation.sun.intensity);
   sun.name = 'Low warm frontier sun';
-  sun.position.set(-650, 650, 360);
+  sun.position.set(presentation.sun.position.x, presentation.sun.position.y, presentation.sun.position.z);
   scene.add(hemisphere, sun);
-  addSky(scene);
-  addExteriorGround(scene, worldSize, heightAt);
-  addMountains(scene, worldSize);
-  addRelay(scene, worldSize);
+  const sky = addSky(scene, presentation.backdrop.skyRadius);
+  addPlaceholderRidge(scene, worldSize, heightAt);
+  addRelay(scene, worldSize, heightAt);
+  return { sky };
 }
 
 /** Original first-person shell study; does not alter weapon simulation. */

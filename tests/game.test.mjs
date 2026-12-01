@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame, resetGame, stepGame, flagPosition } from '../public/game.js';
 import { createPlayer, FIXED_DT, ARMOURS } from '../public/physics.js';
-import { HOME, ENEMY } from '../public/terrain.js';
+import { HOME, ENEMY, HOME_FLAG, ENEMY_FLAG } from '../public/terrain.js';
 
 const eyeHeight = ARMOURS.light.eyeHeight;
 const still = { fire: false, yaw: -Math.PI / 2, pitch: 0 };
@@ -12,7 +12,7 @@ function stepAt(game, player, position, previous = position, input = still, dt =
   return stepGame(game, player, input, { ...previous }, eyeHeight, dt);
 }
 
-test('exercise remains ready on the home pad and starts on departure', () => {
+test('exercise remains ready inside the home start region and starts on departure', () => {
   const game = createGame();
   const player = createPlayer();
   stepAt(game, player, player.position);
@@ -21,6 +21,10 @@ test('exercise remains ready on the home pad and starts on departure', () => {
 
   const start = { ...player.position };
   stepAt(game, player, { ...start, x: start.x + 13 }, start);
+  assert.equal(game.phase, 'ready');
+  assert.equal(game.elapsed, 0);
+
+  stepAt(game, player, { ...start, x: -860, z: 80 }, start);
   assert.equal(game.phase, 'outbound');
   assert.equal(game.elapsed, FIXED_DT);
   assert.ok(game.events.some(event => event.type === 'depart'));
@@ -30,12 +34,12 @@ test('passing high above the enemy or home standard does not collect or capture'
   const game = createGame();
   const player = createPlayer();
   game.phase = 'outbound';
-  const enemy = flagPosition(ENEMY);
+  const enemy = flagPosition(ENEMY_FLAG);
   stepAt(game, player, { ...enemy, x: enemy.x + 20, y: enemy.y + 80 }, { ...enemy, x: enemy.x - 20, y: enemy.y + 80 });
   assert.equal(game.phase, 'outbound');
 
   game.phase = 'carrying';
-  const home = flagPosition(HOME);
+  const home = flagPosition(HOME_FLAG);
   stepAt(game, player, { ...home, x: home.x + 20, y: home.y + 80 }, { ...home, x: home.x - 20, y: home.y + 80 });
   assert.equal(game.phase, 'carrying');
 });
@@ -44,7 +48,7 @@ test('swept proximity collects the enemy standard even with endpoints outside it
   const game = createGame();
   const player = createPlayer();
   game.phase = 'outbound';
-  const flag = flagPosition(ENEMY);
+  const flag = flagPosition(ENEMY_FLAG);
   stepAt(game, player, { ...flag, x: flag.x + 20 }, { ...flag, x: flag.x - 20 });
   assert.equal(game.phase, 'carrying');
   assert.ok(game.events.some(event => event.type === 'pickup'));
@@ -55,7 +59,7 @@ test('swept return captures once and freezes the completion timer', () => {
   const player = createPlayer();
   game.phase = 'carrying';
   game.elapsed = 12;
-  const flag = flagPosition(HOME);
+  const flag = flagPosition(HOME_FLAG);
   stepAt(game, player, { ...flag, x: flag.x + 20 }, { ...flag, x: flag.x - 20 });
   assert.equal(game.phase, 'complete');
   assert.equal(game.events.filter(event => event.type === 'complete').length, 1);
@@ -95,6 +99,23 @@ test('a fired projectile hits a visible nearby target and starts its respawn tim
   assert.ok(target.respawn > 0);
   assert.equal(game.projectiles.length, 0);
   assert.ok(game.events.some(event => event.type === 'damage_applied' && event.kind === 'practice'));
+});
+
+test('flag stands are at x = ±900, distinct from the spawn pads, and a carry to the home stand completes the run', () => {
+  assert.equal(HOME_FLAG.x, -900);
+  assert.equal(HOME_FLAG.z, 0);
+  assert.equal(ENEMY_FLAG.x, 900);
+  assert.equal(ENEMY_FLAG.z, 0);
+  assert.ok(Math.hypot(HOME.x - HOME_FLAG.x, HOME.z - HOME_FLAG.z) > 1);
+  assert.ok(Math.hypot(ENEMY.x - ENEMY_FLAG.x, ENEMY.z - ENEMY_FLAG.z) > 1);
+  const game = createGame();
+  const player = createPlayer();
+  game.phase = 'carrying';
+  game.elapsed = 40;
+  const flag = flagPosition(HOME_FLAG);
+  stepAt(game, player, { ...flag, x: flag.x + 20 }, { ...flag, x: flag.x - 20 });
+  assert.equal(game.phase, 'complete');
+  assert.ok(game.events.some(event => event.type === 'complete'));
 });
 
 test('projectiles expire after their maximum lifetime', () => {

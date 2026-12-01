@@ -2,7 +2,7 @@
  * Projectile flight, swept collision, one-evaluation blasts, medkits and death.
  * Plain data only: no renderer and no DOM. Repair and medical use is not implemented.
  */
-import { WORLD_SIZE, GRID_SPACING, heightAt, normalAt, getTerrainMeshData } from './terrain.js';
+import { WORLD_SIZE, GRID_SPACING, heightAt, normalAt, terrainTrianglesInCellRange } from './terrain.js';
 import {
   SUITS, WEAPONS, MEDKIT, MUZZLE, LIMITS, SEPARATION_SPEED, SURFACE_BIAS, PRACTICE_TARGET_HP,
   SHIELD, REST_SPEED, SUPPORT_DOT, chaingunDirection,
@@ -109,22 +109,7 @@ function cellRange(a, b, margin) {
 }
 
 function terrainTriangles(range) {
-  const { positions, indices } = getTerrainMeshData();
-  const triangles = [];
-  for (let j = range.j0; j <= range.j1; j++) {
-    for (let i = range.i0; i <= range.i1; i++) {
-      const base = (j * CELLS + i) * 6;
-      for (let t = 0; t < 2; t++) {
-        const verts = [];
-        for (let k = 0; k < 3; k++) {
-          const index = indices[base + t * 3 + k] * 3;
-          verts.push({ x: positions[index], y: positions[index + 1], z: positions[index + 2] });
-        }
-        triangles.push({ verts, id: `terrain:${j}:${i}:${t}` });
-      }
-    }
-  }
-  return triangles;
+  return terrainTrianglesInCellRange(range.i0, range.j0, range.i1, range.j1);
 }
 
 function pointInTriangle(p, a, b, c, normal) {
