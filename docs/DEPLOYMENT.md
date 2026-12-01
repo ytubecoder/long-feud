@@ -25,9 +25,11 @@ Live browser checks confirmed that the game entry point loads, its WebGL fallbac
 
 ## Relay Valley next-build package
 
-The local package adds three Relay Valley concept paintings, eleven original sound assets and their runtime, direct grounded walking, and the specifications linked from [NEXT_BUILD.md](NEXT_BUILD.md). Its local automated and browser checks are recorded in [HANDOFF.md](HANDOFF.md). Publication is pending an authenticated Git transport that preserves the separate automation author and committer. The GitHub connector does not expose either identity field, so it is not used to create this commit.
+**Published and verified on 1 December 2026.** Commit [`8d5fafe`](https://github.com/ytubecoder/long-feud/commit/8d5fafe8a5cf60891981c91e37256be3a580cc0d) adds three Relay Valley concept paintings, eleven original sound assets and their runtime, direct grounded walking, and the specifications linked from [NEXT_BUILD.md](NEXT_BUILD.md). Both author and committer are **Long Feud Agent <long-feud-agent@users.noreply.github.com>**.
 
-After pushing the prepared commit, verify the workflow for that exact SHA and the hosted `/art/` and `/audio/` pages. A local preview is not evidence of production deployment.
+[GitHub Actions run 46653725935](https://github.com/ytubecoder/long-feud/actions/runs/46653725935) passed its test and deploy jobs for that exact commit. Hosted browser checks confirmed all eight gallery images loaded at 1,672 × 941 pixels, including the three new Relay Valley paintings. The audio audition page played and stopped the skiing loop with no media error. The three new hosted PNGs and the five core handoff/specification documents at the published commit matched local bytes by SHA-256.
+
+Local automated and browser checks, including their limits, are recorded in [HANDOFF.md](HANDOFF.md). The map transformation and HP/equipment/combat systems remain specified work; this publication does not establish a successful 3D playtest or subjective audio review.
 
 ## One-time GitHub Pages setup
 

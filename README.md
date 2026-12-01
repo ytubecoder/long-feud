@@ -16,9 +16,9 @@ An original browser FPS prototype inspired by the outdoor scale, jump jets and m
 
 **Illustrated lore guide:** <https://ytubecoder.github.io/long-feud/lore/>
 
-**Sound audition page:** `public/audio/index.html` (included in the next package; hosted at `/long-feud/audio/` after publication).
+**Sound audition page:** <https://ytubecoder.github.io/long-feud/audio/>
 
-The site is live on GitHub Pages. The [art-integration deployment](https://github.com/ytubecoder/long-feud/actions/runs/46629926590) passed both test and deploy jobs on 1 December 2026. That deployment's hosted lore guide and five gallery images were checked in the browser; the game entry point also loads its WebGL fallback when graphics acceleration is unavailable. See [deployment status and verification limits](docs/DEPLOYMENT.md).
+The site is live on GitHub Pages. The [Relay Valley art/audio deployment](https://github.com/ytubecoder/long-feud/actions/runs/46653725935) passed both test and deploy jobs on 1 December 2026 for commit [`8d5fafe`](https://github.com/ytubecoder/long-feud/commit/8d5fafe8a5cf60891981c91e37256be3a580cc0d). All eight gallery images loaded in the hosted browser, including the three new Relay Valley paintings; the sound audition page played and stopped the skiing loop without a media error. See [deployment status and verification limits](docs/DEPLOYMENT.md).
 
 The repository's **`public/` directory is the complete public site**. GitHub Pages publishes its contents at the site root; `/public` does not appear in the browser URL. The workflow uploads only that directory. Design documents, tests and developer tools stay outside the published site.
 
@@ -26,7 +26,13 @@ The repository's **`public/` directory is the complete public site**. GitHub Pag
 
 Cross a 1,024 m valley, recover the amber enemy standard and return it to the cyan home outpost. Ski the slopes, pulse rechargeable jets, switch between three suit weights, and shoot practice targets. The outposts are about 680 m apart.
 
-**Next coding-agent assignment:** [docs/NEXT_BUILD.md](docs/NEXT_BUILD.md). Milestones A and B are in the solo exercise: HP, a normalised energy pool, the personal medkit, death and restart, and a health-cost disc jump. Stations, refit, chaingun, grenade, mortar, support tools, Shield Pack and the Relay Valley art transformation remain specified work. Keys 1, 2 and 3 still switch suit and restart. Publication is pending an authenticated Git push that preserves the separate automation identity.
+**Next coding-agent assignment:** [docs/NEXT_BUILD.md](docs/NEXT_BUILD.md). Milestones A and B are in the solo exercise: HP, a normalised energy pool, the personal medkit, death and restart, and a health-cost disc jump. Stations, refit, chaingun, grenade, mortar, support tools, Shield Pack and the Relay Valley art transformation remain specified work. Keys 1, 2 and 3 still switch suit and restart.
+
+**Future-map research:** [five Tribes 1 map dossiers](docs/inspiration-maps/README.md) include measured coordinates, diagrams and future reconstruction briefs for Broadside, Snowblind, Stonehenge, Dangerous Crossing and Raindance. This material prepares later work; it does not add those maps to the current demo.
+
+The [map-items reference](docs/map-items/README.md) documents stations, class changes, generators, solar panels, defenses, deployables and their damage, power and repair interactions. It supplies the historical equipment behavior needed to interpret those map placements.
+
+The [weapons and equipment reference](docs/weapons/README.md) covers the complete original arsenal, throwable grenades, mines, beacons, targeting lasers, packs and recovery. It audits existing runtime/spec coverage and defines a later expansion brief, including the requested laser-finder Haddaway cue.
 
 This is a **solo movement and flag-return exercise**. Multiplayer CTF, enemy combatants, base power, repairs, deployables and vehicles are later milestones. Skiing is a tunable approximation; original Tribes engine fidelity has not been established.
 
@@ -67,6 +73,9 @@ The fieldbook now contains eight paintings. The three new Relay Valley studiesâ€
 | [Stations and loadouts](docs/STATIONS_AND_LOADOUTS_SPEC.md) | Saved presets, fast refit, timed resupply, damage/repair and atomic changes |
 | [Weapons and combat](docs/WEAPONS_AND_COMBAT_SPEC.md) | HP, 3/5/4 slots, weapons/tools, one pack, Medkit and deterministic explosive jumps |
 | [Tribes equipment research](docs/TRIBES_REFERENCE_RESEARCH.md) | Original manual and pinned code evidence, release differences and custom choices |
+| [Map inspiration archive](docs/inspiration-maps/README.md) | Five original-game map dossiers, measured layouts, coordinate data, provenance and future reconstruction instructions |
+| [Map items and base systems](docs/map-items/README.md) | Stations, generators, solar panels, defenses, deployables, power and damage/repair interactions |
+| [Weapons and equipment reference](docs/weapons/README.md) | Full historical arsenal, hand grenades, mines, beacons, targeting tools, packs and implementation-gap audit |
 | [Sound specification](docs/AUDIO_SPEC.md) | Eleven original assets, runtime mapping, generation, QA and future cues |
 | [Original setting](docs/SETTING.md) | Opening lore, four proposed factions, inherited obligations and the wider game premise |
 | [Art direction](docs/ART_DIRECTION.md) | Monumental engineering, skiable landscapes, contemporary equipment and household armies |

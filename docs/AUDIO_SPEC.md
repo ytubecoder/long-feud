@@ -153,3 +153,11 @@ The current launcher cue is a prototype report. It does not establish that disti
 | Health / Medkit | Short damage cue, kit activation and recovery end | Health updates remain visible; sound does not substitute for HP feedback |
 
 Keep objectives intelligible over combat. Separate local confirmation sounds from world-positioned weapon/structure sounds when spatial audio is introduced. Measure attenuation and simultaneous voice limits on the same route; avoid copying third-party game samples. Version each new asset, record its generation/source and maintain the standalone embedding check.
+
+## Requested laser-finder music cue
+
+For the later laser-finder feature, the user requested **Haddaway — “What Is Love,” identified by “baby dont hurt me.”** The full [laser-finder cue contract](weapons/throwables-and-targeting.md#5-requested-long-feud-laser-finder-music-cue) owns this behavior. It is a Long Feud request, separate from the eleven original baseline assets and from claims about original Tribes audio.
+
+Consume `laser_finder_started` once on successful local inactive-to-active use. Play the supplied excerpt locally, for at most three seconds, with a 15-second simulation-time retrigger cooldown. Continuous hold, target reacquisition, equipment selection and station refitting must not restart it. It respects master mute/volume, the music gain and a dedicated cue toggle. Release fades the remaining excerpt; pause, death, reset and tab hiding stop it. Missing or blocked audio never delays targeting or queues a later surprise playback.
+
+The referenced music file has **not been supplied or added to the repository**. The future asset slot is `laser-finder-haddaway-cue`; record the supplied clip's source, trim points, duration and loudness when it is added. The finder and its visual targeting feedback must work while that slot is empty. This section specifies the requested behavior; it does not mark the sound implemented.

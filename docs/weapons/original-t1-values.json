@@ -1,0 +1,631 @@
+{
+  "schemaVersion": 1,
+  "researchedAt": "2026-12-01",
+  "scope": "Preserved original-style Starsiege: Tribes 1 base data; selected factual measurements, not Long Feud balance configuration.",
+  "provenance": {
+    "B": {
+      "repository": "kingtomato/tribes.base",
+      "commit": "2dbdc23d286cf240e34cca76b6002d85498c375c",
+      "retailBinaryVerified": false
+    },
+    "E": {
+      "repository": "AltimorTASDK/TribesRebirth",
+      "commit": "1105fd0890c19c13f816b91e51b9cf0658ffc63c",
+      "versionLabel": "1.3.12 / Aim lag edition",
+      "role": "Interpreter of script/native behavior; later source snapshot, not verified retail executable."
+    }
+  },
+  "units": {
+    "damage": "raw internal damage units, not HP",
+    "energy": "source suit energy units",
+    "time": "seconds unless field name ends MS",
+    "distance": "source world units; source HUD labels distances m; not a measured Long Feud conversion",
+    "kickBackStrength": "source impulse parameter, not direct velocity change",
+    "angles": "field-specific; coneAngle degrees; aimDeflection is raw angular field"
+  },
+  "readingWarnings": [
+    "Missing fields are absent declarations, not automatically zero. Check native defaults.",
+    "fireTime is a state duration, not a guaranteed complete shot interval.",
+    "liveTime means grenade arming for GrenadeData, but damage fading or other lifetime behavior for other classes.",
+    "Armor item capacities can be nonzero for ammunition of an illegal weapon. Check weapon compatibility.",
+    "Ammo Pack transfer/fill loops have unresolved indexing inconsistencies; bonus declarations do not prove all transfer behavior."
+  ],
+  "sources": {
+    "item.cs": {
+      "url": "https://github.com/kingtomato/tribes.base/blob/2dbdc23d286cf240e34cca76b6002d85498c375c/scripts.vol/item.cs",
+      "sha256": "c6d022caf50c0412324e2c31250a42d09fde3924aac5d5e8c7054f5bc48180b9"
+    },
+    "ArmorData.cs": {
+      "url": "https://github.com/kingtomato/tribes.base/blob/2dbdc23d286cf240e34cca76b6002d85498c375c/scripts.vol/ArmorData.cs",
+      "sha256": "64c213903ab33b976985241717efcf7351eeaff4afecb153f6c3e522cfb72bd8"
+    },
+    "baseProjData.cs": {
+      "url": "https://github.com/kingtomato/tribes.base/blob/2dbdc23d286cf240e34cca76b6002d85498c375c/scripts.vol/baseProjData.cs",
+      "sha256": "52e064a978171fbc91f5a1b0427b86cb37579197f88f81034a72e0f49a238ff3"
+    },
+    "Mine.cs": {
+      "url": "https://github.com/kingtomato/tribes.base/blob/2dbdc23d286cf240e34cca76b6002d85498c375c/scripts.vol/Mine.cs",
+      "sha256": "8c24aae215cc790eea067740905c8bf95d86a7a0f1ca467227cfa1922e66765f"
+    },
+    "beacon.cs": {
+      "url": "https://github.com/kingtomato/tribes.base/blob/2dbdc23d286cf240e34cca76b6002d85498c375c/scripts.vol/beacon.cs",
+      "sha256": "249365059773cb55871f7387231d4123c17a3e9aec5ed1cf5175fb6d17c96b0b"
+    },
+    "player.cs": {
+      "url": "https://github.com/kingtomato/tribes.base/blob/2dbdc23d286cf240e34cca76b6002d85498c375c/scripts.vol/player.cs",
+      "sha256": "a1be783b0bb1485af5e7d7f234d807011761bd5bffba51777f76e68f13fb56c0"
+    },
+    "client.cs": {
+      "url": "https://github.com/kingtomato/tribes.base/blob/2dbdc23d286cf240e34cca76b6002d85498c375c/scripts.vol/client.cs",
+      "sha256": "58a0d7cb1f1c7feb6c0ca0b20f61f350fab1b5853e0bffd8b7067f8e7154a725"
+    },
+    "game.cs": {
+      "url": "https://github.com/kingtomato/tribes.base/blob/2dbdc23d286cf240e34cca76b6002d85498c375c/scripts.vol/game.cs",
+      "sha256": "0091e4fd6d4b1a2b184d036ff16724e695f29e31afe1ee306ebb5ce706e63468"
+    },
+    "nsound.cs": {
+      "url": "https://github.com/kingtomato/tribes.base/blob/2dbdc23d286cf240e34cca76b6002d85498c375c/scripts.vol/nsound.cs",
+      "sha256": "f387b345ce276061bb55d29d10c4aabc78076e7f9e2b9d15851c63ccd090a01d"
+    }
+  },
+  "weaponImageFields": {
+    "BlasterImage": {
+      "sourceFile": "item.cs",
+      "sourceSymbol": "ItemImageData BlasterImage",
+      "fields": {
+        "weaponType": 0,
+        "reloadTime": 0,
+        "fireTime": 0.3,
+        "minEnergy": 5,
+        "maxEnergy": 6,
+        "projectileType": "BlasterBolt",
+        "accuFire": true
+      }
+    },
+    "ChaingunImage": {
+      "sourceFile": "item.cs",
+      "sourceSymbol": "ItemImageData ChaingunImage",
+      "fields": {
+        "weaponType": 1,
+        "reloadTime": 0,
+        "spinUpTime": 0.5,
+        "spinDownTime": 3,
+        "fireTime": 0.2,
+        "ammoType": "BulletAmmo",
+        "projectileType": "ChaingunBullet",
+        "accuFire": false
+      }
+    },
+    "DiscLauncherImage": {
+      "sourceFile": "item.cs",
+      "sourceSymbol": "ItemImageData DiscLauncherImage",
+      "fields": {
+        "weaponType": 3,
+        "ammoType": "DiscAmmo",
+        "projectileType": "DiscShell",
+        "accuFire": true,
+        "reloadTime": 0.25,
+        "fireTime": 1.25,
+        "spinUpTime": 0.25
+      }
+    },
+    "PlasmaGunImage": {
+      "sourceFile": "item.cs",
+      "sourceSymbol": "ItemImageData PlasmaGunImage",
+      "fields": {
+        "weaponType": 0,
+        "ammoType": "PlasmaAmmo",
+        "projectileType": "PlasmaBolt",
+        "accuFire": true,
+        "reloadTime": 0.1,
+        "fireTime": 0.5
+      }
+    },
+    "GrenadeLauncherImage": {
+      "sourceFile": "item.cs",
+      "sourceSymbol": "ItemImageData GrenadeLauncherImage",
+      "fields": {
+        "weaponType": 0,
+        "ammoType": "GrenadeAmmo",
+        "projectileType": "GrenadeShell",
+        "accuFire": false,
+        "reloadTime": 0.5,
+        "fireTime": 0.5
+      }
+    },
+    "MortarImage": {
+      "sourceFile": "item.cs",
+      "sourceSymbol": "ItemImageData MortarImage",
+      "fields": {
+        "weaponType": 0,
+        "ammoType": "MortarAmmo",
+        "projectileType": "MortarShell",
+        "accuFire": false,
+        "reloadTime": 0.5,
+        "fireTime": 2
+      }
+    },
+    "LaserRifleImage": {
+      "sourceFile": "item.cs",
+      "sourceSymbol": "ItemImageData LaserRifleImage",
+      "fields": {
+        "weaponType": 0,
+        "projectileType": "SniperLaser",
+        "accuFire": true,
+        "reloadTime": 0.1,
+        "fireTime": 0.5,
+        "minEnergy": 10,
+        "maxEnergy": 60
+      }
+    },
+    "EnergyRifleImage": {
+      "sourceFile": "item.cs",
+      "sourceSymbol": "ItemImageData EnergyRifleImage",
+      "fields": {
+        "weaponType": 2,
+        "projectileType": "lightningCharge",
+        "minEnergy": 3,
+        "maxEnergy": 11,
+        "reloadTime": 0.2
+      }
+    },
+    "TargetingLaserImage": {
+      "sourceFile": "item.cs",
+      "sourceSymbol": "ItemImageData TargetingLaserImage",
+      "fields": {
+        "weaponType": 2,
+        "projectileType": "targetLaser",
+        "accuFire": true,
+        "minEnergy": 5,
+        "maxEnergy": 15,
+        "reloadTime": 1
+      }
+    },
+    "RepairGunImage": {
+      "sourceFile": "item.cs",
+      "sourceSymbol": "ItemImageData RepairGunImage",
+      "fields": {
+        "weaponType": 2,
+        "projectileType": "RepairBolt",
+        "minEnergy": 3,
+        "maxEnergy": 10
+      }
+    },
+    "EnergyPackImage": {
+      "sourceFile": "item.cs",
+      "sourceSymbol": "ItemImageData EnergyPackImage",
+      "fields": {
+        "weaponType": 2,
+        "minEnergy": -1,
+        "maxEnergy": -3
+      }
+    },
+    "ShieldPackImage": {
+      "sourceFile": "item.cs",
+      "sourceSymbol": "ItemImageData ShieldPackImage",
+      "fields": {
+        "weaponType": 2,
+        "minEnergy": 4,
+        "maxEnergy": 9
+      }
+    },
+    "SensorJammerPackImage": {
+      "sourceFile": "item.cs",
+      "sourceSymbol": "ItemImageData SensorJammerPackImage",
+      "fields": {
+        "weaponType": 2,
+        "maxEnergy": 10
+      }
+    }
+  },
+  "projectileFields": {
+    "BlasterBolt": {
+      "sourceFile": "baseProjData.cs",
+      "sourceSymbol": "BulletData BlasterBolt",
+      "fields": {
+        "damageClass": 0,
+        "damageValue": 0.125,
+        "damageType": "$BlasterDamageType",
+        "muzzleVelocity": 200,
+        "totalTime": 2,
+        "liveTime": 1.125,
+        "inheritedVelocityScale": 0.5
+      }
+    },
+    "ChaingunBullet": {
+      "sourceFile": "baseProjData.cs",
+      "sourceSymbol": "BulletData ChaingunBullet",
+      "fields": {
+        "mass": 0.05,
+        "damageClass": 0,
+        "damageValue": 0.11,
+        "damageType": "$BulletDamageType",
+        "aimDeflection": 0.005,
+        "muzzleVelocity": 425,
+        "totalTime": 1.5,
+        "inheritedVelocityScale": 1
+      }
+    },
+    "PlasmaBolt": {
+      "sourceFile": "baseProjData.cs",
+      "sourceSymbol": "BulletData PlasmaBolt",
+      "fields": {
+        "damageClass": 1,
+        "damageValue": 0.45,
+        "damageType": "$PlasmaDamageType",
+        "explosionRadius": 4,
+        "muzzleVelocity": 55,
+        "totalTime": 3,
+        "liveTime": 2,
+        "inheritedVelocityScale": 0.3
+      }
+    },
+    "DiscShell": {
+      "sourceFile": "baseProjData.cs",
+      "sourceSymbol": "RocketData DiscShell",
+      "fields": {
+        "collisionRadius": 0,
+        "mass": 2,
+        "damageClass": 1,
+        "damageValue": 0.5,
+        "damageType": "$ExplosionDamageType",
+        "explosionRadius": 7.5,
+        "kickBackStrength": 150,
+        "muzzleVelocity": 65,
+        "terminalVelocity": 80,
+        "acceleration": 5,
+        "totalTime": 6.5,
+        "liveTime": 8,
+        "inheritedVelocityScale": 0.5
+      }
+    },
+    "GrenadeShell": {
+      "sourceFile": "baseProjData.cs",
+      "sourceSymbol": "GrenadeData GrenadeShell",
+      "fields": {
+        "collideWithOwner": true,
+        "ownerGraceMS": 250,
+        "collisionRadius": 0.2,
+        "mass": 1,
+        "elasticity": 0.45,
+        "damageClass": 1,
+        "damageValue": 0.4,
+        "damageType": "$ShrapnelDamageType",
+        "explosionRadius": 15,
+        "kickBackStrength": 150,
+        "maxLevelFlightDist": 150,
+        "totalTime": 30,
+        "liveTime": 1,
+        "projSpecialTime": 0.05,
+        "inheritedVelocityScale": 0.5
+      }
+    },
+    "MortarShell": {
+      "sourceFile": "baseProjData.cs",
+      "sourceSymbol": "GrenadeData MortarShell",
+      "fields": {
+        "collideWithOwner": true,
+        "ownerGraceMS": 250,
+        "collisionRadius": 0.3,
+        "mass": 5,
+        "elasticity": 0.1,
+        "damageClass": 1,
+        "damageValue": 1,
+        "damageType": "$MortarDamageType",
+        "explosionRadius": 20,
+        "kickBackStrength": 250,
+        "maxLevelFlightDist": 275,
+        "totalTime": 30,
+        "liveTime": 2,
+        "projSpecialTime": 0.01,
+        "inheritedVelocityScale": 0.5
+      }
+    },
+    "sniperLaser": {
+      "sourceFile": "baseProjData.cs",
+      "sourceSymbol": "LaserData sniperLaser",
+      "fields": {
+        "damageConversion": 0.007,
+        "baseDamageType": "$LaserDamageType",
+        "beamTime": 0.5
+      }
+    },
+    "targetLaser": {
+      "sourceFile": "baseProjData.cs",
+      "sourceSymbol": "TargetLaserData targetLaser",
+      "fields": {
+        "damageConversion": 0,
+        "baseDamageType": 0
+      }
+    },
+    "lightningCharge": {
+      "sourceFile": "baseProjData.cs",
+      "sourceSymbol": "LightningData lightningCharge",
+      "fields": {
+        "damageType": "$ElectricityDamageType",
+        "boltLength": 40,
+        "coneAngle": 35,
+        "damagePerSec": 0.06,
+        "energyDrainPerSec": 60
+      }
+    },
+    "RepairBolt": {
+      "sourceFile": "baseProjData.cs",
+      "sourceSymbol": "RepairEffectData RepairBolt",
+      "fields": {
+        "boltLength": 5
+      }
+    }
+  },
+  "mineFields": {
+    "AntipersonelMine": {
+      "sourceFile": "Mine.cs",
+      "sourceSymbol": "MineData AntipersonelMine",
+      "fields": {
+        "explosionRadius": 10,
+        "damageValue": 0.65,
+        "damageType": "$MineDamageType",
+        "kickBackStrength": 150,
+        "triggerRadius": 2.5,
+        "maxDamage": 0.5
+      }
+    },
+    "Handgrenade": {
+      "sourceFile": "Mine.cs",
+      "sourceSymbol": "MineData Handgrenade",
+      "fields": {
+        "mass": 0.3,
+        "drag": 1,
+        "density": 2,
+        "elasticity": 0.15,
+        "friction": 1,
+        "explosionRadius": 10,
+        "damageValue": 0.5,
+        "damageType": "$ShrapnelDamageType",
+        "kickBackStrength": 100,
+        "triggerRadius": 0.5,
+        "maxDamage": 2
+      }
+    }
+  },
+  "armor": {
+    "larmor": {
+      "sourceFile": "ArmorData.cs",
+      "sourceSymbol": "PlayerData larmor",
+      "fields": {
+        "maxDamage": 0.66,
+        "mass": 9,
+        "maxEnergy": 60
+      },
+      "weaponCapacity": 3,
+      "itemCapacity": {
+        "Blaster": 1,
+        "Chaingun": 1,
+        "Disclauncher": 1,
+        "GrenadeLauncher": 1,
+        "Mortar": 0,
+        "PlasmaGun": 1,
+        "LaserRifle": 1,
+        "EnergyRifle": 1,
+        "TargetingLaser": 1,
+        "MineAmmo": 3,
+        "Grenade": 5,
+        "Beacon": 3,
+        "BulletAmmo": 100,
+        "PlasmaAmmo": 30,
+        "DiscAmmo": 15,
+        "GrenadeAmmo": 10,
+        "MortarAmmo": 10,
+        "EnergyPack": 1,
+        "RepairPack": 1,
+        "ShieldPack": 1,
+        "SensorJammerPack": 1,
+        "MotionSensorPack": 1,
+        "PulseSensorPack": 1,
+        "DeployableSensorJammerPack": 1,
+        "CameraPack": 1,
+        "TurretPack": 0,
+        "AmmoPack": 1,
+        "RepairKit": 1,
+        "DeployableInvPack": 0,
+        "DeployableAmmoPack": 0
+      },
+      "damageScale": {
+        "LandingDamageType": 1.0,
+        "ImpactDamageType": 1.0,
+        "CrushDamageType": 1.0,
+        "BulletDamageType": 1.2,
+        "PlasmaDamageType": 1.0,
+        "EnergyDamageType": 1.3,
+        "ExplosionDamageType": 1.0,
+        "MissileDamageType": 1.0,
+        "DebrisDamageType": 1.2,
+        "ShrapnelDamageType": 1.2,
+        "LaserDamageType": 1.0,
+        "MortarDamageType": 1.3,
+        "BlasterDamageType": 1.3,
+        "ElectricityDamageType": 1.0,
+        "MineDamageType": 1.2
+      }
+    },
+    "marmor": {
+      "sourceFile": "ArmorData.cs",
+      "sourceSymbol": "PlayerData marmor",
+      "fields": {
+        "maxDamage": 1,
+        "mass": 13,
+        "maxEnergy": 80
+      },
+      "weaponCapacity": 4,
+      "itemCapacity": {
+        "Blaster": 1,
+        "Chaingun": 1,
+        "Disclauncher": 1,
+        "GrenadeLauncher": 1,
+        "Mortar": 0,
+        "PlasmaGun": 1,
+        "LaserRifle": 0,
+        "EnergyRifle": 1,
+        "TargetingLaser": 1,
+        "MineAmmo": 3,
+        "Grenade": 6,
+        "Beacon": 3,
+        "BulletAmmo": 150,
+        "PlasmaAmmo": 40,
+        "DiscAmmo": 15,
+        "GrenadeAmmo": 10,
+        "MortarAmmo": 10,
+        "EnergyPack": 1,
+        "RepairPack": 1,
+        "ShieldPack": 1,
+        "SensorJammerPack": 1,
+        "MotionSensorPack": 1,
+        "PulseSensorPack": 1,
+        "DeployableSensorJammerPack": 1,
+        "CameraPack": 1,
+        "TurretPack": 1,
+        "AmmoPack": 1,
+        "RepairKit": 1,
+        "DeployableInvPack": 1,
+        "DeployableAmmoPack": 1
+      },
+      "damageScale": {
+        "LandingDamageType": 1.0,
+        "ImpactDamageType": 1.0,
+        "CrushDamageType": 1.0,
+        "BulletDamageType": 1.0,
+        "PlasmaDamageType": 0.6,
+        "EnergyDamageType": 1.0,
+        "ExplosionDamageType": 1.0,
+        "MissileDamageType": 1.0,
+        "ShrapnelDamageType": 1.0,
+        "DebrisDamageType": 1.0,
+        "LaserDamageType": 1.0,
+        "MortarDamageType": 1.0,
+        "BlasterDamageType": 1.0,
+        "ElectricityDamageType": 1.0,
+        "MineDamageType": 1.0
+      }
+    },
+    "harmor": {
+      "sourceFile": "ArmorData.cs",
+      "sourceSymbol": "PlayerData harmor",
+      "fields": {
+        "maxDamage": 1.32,
+        "mass": 18,
+        "maxEnergy": 110
+      },
+      "weaponCapacity": 5,
+      "itemCapacity": {
+        "Blaster": 1,
+        "Chaingun": 1,
+        "Disclauncher": 1,
+        "GrenadeLauncher": 1,
+        "Mortar": 1,
+        "PlasmaGun": 1,
+        "LaserRifle": 0,
+        "EnergyRifle": 1,
+        "TargetingLaser": 1,
+        "MineAmmo": 3,
+        "Grenade": 8,
+        "Beacon": 3,
+        "BulletAmmo": 200,
+        "PlasmaAmmo": 50,
+        "DiscAmmo": 15,
+        "GrenadeAmmo": 15,
+        "MortarAmmo": 10,
+        "EnergyPack": 1,
+        "RepairPack": 1,
+        "ShieldPack": 1,
+        "SensorJammerPack": 1,
+        "MotionSensorPack": 1,
+        "PulseSensorPack": 1,
+        "DeployableSensorJammerPack": 1,
+        "CameraPack": 1,
+        "TurretPack": 1,
+        "AmmoPack": 1,
+        "RepairKit": 1,
+        "DeployableInvPack": 1,
+        "DeployableAmmoPack": 1
+      },
+      "damageScale": {
+        "LandingDamageType": 1.0,
+        "ImpactDamageType": 1.0,
+        "CrushDamageType": 1.0,
+        "BulletDamageType": 0.6,
+        "PlasmaDamageType": 0.4,
+        "EnergyDamageType": 0.7,
+        "ExplosionDamageType": 0.6,
+        "MissileDamageType": 0.6,
+        "DebrisDamageType": 0.8,
+        "ShrapnelDamageType": 0.8,
+        "LaserDamageType": 0.6,
+        "MortarDamageType": 0.7,
+        "BlasterDamageType": 0.7,
+        "ElectricityDamageType": 1.0,
+        "MineDamageType": 0.8
+      }
+    }
+  },
+  "ammoPackBonusDeclarations": {
+    "BulletAmmo": 150,
+    "PlasmaAmmo": 30,
+    "DiscAmmo": 15,
+    "GrenadeAmmo": 15,
+    "MortarAmmo": 10,
+    "MineAmmo": 5,
+    "Grenade": 10,
+    "Beacon": 10
+  },
+  "miscVerifiedRules": {
+    "handGrenadeFuseFromCreationSeconds": 2,
+    "throwSharedLockSeconds": 0.5,
+    "throwChargeSecondsToFull": 1,
+    "throwStrengthMultiplierRange": [
+      0.3,
+      1
+    ],
+    "handGrenadeThrowArgumentAtFullStrength": 9,
+    "mineThrowArgumentAtFullStrength": 15,
+    "mineRestPollSeconds": 3,
+    "beaconPlacementLOS": 3,
+    "teamBeaconCapDeclaration": 40,
+    "teamMineCapDeclaration": 35,
+    "repairKitCount": 1,
+    "repairKitReserve": 0.2,
+    "repairPatchCollisionReserve": 0.125,
+    "repairPatchUseReserve": 0.1,
+    "targetingLaserSoundFileReference": "tgt_laser.wav"
+  },
+  "derivedNotDirectFields": {
+    "grenadeMuzzleSpeed": {
+      "value": 54.772255750516614,
+      "formula": "sqrt(maxLevelFlightDist * 20)",
+      "source": "https://github.com/AltimorTASDK/TribesRebirth/blob/1105fd0890c19c13f816b91e51b9cf0658ffc63c/program/code/FearDynamicDataPlugin.cpp"
+    },
+    "mortarMuzzleSpeed": {
+      "value": 74.16198487095663,
+      "formula": "sqrt(maxLevelFlightDist * 20)",
+      "source": "https://github.com/AltimorTASDK/TribesRebirth/blob/1105fd0890c19c13f816b91e51b9cf0658ffc63c/program/code/FearDynamicDataPlugin.cpp"
+    },
+    "laserPartialDamage": {
+      "formula": "0.007 * paidEnergy * paidEnergy / 60 for paidEnergy <= 60",
+      "examples": {
+        "30": 0.105,
+        "60": 0.42
+      },
+      "assumptions": "E fireImageProjectile passes paidEnergy and fraction-of-max to E LaserProjectile::setEnergy; before armor/shield/head processing"
+    },
+    "mineDetonationDamageThreshold": {
+      "value": 0.3333333333333333,
+      "comparison": "accumulated adjusted incoming damage strictly greater than threshold",
+      "mineDamageMultiplier": 0.25
+    },
+    "handGrenadeThrowComponent": {
+      "minimum": 9,
+      "maximum": 30,
+      "formula": "9 * strength / 0.3",
+      "assumptions": "E Item::throwObject and B authored mass; then add full shooter velocity and use biased throw direction"
+    }
+  }
+}
