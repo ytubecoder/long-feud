@@ -3,7 +3,8 @@
  * Plain data and pure functions only: no renderer and no DOM.
  * Stage 1 owns the landform, bases and boundary. The presentation block is the
  * ground, sun, fill and haze for stage 2. The backdrop recipe is drawn by
- * public/backdrop.js. Solid pieces are recorded here and are not drawn yet.
+ * public/backdrop.js. Solid pieces are recorded here and drawn by
+ * public/building-view.js from this same list.
  */
 
 const PAD_HEIGHT = 55;
@@ -62,21 +63,24 @@ function lookYaw(from, to) {
   return Math.atan2(-(to.x - from.x), -(to.z - from.z));
 }
 
-function baseRecord(flag, spawn, building, apronRadius, bay) {
+function baseRecord(flag, spawn, building, apronRadius, bay, facing) {
   return Object.freeze({
     flag: Object.freeze({ x: flag.x, z: flag.z }),
     apron: Object.freeze({ x: flag.x, z: flag.z, radius: apronRadius }),
     spawn: Object.freeze({ x: spawn.x, z: spawn.z }),
-    facing: lookYaw(spawn, flag),
+    // Spawn faces its own door. The bay keeps lookYaw toward the flag so the
+    // open edge and the service tests stay on the lane side.
+    facing,
     building: Object.freeze({ ...building }),
     bay: Object.freeze({ x: bay.x, z: bay.z, facing: lookYaw(bay, flag) }),
   });
 }
 
 export const bases = Object.freeze({
-  home: baseRecord(homeFlag, homeSpawn, homeBuilding, 19, homeBay),
+  home: baseRecord(homeFlag, homeSpawn, homeBuilding, 19, homeBay, -Math.PI / 2),
   enemy: baseRecord(
-    halfTurnPoint(homeFlag), halfTurnPoint(homeSpawn), halfTurnBox(homeBuilding), 19, halfTurnPoint(homeBay),
+    halfTurnPoint(homeFlag), halfTurnPoint(homeSpawn), halfTurnBox(homeBuilding), 19,
+    halfTurnPoint(homeBay), Math.PI / 2,
   ),
 });
 
@@ -421,9 +425,6 @@ export const presentation = Object.freeze({
   }),
 });
 
-/** Stage 4 fills this. Empty so nothing solid exists in the valley yet. */
-export const solids = Object.freeze([]);
-
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const smoothstep = (lo, hi, v) => {
   const t = clamp((v - lo) / (hi - lo), 0, 1);
@@ -490,6 +491,174 @@ export function terrainHeight(x, z) {
   return blended * (1 - weight) + PAD_HEIGHT * weight;
 }
 
+/**
+ * Home base pieces. The enemy set is this list after a half-turn.
+ * The spawn stays at (-934, 20): the room is built around that point so the
+ * stored physics trajectories, which start there, are unchanged. The room is
+ * shallow in x because those trajectories fan out east of x = -932.
+ * Both masses sit on the existing pad, so the heightfield is not cut.
+ */
+function boxPiece(id, min, max, extra = {}) {
+  return Object.freeze({
+    id, base: 'home', kind: 'box', yaw: 0,
+    min: Object.freeze({ x: min[0], y: min[1], z: min[2] }),
+    max: Object.freeze({ x: max[0], y: max[1], z: max[2] }),
+    ...extra,
+  });
+}
+
+function wrapYaw(yaw) {
+  const wrapped = Math.atan2(Math.sin(yaw), Math.cos(yaw));
+  return Object.is(wrapped, -0) ? 0 : wrapped;
+}
+
+const WARM_MIRROR = Object.freeze({ '+x': '-x', '-x': '+x', '+z': '-z', '-z': '+z' });
+
+function mirrorPiece(piece) {
+  const id = piece.id.replace(/^home-/, 'enemy-');
+  if (piece.kind === 'ramp') {
+    return Object.freeze({
+      ...piece,
+      id, base: 'enemy',
+      x: -piece.x, z: -piece.z,
+      yaw: wrapYaw(piece.yaw + Math.PI),
+      min: Object.freeze({ x: -piece.max.x, y: piece.min.y, z: -piece.max.z }),
+      max: Object.freeze({ x: -piece.min.x, y: piece.max.y, z: -piece.min.z }),
+    });
+  }
+  return Object.freeze({
+    ...piece,
+    id, base: 'enemy',
+    yaw: wrapYaw((piece.yaw || 0) + Math.PI),
+    warmFace: piece.warmFace ? WARM_MIRROR[piece.warmFace] : undefined,
+    min: Object.freeze({ x: -piece.max.x, y: piece.min.y, z: -piece.max.z }),
+    max: Object.freeze({ x: -piece.min.x, y: piece.max.y, z: -piece.min.z }),
+  });
+}
+
+function homePieces() {
+  const floor = 54.5;
+  const pad = PAD_HEIGHT;
+  const hallRoof = 60.8;
+  const pieces = [
+    // Spawn room. East face is the door: 4.9 m wide, full height (no lintel).
+    boxPiece('home-spawn-floor', [-936.3, floor, 18.6], [-932, pad, 23.5], { role: 'floor' }),
+    boxPiece('home-spawn-west', [-936.3, floor, 18.6], [-935.5, 61.2, 23.5], { role: 'wall', warmFace: '+x' }),
+    boxPiece('home-spawn-south', [-935.5, floor, 17.8], [-932, 61.2, 18.6], { role: 'wall', warmFace: '+z' }),
+    boxPiece('home-spawn-north', [-935.5, floor, 23.5], [-932, 61.2, 24.3], { role: 'wall', warmFace: '-z' }),
+    boxPiece('home-spawn-roof', [-936.3, 61.2, 18.6], [-932, 62, 23.5], { role: 'ceiling' }),
+    // Hall chamber behind the service bay. 18 m wide, 6 m added to the bay's 8 m.
+    boxPiece('home-hall-floor', [-900, floor, -28], [-882, pad, -22], { role: 'floor' }),
+    boxPiece('home-hall-south', [-900, pad, -28], [-882, hallRoof, -27.2], { role: 'wall', warmFace: '+z' }),
+    boxPiece('home-hall-west', [-900, pad, -27.2], [-899.2, hallRoof, -22], { role: 'wall', warmFace: '+x' }),
+    boxPiece('home-hall-east', [-882.8, pad, -27.2], [-882, hallRoof, -26], { role: 'wall', warmFace: '-x' }),
+    boxPiece('home-hall-roof', [-900, 60, -28], [-882, hallRoof, -22], { role: 'deck' }),
+    // 1.1 m parapet. The bay roof's east edge stays open so a walk off it still falls.
+    boxPiece('home-parapet-north', [-894, hallRoof, -14], [-882, hallRoof + 1.1, -13.2], { role: 'parapet' }),
+    boxPiece('home-parapet-west', [-894.8, hallRoof, -22], [-894, hallRoof + 1.1, -14], { role: 'parapet' }),
+    boxPiece('home-parapet-hall-west', [-900.8, hallRoof, -28], [-900, hallRoof + 1.1, -22], { role: 'parapet' }),
+    boxPiece('home-parapet-south-west', [-900, hallRoof, -28.8], [-894.4, hallRoof + 1.1, -28], { role: 'parapet' }),
+    boxPiece('home-parapet-south-east', [-887.6, hallRoof, -28.8], [-882, hallRoof + 1.1, -28], { role: 'parapet' }),
+    boxPiece('home-mast', [-897.2, hallRoof, -25.3], [-896.6, hallRoof + 2.2, -24.7], { role: 'mast' }),
+    // Side corridor, 4 m wide, east flank, open at the outer end.
+    boxPiece('home-corridor-floor', [-882, floor, -26], [-874, pad, -22], { role: 'floor' }),
+    boxPiece('home-corridor-north', [-882, pad, -22], [-874, 60, -21.2], { role: 'wall', warmFace: '-z' }),
+    boxPiece('home-corridor-south', [-882, pad, -26.8], [-874, 60, -26], { role: 'wall', warmFace: '+z' }),
+    boxPiece('home-corridor-roof', [-882, 59.2, -26], [-874, 60, -22], { role: 'deck' }),
+  ];
+  pieces.push(Object.freeze({
+    id: 'home-ramp', base: 'home', kind: 'ramp', role: 'ramp',
+    x: -891, y: pad, z: -44, length: 16, width: 6, rise: 5.8, yaw: Math.PI, thickness: 0.6,
+    min: Object.freeze({ x: -894, y: pad - 0.6, z: -44 }),
+    max: Object.freeze({ x: -888, y: pad + 5.8, z: -28 }),
+  }));
+  return pieces;
+}
+
+function waystationPieces() {
+  let peak = -Infinity;
+  for (let x = -8; x <= 8; x += 1) {
+    for (let z = -5; z <= 5; z += 1) peak = Math.max(peak, terrainHeight(x, z));
+  }
+  const bottom = peak + 5;
+  const posts = [
+    [7.2, 4.6], [7.2, -4.6], [-7.2, 4.6], [-7.2, -4.6],
+  ];
+  const pieces = posts.map(([x, z], index) => {
+    const names = ['ne', 'se', 'nw', 'sw'];
+    const ground = terrainHeight(x, z);
+    return Object.freeze({
+      id: `waystation-post-${names[index]}`, base: 'waystation', kind: 'box', yaw: 0, role: 'post',
+      min: Object.freeze({ x: x - 0.4, y: ground - 0.5, z: z - 0.4 }),
+      max: Object.freeze({ x: x + 0.4, y: bottom, z: z + 0.4 }),
+    });
+  });
+  pieces.push(Object.freeze({
+    id: 'waystation-roof', base: 'waystation', kind: 'box', yaw: 0, role: 'deck',
+    min: Object.freeze({ x: -8, y: bottom, z: -5 }),
+    max: Object.freeze({ x: 8, y: bottom + 0.6, z: 5 }),
+  }));
+  return pieces;
+}
+
+const homeBuilt = homePieces();
+export const solids = Object.freeze([
+  ...homeBuilt,
+  ...homeBuilt.map(mirrorPiece),
+  ...waystationPieces(),
+]);
+
+export const spawnRooms = Object.freeze({
+  home: Object.freeze({
+    minX: -935.5, maxX: -932, minZ: 18.6, maxZ: 23.5, floor: PAD_HEIGHT,
+    door: Object.freeze({ x: -931.2, y: 56.7, z: 21.05 }),
+  }),
+  enemy: Object.freeze({
+    minX: 932, maxX: 935.5, minZ: -23.5, maxZ: -18.6, floor: PAD_HEIGHT,
+    door: Object.freeze({ x: 931.2, y: 56.7, z: -21.05 }),
+  }),
+});
+
+export const anchors = Object.freeze({
+  home: Object.freeze({
+    'station-a': Object.freeze({
+      id: 'station-a', x: -889.2, y: PAD_HEIGHT, z: -26.7, yaw: Math.PI,
+      reserve: Object.freeze({ minX: -890.2, maxX: -888.2, minY: PAD_HEIGHT, maxY: PAD_HEIGHT + 2.5, minZ: -27.2, maxZ: -26.2 }),
+      clear: Object.freeze({ minX: -891.2, maxX: -887.2, minZ: -26.2, maxZ: -23.2 }),
+    }),
+    'station-b': Object.freeze({
+      id: 'station-b', x: -888, y: PAD_HEIGHT + 1.2, z: -14, yaw: Math.PI,
+    }),
+  }),
+  enemy: Object.freeze({
+    'station-a': Object.freeze({
+      id: 'station-a', x: 889.2, y: PAD_HEIGHT, z: 26.7, yaw: 0,
+      reserve: Object.freeze({ minX: 888.2, maxX: 890.2, minY: PAD_HEIGHT, maxY: PAD_HEIGHT + 2.5, minZ: 26.2, maxZ: 27.2 }),
+      clear: Object.freeze({ minX: 887.2, maxX: 891.2, minZ: 23.2, maxZ: 26.2 }),
+    }),
+    'station-b': Object.freeze({
+      id: 'station-b', x: 888, y: PAD_HEIGHT + 1.2, z: 14, yaw: 0,
+    }),
+  }),
+});
+
+/** Centreline endpoints. Tests step a capsule every 0.25 m with feet on y. */
+export const passages = Object.freeze([
+  Object.freeze({ id: 'home-spawn-door', base: 'home', y: PAD_HEIGHT, from: Object.freeze({ x: -934.6, z: 21.05 }), to: Object.freeze({ x: -929, z: 21.05 }) }),
+  Object.freeze({ id: 'home-corridor', base: 'home', y: PAD_HEIGHT, from: Object.freeze({ x: -886, z: -24 }), to: Object.freeze({ x: -870, z: -24 }) }),
+  Object.freeze({ id: 'home-bay-mouth', base: 'home', y: PAD_HEIGHT, from: Object.freeze({ x: -889.55, z: -24 }), to: Object.freeze({ x: -889.55, z: -8 }) }),
+  Object.freeze({ id: 'enemy-spawn-door', base: 'enemy', y: PAD_HEIGHT, from: Object.freeze({ x: 934.6, z: -21.05 }), to: Object.freeze({ x: 929, z: -21.05 }) }),
+  Object.freeze({ id: 'enemy-corridor', base: 'enemy', y: PAD_HEIGHT, from: Object.freeze({ x: 886, z: 24 }), to: Object.freeze({ x: 870, z: 24 }) }),
+  Object.freeze({ id: 'enemy-bay-mouth', base: 'enemy', y: PAD_HEIGHT, from: Object.freeze({ x: 889.55, z: 24 }), to: Object.freeze({ x: 889.55, z: 8 }) }),
+]);
+
+/** Hall, corridor, ramp and parapet. The apron disc and the spawn box are separate. */
+const homeFootprint = Object.freeze({ minX: -901.2, maxX: -873.2, minZ: -44.6, maxZ: -13.0 });
+const enemyFootprint = Object.freeze({
+  minX: -homeFootprint.maxX, maxX: -homeFootprint.minX,
+  minZ: -homeFootprint.maxZ, maxZ: -homeFootprint.minZ,
+});
+
 export function outsideMission(x, z) {
   const half = mission.halfExtent;
   return Math.abs(x) > half || Math.abs(z) > half;
@@ -501,12 +670,14 @@ export function inTerrainEdgeBand(x, z) {
   return Math.abs(x) > limit || Math.abs(z) > limit;
 }
 
-/** Horizontal footprint of one base: its apron disc plus its building box. */
+/** Apron disc, spawn building box, and the hall mass beside the lane. */
 export function inStartRegion(base, x, z) {
   const apron = base.apron;
   if (Math.hypot(x - apron.x, z - apron.z) <= apron.radius) return true;
   const box = base.building;
-  return x >= box.minX && x <= box.maxX && z >= box.minZ && z <= box.maxZ;
+  if (x >= box.minX && x <= box.maxX && z >= box.minZ && z <= box.maxZ) return true;
+  const extra = base.flag.x < 0 ? homeFootprint : enemyFootprint;
+  return x >= extra.minX && x <= extra.maxX && z >= extra.minZ && z <= extra.maxZ;
 }
 
 export function distanceToMissionBoundary(x, z) {

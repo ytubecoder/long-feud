@@ -4,7 +4,8 @@ import { WORLD_SIZE, HOME_FLAG, ENEMY_FLAG, HOME_FACING, heightAt, normalAt } fr
 import { routeMarkers, boundary as boundaryRules } from './levels/relay-valley.js';
 import { createInput } from './input.js';
 import { createGame, stepSimulation, resetGame, formatTime, flagPosition } from './game.js';
-import { allLayouts } from './world-layout.js';
+import { allSolids } from './world-layout.js';
+import { createBuildingView } from './building-view.js';
 import { pauseStations, resumeStations } from './stations.js';
 import { discVelocity } from './combat.js';
 import { WEAPONS } from './weapons.js';
@@ -69,12 +70,6 @@ function makeOutpost(point,color,label) {
   scene.add(group);return {group,banner,beam,crown};
 }
 const homeStand=makeOutpost(HOME_FLAG,cyan,'Home'),enemyStand=makeOutpost(ENEMY_FLAG,amber,'Enemy');
-const bayMeshes=[];
-function stationTint(station){
-  if(!station||!station.operational||station.hp<=0) return '#6e625e';
-  if(station.hp<station.maxHp) return station.teamId==='home'?'#d7a15a':'#c47848';
-  return station.teamId==='home'?'#8fd0c8':'#e2a15a';
-}
 // One merged ground mark for the north-flank cues. Flush with the ground, non-solid.
 const routePositions=[],routeNormals=[],routeColors=[],routeIndices=[];
 const routeCyan=new THREE.Color(cyan),routeAmber=new THREE.Color(amber);
@@ -98,17 +93,7 @@ let player=createPlayer('light'),game=createGame(),previous={...player.position}
 const presentationLog=createEventLog();
 startSession(presentationLog);
 let presentationView=null;
-for(const layout of allLayouts()){
-  const tint=stationTint(game.stations.find(station=>station.id===layout.id));
-  for(const solid of layout.solids){
-    const sx=solid.max.x-solid.min.x,sy=solid.max.y-solid.min.y,sz=solid.max.z-solid.min.z;
-    const mesh=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),new THREE.MeshStandardMaterial({color:tint,roughness:.86,metalness:.04}));
-    mesh.position.set((solid.min.x+solid.max.x)/2,(solid.min.y+solid.max.y)/2,(solid.min.z+solid.max.z)/2);
-    mesh.userData.stationId=layout.id;
-    scene.add(mesh);
-    bayMeshes.push(mesh);
-  }
-}
+const buildingView=createBuildingView(scene, allSolids());
 const projectileMeshes=new Map(),targetMeshes=new Map(),effects=[];
 const projectileGeometry=new THREE.CylinderGeometry(.46,.46,.07,24),projectileMaterial=new THREE.MeshBasicMaterial({color:'#d7fff6'});
 const bulletGeometry=new THREE.SphereGeometry(.06,8,6),bulletMaterial=new THREE.MeshBasicMaterial({color:'#f2d48a'});
@@ -206,10 +191,6 @@ function renderObjects(dt){
   for(const target of game.targets){const mesh=targetMeshes.get(target.id);mesh.visible=target.respawn<=0;mesh.children[1].rotation.y+=dt*.7;mesh.children[1].rotation.z+=dt*.4;}
   for(let i=effects.length-1;i>=0;i--){const effect=effects[i];effect.age+=dt;effect.mesh.scale.setScalar((1+effect.age*16)*(effect.scale||1));effect.mesh.material.opacity=.8*(1-effect.age/.4);if(effect.age>.4){scene.remove(effect.mesh);effect.mesh.material.dispose();effects.splice(i,1);}}
   enemyStand.banner.visible=game.phase!=='carrying'&&game.phase!=='complete';enemyStand.beam.visible=enemyStand.banner.visible;
-  for(const mesh of bayMeshes){
-    const station=game.stations.find(entry=>entry.id===mesh.userData.stationId);
-    mesh.material.color.set(stationTint(station));
-  }
   homeStand.crown.rotation.z+=dt*.35;enemyStand.crown.rotation.z-=dt*.35;
   recoil=Math.max(0,recoil-dt*.4);weapon.position.z=-.5+recoil;weapon.visible=input.state.active;
 }
@@ -325,4 +306,4 @@ window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camer
 canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();pause();$('failure').hidden=false;$('failure-message').textContent='The graphics context was lost. Reload the page to restart the demo.';});
 renderer.setAnimationLoop(frame);
 // Read-only diagnostics are intentionally exposed for manual QA, without a gameplay bypass.
-window.longFeudDiagnostics=()=>({phase:game.phase,position:{...player.position},velocity:{...player.velocity},energy:player.energy,hp:player.hp,disc:player.ammo?.disc??0,ammo:{...player.ammo},selected:player.selected,slots:[...(player.slots||[])],shield:player.shieldActive,pack:player.pack,medkits:player.medkits,alive:player.alive,suit:player.armourId,hits:game.hits,elapsed:game.elapsed,mode:game.mode,stations:(game.stations||[]).map(station=>({id:station.id,hp:station.hp,operational:station.operational,claimantId:station.claimantId})),boundaryTime:game.boundaryTime,outsideMission:game.outsideMission,terrain:terrainView.stats(),backdrop:world.backdrop.stats(),renderer:renderer.info.render,audio:sound.getStatus(),ground:groundDiagnostics(),presentation:presentationView});
+window.longFeudDiagnostics=()=>({phase:game.phase,position:{...player.position},velocity:{...player.velocity},energy:player.energy,hp:player.hp,disc:player.ammo?.disc??0,ammo:{...player.ammo},selected:player.selected,slots:[...(player.slots||[])],shield:player.shieldActive,pack:player.pack,medkits:player.medkits,alive:player.alive,suit:player.armourId,hits:game.hits,elapsed:game.elapsed,mode:game.mode,stations:(game.stations||[]).map(station=>({id:station.id,hp:station.hp,operational:station.operational,claimantId:station.claimantId})),boundaryTime:game.boundaryTime,outsideMission:game.outsideMission,terrain:terrainView.stats(),backdrop:world.backdrop.stats(),buildings:buildingView.stats(),renderer:renderer.info.render,audio:sound.getStatus(),ground:groundDiagnostics(),presentation:presentationView});

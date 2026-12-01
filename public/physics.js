@@ -2,7 +2,7 @@ import { HOME, WORLD_SIZE, heightAt, normalAt } from './terrain.js';
 import { SUITS, SEPARATION_SPEED } from './weapons.js';
 import { createEquippedLoadout, defaultPresetRecord } from './loadouts.js';
 import { rechargeRate } from './resources.js';
-import { standingDeck, resolvePlayerSolids } from './collision.js';
+import { resolvePlayerSolids, supportUnder } from './collision.js';
 
 export const FIXED_DT = 1 / 120;
 export const GRAVITY = 20;
@@ -94,20 +94,21 @@ export function stepPlayer(state, input = {}, dt = FIXED_DT, options = {}) {
   // Time and distance limits jointly prevent tunnelling across terrain ridges.
   const substeps = Math.max(1, Math.ceil(dt / FIXED_DT), Math.ceil((length(state.velocity) + 65 * dt) * dt / 0.65));
   const h = dt / Math.min(substeps, 128);
-  for (let i = 0; i < Math.min(substeps, 128); i++) integrate(state, direction, ski, jetHeld, jetFraction, armour, h, manageEnergy);
+  for (let i = 0; i < Math.min(substeps, 128); i++) {
+    integrate(state, direction, ski, jetHeld, jetFraction, armour, h, manageEnergy, options.solids);
+  }
   if (invalid(state)) recover(state);
   return state;
 }
 
-const WORLD_UP = { x: 0, y: 1, z: 0 };
-
-function integrate(state, direction, ski, jetHeld, jetFraction, armour, dt, manageEnergy) {
+function integrate(state, direction, ski, jetHeld, jetFraction, armour, dt, manageEnergy, solids) {
   const p = state.position, v = state.velocity;
-  // A deck replaces the terrain sample only while the capsule is standing on it.
-  // Clear of every solid, these are the same two calls as the terrain-only integrator.
-  const deck = standingDeck(p.x, p.z, p.y, armour.capsuleRadius);
-  const ground = deck == null ? heightAt(p.x, p.z) : deck;
-  const n = deck == null ? normalAt(p.x, p.z) : WORLD_UP;
+  // A deck or ramp replaces the terrain sample only while the feet are on it.
+  // Null support keeps the heightfield calls in this order, so a clear route
+  // matches the terrain-only integrator.
+  const support = supportUnder(p.x, p.z, p.y, armour.capsuleRadius, solids);
+  const ground = support == null ? heightAt(p.x, p.z) : support.y;
+  const n = support == null ? normalAt(p.x, p.z) : support.normal;
   const separation = dot(v, n);
   // Above SEPARATION_SPEED the boots are airborne, so a blast launch is not
   // overwritten by the ski-off walking assignment on this contact.
@@ -191,21 +192,22 @@ function integrate(state, direction, ski, jetHeld, jetFraction, armour, dt, mana
     const scale = MAX_SPEED / speed;
     v.x *= scale; v.y *= scale; v.z *= scale;
   }
+  const origin = { x: p.x, y: p.y, z: p.z };
   p.x += v.x * dt; p.y += v.y * dt; p.z += v.z * dt;
   if (p.x < -LIMIT || p.x > LIMIT) { p.x = clamp(p.x, -LIMIT, LIMIT); v.x = 0; }
   if (p.z < -LIMIT || p.z > LIMIT) { p.z = clamp(p.z, -LIMIT, LIMIT); v.z = 0; }
 
-  const endDeck = standingDeck(p.x, p.z, p.y, armour.capsuleRadius);
-  const floor = endDeck == null ? heightAt(p.x, p.z) + SKIN : endDeck;
+  const endSupport = supportUnder(p.x, p.z, p.y, armour.capsuleRadius, solids);
+  const floor = endSupport == null ? heightAt(p.x, p.z) + SKIN : endSupport.y;
   state.grounded = false;
   // The contact band can report support a few centimetres above a roof.
   // Pull the feet onto that deck. Terrain keeps its skin offset, and a jump
   // (upward speed above the separation limit) is left alone.
-  const settleOnDeck = endDeck != null && p.y > endDeck && p.y - endDeck <= SKIN + 0.025
+  const settleOnDeck = endSupport != null && p.y > endSupport.y && p.y - endSupport.y <= SKIN + 0.025
     && v.y <= SEPARATION_SPEED;
   if (p.y <= floor || settleOnDeck) {
     p.y = floor;
-    const contact = endDeck == null ? normalAt(p.x, p.z) : WORLD_UP;
+    const contact = endSupport == null ? normalAt(p.x, p.z) : endSupport.normal;
     const inward = dot(v, contact);
     if (inward < 0) { v.x -= contact.x * inward; v.y -= contact.y * inward; v.z -= contact.z * inward; }
     state.grounded = dot(v, contact) <= SEPARATION_SPEED;
@@ -222,5 +224,5 @@ function integrate(state, direction, ski, jetHeld, jetFraction, armour, dt, mana
     state.blastDetached = false;
     setWalkingVelocity(v, direction, contact, armour);
   }
-  resolvePlayerSolids(state, armour);
+  resolvePlayerSolids(state, armour, solids, origin);
 }
