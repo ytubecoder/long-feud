@@ -209,7 +209,7 @@ function addRelay(scene, worldSize, heightAt) {
 
 export function addWorldArt(scene, { worldSize, heightAt }) {
   scene.background = new THREE.Color(presentation.haze.color);
-  scene.fog = new THREE.FogExp2(presentation.haze.color, presentation.haze.density);
+  scene.fog = new THREE.Fog(presentation.haze.color, presentation.haze.near, presentation.haze.far);
   const hemisphere = new THREE.HemisphereLight(presentation.fill.sky, presentation.fill.ground, presentation.fill.intensity);
   hemisphere.name = 'Warm sky / cool mineral fill';
   const sun = new THREE.DirectionalLight(presentation.sun.color, presentation.sun.intensity);

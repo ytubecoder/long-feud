@@ -1,0 +1,14 @@
+{
+  "id": "relay-valley-grain",
+  "role": "sub-metre mineral crust for the Relay Valley ground material",
+  "generator": "tools/generate-ground-grain.mjs",
+  "method": "deterministic hash noise and tileable Voronoi cracks; no painting and no external image",
+  "file": "relay-valley-grain.png",
+  "module": "relay-valley-grain.js",
+  "size": 128,
+  "metres": 2.4,
+  "channels": "r albedo, g warmth, b normalX, a normalZ; 128 is neutral",
+  "heightAmplitudeMetres": 0.014,
+  "sha256": "cbd049d9ad302831e965db1f656e7b6488113e5ca9040f3aa0381d570caba7c6",
+  "bytes": 65536
+}
