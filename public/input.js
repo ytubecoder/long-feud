@@ -2,7 +2,7 @@
 export function createInput(canvas, callbacks = {}) {
   const keys = new Set();
   const state = { active: false, yaw: -Math.PI / 2, pitch: -0.035, forward: 0, right: 0, ski: false, jet: false, fire: false };
-  let jumpPending = false, rightMouse = false, leftMouse = false, wasLocked = false;
+  let jumpPending = false, medkitPending = false, rightMouse = false, leftMouse = false, wasLocked = false;
   let movePointer=null;
   let drag = null, touchMove = { forward: 0, right: 0 }, touchJet = false, touchSki = false, touchFire = false;
   const coarse = matchMedia('(pointer: coarse)').matches;
@@ -13,7 +13,7 @@ export function createInput(canvas, callbacks = {}) {
     state.pitch = Math.max(-1.45, Math.min(1.45, state.pitch - dy * .0022));
   }
   function clear() {
-    keys.clear(); rightMouse = leftMouse = touchJet = touchFire = touchSki = false; jumpPending = false; drag = null; movePointer = null;
+    keys.clear(); rightMouse = leftMouse = touchJet = touchFire = touchSki = false; jumpPending = medkitPending = false; drag = null; movePointer = null;
     touchMove = {forward: 0, right: 0}; state.forward = state.right = 0; state.ski = state.jet = state.fire = false;
     knob.style.transform = ''; skiButton.setAttribute('aria-pressed', 'false');
   }
@@ -60,12 +60,16 @@ export function createInput(canvas, callbacks = {}) {
   window.addEventListener('pointercancel',()=>clear());
   canvas.addEventListener('contextmenu',e=>e.preventDefault());
   window.addEventListener('keydown',e=>{
-    if(!state.active) return;
-    if(['KeyW','KeyA','KeyS','KeyD','Space','KeyE','KeyR','Digit1','Digit2','Digit3','Escape'].includes(e.code)) e.preventDefault();
+    if(!state.active){
+      if(e.code==='KeyR'&&!e.repeat){e.preventDefault();callbacks.onReset?.();}
+      return;
+    }
+    if(['KeyW','KeyA','KeyS','KeyD','Space','KeyE','KeyH','KeyR','Digit1','Digit2','Digit3','Escape'].includes(e.code)) e.preventDefault();
     if(e.code==='Escape'){pause();callbacks.onPause?.();return;}
     if(e.code==='KeyR'&&!e.repeat){clear();callbacks.onReset?.();return;}
     if(['Digit1','Digit2','Digit3'].includes(e.code)&&!e.repeat){clear();callbacks.onSuit?.(['light','medium','heavy'][Number(e.code.slice(-1))-1]);return;}
     if(e.code==='Space'&&!keys.has('Space')) jumpPending=true;
+    if(e.code==='KeyH'&&!e.repeat) medkitPending=true;
     keys.add(e.code);
   });
   window.addEventListener('keyup',e=>keys.delete(e.code));
@@ -85,12 +89,14 @@ export function createInput(canvas, callbacks = {}) {
   skiButton.addEventListener('click',()=>{if(!state.active)return;touchSki=!touchSki;if(touchSki)jumpPending=true;skiButton.setAttribute('aria-pressed',String(touchSki));});
   function holdButton(id,set){const b=document.getElementById(id);b.addEventListener('pointerdown',e=>{if(!state.active)return;e.preventDefault();b.setPointerCapture(e.pointerId);set(true);});for(const event of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(event,()=>set(false));}
   holdButton('touch-jet',v=>touchJet=v);holdButton('touch-fire',v=>touchFire=v);
+  const medkitButton=document.getElementById('touch-medkit');
+  medkitButton?.addEventListener('pointerdown',e=>{if(!state.active)return;e.preventDefault();medkitPending=true;});
   function sample(){
     state.forward=(keys.has('KeyW')?1:0)-(keys.has('KeyS')?1:0)+touchMove.forward;
     state.right=(keys.has('KeyD')?1:0)-(keys.has('KeyA')?1:0)+touchMove.right;
     state.ski=keys.has('Space')||touchSki;state.jet=keys.has('KeyE')||rightMouse||touchJet;state.fire=leftMouse||touchFire;
-    const s={forward:state.forward,right:state.right,yaw:state.yaw,ski:state.ski,jet:state.jet,jumpPressed:jumpPending,fire:state.fire,pitch:state.pitch};
-    jumpPending=false;return s;
+    const s={forward:state.forward,right:state.right,yaw:state.yaw,ski:state.ski,jet:state.jet,jumpPressed:jumpPending,fire:state.fire,pitch:state.pitch,medkitPressed:medkitPending};
+    jumpPending=false;medkitPending=false;return s;
   }
   return {state,sample,start,pause,clear,coarse,setOrientation(yaw,pitch=-.035){state.yaw=yaw;state.pitch=pitch;}};
 }

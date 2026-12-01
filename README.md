@@ -26,7 +26,7 @@ The repository's **`public/` directory is the complete public site**. GitHub Pag
 
 Cross a 1,024 m valley, recover the amber enemy standard and return it to the cyan home outpost. Ski the slopes, pulse rechargeable jets, switch between three suit weights, and shoot practice targets. The outposts are about 680 m apart.
 
-**Next coding-agent assignment:** [docs/NEXT_BUILD.md](docs/NEXT_BUILD.md). It specifies the Relay Valley art transformation, station-based loadouts, HP, the weapon/tool set, Shield Pack and health-cost disc/grenade/mortar jumps. Those systems remain implementation work; this published package adds their specs, three map paintings, sound assets/runtime and the walking correction.
+**Next coding-agent assignment:** [docs/NEXT_BUILD.md](docs/NEXT_BUILD.md). Milestones A and B are in the solo exercise: HP, a normalised energy pool, the personal medkit, death and restart, and a health-cost disc jump. Stations, refit, chaingun, grenade, mortar, support tools, Shield Pack and the Relay Valley art transformation remain specified work. Keys 1, 2 and 3 still switch suit and restart.
 
 **Future-map research:** [five Tribes 1 map dossiers](docs/inspiration-maps/README.md) include measured coordinates, diagrams and future reconstruction briefs for Broadside, Snowblind, Stonehenge, Dangerous Crossing and Raindance. This material prepares later work; it does not add those maps to the current demo.
 
@@ -42,14 +42,15 @@ This is a **solo movement and flag-return exercise**. Multiplayer CTF, enemy com
 | Mouse | Look and aim |
 | Space | Jump on a new press; hold to ski |
 | Right mouse button or E | Hold for jets |
-| Left mouse button | Fire a projectile |
+| Left mouse button | Fire the disc |
+| H | Use the personal medkit |
 | 1 / 2 / 3 | Current prototype suit/reset shortcut; scheduled for removal by the station spec |
 | R | Restart the run |
 | Escape or Menu | Pause and release the mouse |
 
 Click **Enter the valley** to begin. The browser needs WebGL 2. If mouse capture is unavailable, drag the scene to look and use E for jets. Touch controls are included, but desktop is the primary tuning target.
 
-Grounded ski release removes residual sliding: movement follows WASD at the selected suit's walking speed, or stops with no input. Airborne release retains momentum. The new audio layer separates ski contact, wind and jet thrust; firing, impact, target hits, landing, pickup and capture have original cues. Sound starts from a player gesture and offers mute/volume controls.
+Grounded ski release removes residual sliding: movement follows WASD at the selected suit's walking speed, or stops with no input. Airborne release retains momentum. A disc blast that lifts a grounded skier detaches them before walking overwrites the launch. The audio layer separates ski contact, wind and jet thrust; firing, impact, target hits, landing, pickup and capture reuse the existing cues. Sound starts from a player gesture and offers mute/volume controls. Health and jet energy are separate labelled bars. The disc counter starts at 15. One medkit heals 35 HP over 2 seconds and stops if you take damage, fire, or die.
 
 Touch the standard near ground level: high overflight does not collect it. The clock starts when you leave home, excludes pauses and freezes on capture. The battlefield concept page is an interactive planning schematic for future team play; generators and support roles shown there are not implemented in the solo demo.
 
@@ -98,8 +99,11 @@ public/                 Browser-ready site; this is what gets deployed
   world-art.js          Palette, lighting, distant infrastructure and first-person launcher
   input.js              Desktop/touch controls and pause handling
   physics.js            Pure player simulation and suit presets
+  weapons.js            Versioned suit, weapon, ammo and medkit config
+  resources.js          Normalised energy ledger
+  combat.js             Disc flight, blasts, medkit and death
   terrain.js            Shared mesh/contact terrain
-  game.js               Objectives, projectiles and target rules
+  game.js               Tick order, objectives, projectiles and target rules
   styles.css            Game UI
   vendor/               Pinned Three.js modules and MIT licence
   battlefield/          Interactive future-battlefield schematic
@@ -144,12 +148,14 @@ That export embeds the game, styles, Three.js, the briefing/suit artwork and all
 
 ## Validation status
 
-All **29 automated checks** pass: 17 movement/terrain checks, seven objective/projectile checks and five audio mapping/asset checks. The walking cases cover immediate direction changes, idle slope stopping, ski-off contact/landing and preservation of airborne momentum. Terrain review scripts reproduce the measured relief and reference runs.
+All **41 automated checks** pass: 17 movement/terrain checks, seven objective/projectile checks, five audio mapping/asset checks and 12 combat checks. The walking cases cover immediate direction changes, idle slope stopping, ski-off contact/landing and preservation of airborne momentum. Combat checks cover the disc jump, blast falloff, suit mass, cover, one damage event per explosion, flight and cooldown, the medkit, death and reset, and equal results at three render rates. Terrain review scripts reproduce the measured relief and reference runs.
 
-Browser verification under the `/long-feud/` prefix confirmed all eight full-size gallery images at 1,672 × 941. The actual audio controller loaded all eleven buffers after a gesture; its separate QA harness exercised movement states, events, pause and mute. Native audition controls played the ski and wind loops, paused the previous sample on selection and stopped on request. The briefing layout was checked separately with the game script omitted; it has no horizontal overflow at the reviewed desktop size.
+`public/standalone.html` on this branch is older than the combat runtime. Regenerating it needs `esbuild`, which was not installed here. Do not treat that file as the current demo.
 
-The regenerated standalone contains two artwork images and eleven WAV data URIs. The WAVs match their source files byte for byte and have no remaining external WAV paths. Original sound generation also reproduces all asset hashes.
+Earlier browser verification under the `/long-feud/` prefix confirmed all eight full-size gallery images at 1,672 × 941. The actual audio controller loaded all eleven buffers after a gesture; its separate QA harness exercised movement states, events, pause and mute. Native audition controls played the ski and wind loops, paused the previous sample on selection and stopped on request. The briefing layout was checked separately with the game script omitted; it has no horizontal overflow at the reviewed desktop size. Those checks predate HP, the medkit and the disc. This branch did not repeat them.
 
-The preview browser's graphics driver is disabled. **3D appearance, pointer-lock gameplay, touch behavior, frame rate and movement feel still require a real WebGL 2 device.** Browser playback state and numerical signal checks do not replace a subjective headphone/speaker listening pass. See [the detailed handoff](docs/HANDOFF.md) and [audio QA](docs/AUDIO_QA.json).
+The standalone file committed before this branch contains two artwork images and eleven WAV data URIs. Those WAVs match their source files byte for byte and have no remaining external WAV paths. Original sound generation also reproduces all asset hashes. It does not contain the new combat modules.
 
-The next work is the local map/equipment/combat build in [NEXT_BUILD.md](docs/NEXT_BUILD.md), followed by authoritative multiplayer once the mechanics are validated. Automated commits must use the separate identity recorded in `AGENTS.md`, never the user's email.
+The preview browser's graphics driver is disabled. **3D appearance, pointer-lock gameplay, the new HUD, the disc mesh, touch behavior, frame rate and movement feel still require a real WebGL 2 device.** Browser playback state and numerical signal checks do not replace a subjective headphone/speaker listening pass. See [the detailed handoff](docs/HANDOFF.md) and [audio QA](docs/AUDIO_QA.json).
+
+The next work is milestones C–F in [NEXT_BUILD.md](docs/NEXT_BUILD.md): stations and refit, then the remaining weapons, tools, Shield Pack and the map transformation. Automated commits must use the separate identity recorded in `AGENTS.md`, never the user's email.
