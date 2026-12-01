@@ -411,7 +411,10 @@ export function explodeDisc(game, player, origin, surfaceNormal, motion = null) 
         player.velocity.y += impulse.y;
         player.velocity.z += impulse.z;
         const groundNormal = normalAt(player.position.x, player.position.z);
-        if (dot(player.velocity, groundNormal) > SEPARATION_SPEED) player.grounded = false;
+        if (dot(player.velocity, groundNormal) > SEPARATION_SPEED) {
+          player.grounded = false;
+          player.blastDetached = true;
+        }
         if (player.hp <= 0) killPlayer(game, player, 'blast');
       } else {
         hpDamage = Math.min(result.target.hp, raw);

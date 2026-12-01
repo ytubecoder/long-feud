@@ -232,6 +232,41 @@ test('high-speed and varied-input trajectories stay finite and above terrain', (
   }
 });
 
+test('blast-free movement is numerically identical to the pre-combat controller', () => {
+  const walkOnly = (i) => ({ ski: false, forward: 1, right: (i % 240) < 120 ? 1 : -1, yaw: -Math.PI / 2 + i / 500 });
+  const walkJump = (i) => ({ ski: false, forward: 1, yaw: -Math.PI / 2, jumpPressed: i % 240 === 0 });
+  const mixed = (i) => ({
+    jet: (i % 400) < 170, ski: (i % 900) < 600, forward: 1, right: (i % 300) < 100 ? 0.5 : 0,
+    yaw: -Math.PI / 2 + Math.sin(i / 200) * 0.4, jumpPressed: i % 700 === 5,
+  });
+  const jetToEmpty = () => ({ jet: true, ski: true, forward: 1, yaw: -Math.PI / 2 });
+  const golden = {
+    'walkOnly.light': [-369.2669041443138, 53.95361775646137, -26.313578674143947, 1],
+    'walkOnly.medium': [-363.72063652873663, 54.77872186866301, -21.56285379386174, 1],
+    'walkOnly.heavy': [-358.1878198956998, 55.043863775592776, -16.623435155773343, 1],
+    'walkJump.light': [-136.5319705523213, 19.929070662117592, -1.5968517051047988, 1],
+    'walkJump.medium': [-174.16378152924875, 16.68764650840577, -1.7978322851109303, 1],
+    'walkJump.heavy': [-211.9556009475801, 19.56169554767192, -1.5458160352066035, 1],
+    'mixed.light': [397.76782108014913, 51.5839558036042, 233.82949908315118, 1],
+    'mixed.medium': [65.44167197196884, 60.53558505188737, 75.52701280581464, 1],
+    'mixed.heavy': [-48.93263421167192, 44.78586323259038, 46.07502756733027, 0.720000000000012],
+    'jetToEmpty.light': [372.7969809554585, 54.6569175517563, 2.8299369026266414, 0],
+    'jetToEmpty.medium': [371.4782683698109, 54.738178232913526, -36.95791941899525, 0],
+    'jetToEmpty.heavy': [-67.32312920447305, 30.420539026527674, 80.95619202978166, 0],
+  };
+  for (const [name, input] of Object.entries({ walkOnly, walkJump, mixed, jetToEmpty })) {
+    for (const suit of ['light', 'medium', 'heavy']) {
+      const player = createPlayer(suit);
+      for (let i = 0; i < 2400; i++) stepPlayer(player, input(i), FIXED_DT);
+      const expected = golden[`${name}.${suit}`];
+      const actual = [player.position.x, player.position.y, player.position.z, player.energy];
+      for (let k = 0; k < 4; k++) {
+        assert.ok(Math.abs(actual[k] - expected[k]) <= 1e-9, `${name}.${suit}[${k}] ${actual[k]} vs ${expected[k]}`);
+      }
+    }
+  }
+});
+
 test('invalid state recovers to a safe spawn without throwing', () => {
   const p = createPlayer();
   p.velocity.x = NaN;

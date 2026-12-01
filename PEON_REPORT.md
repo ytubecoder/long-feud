@@ -7,7 +7,7 @@ Branch `peon/lf-disc-hp`. Milestones A and B of `docs/NEXT_BUILD.md` are impleme
 - `public/weapons.js` — versioned config for the three suits, the disc, and data-only chaingun, grenade and mortar numbers. Ammo capacities, medkit, muzzle, projectile caps and the 0.02 m/s separation threshold live here.
 - `public/resources.js` — one normalised energy ledger in `[0, 1]`. Jets are the only continuous consumer in this milestone.
 - `public/combat.js` — disc flight, swept collision, one blast evaluation per target, medkit channel, death.
-- `public/physics.js` — energy is a fraction. Jet debit and recharge go through the ledger. A ski-off contact that is not separating snaps onto the ground and takes the walking velocity on that substep, so a disc jump can land instead of hovering in the contact band.
+- `public/physics.js` — energy is a fraction. An unmanaged step drains and recharges inside each contact substep, matching the pre-combat controller. A blast that leaves the ground sets `blastDetached`; only that pending landing may snap a ski-off body onto the skin.
 - `public/game.js` — `stepSimulation` is the tick. `stepGame` still serves objective tests that place the segment themselves. `clearAttempt` restores one fresh attempt on the same player object.
 - `public/audio.js` — existing cues only. `fire` plays launcher-fire. A practice `damage_applied` with HP loss plays target-hit. `impact` plays impact. Player damage does not also play target-hit.
 - `public/input.js` — H and the touch medkit button arm one medkit edge. R restarts when input is inactive, so the death screen can restart. Keys 1, 2 and 3 still switch suit.
@@ -340,8 +340,8 @@ Node.js v22.22.2
 ## Deviations and ambiguities
 
 - Physics checks that pinned energy at 100 now pin it at 1. Drain and recharge field names stay per-second fractions, so `energy - recharge` still matches a one-second light recharge of 0.21. Jet trajectories were checked with ski released. Ski-on lateral speed is the ski push, not the jet side acceleration.
-- Energy is debited once per `stepPlayer` or `stepSimulation` step, then the same jet fraction is used for every contact substep. Recharge is applied once at the end of the step when the jet button is up. A multi-substep tick that crosses empty would differ from a per-substep debit. Default one-second jet checks match the previous rates.
-- A ski-off body that enters the contact band (`0.06` m above the skin) with ground-normal speed at or below `0.02` m/s is snapped onto the skin and grounded on that substep. Without that, a disc jump hovered forever just above the pad. A jet tick that adds less than `0.02` m/s of separation can still be caught by walking. Full jets add `33/120` m/s and are not caught.
+- Unmanaged `stepPlayer` drains and recharges inside each substep, and the jetting flag is taken from energy before that substep's debit. `stepSimulation` still pays the shared pool once per combat tick and passes the fraction in. Those two paths match while the pool lasts; they can differ on a multi-substep tick that crosses empty.
+- A ski-off snap onto the skin runs only while `blastDetached` is set. A blast sets that flag when the outward ground speed exceeds `0.02` m/s. Genuine floor contact clears it. Ordinary walking, jumps and crests do not set it. A jet tick that adds less than `0.02` m/s of separation can still be caught by walking. Full jets add `33/120` m/s and are not caught.
 - The player capsule sweep is a relative sweep of the disc against the translating capsule, so the hit time is the shared impact time used for the blast. Sampling three frozen poses reported an overlap at projectile time 0 and then measured the blast at the start of a 20 m capture segment, which let a lethal disc miss and the flag complete.
 - A sphere that already overlaps a capsule segment returns hit time 0. Cylinder roots can fall outside `[0, 1]` when the whole step stays inside the body.
 - Cooldown residuals below `1e-9` snap to 0. `150 * (1/120)` does not cancel `1.25` exactly, so the 150th later tick would otherwise still be on cooldown.
@@ -385,3 +385,297 @@ No rendered check was made.
 - Standalone export, because `esbuild` is absent. The file was not hand-edited.
 - Milestones C–F: stations and refit, chaingun behaviour, grenade, mortar, support tools, shield pack, environment transformation.
 - Slot switching, Q shield and F refit are not wired. Keys 1, 2 and 3 still switch suit and restart.
+
+## Poke 1
+
+The contact-band snap was grounding ordinary ski-off walking and jumps. It now runs only while `blastDetached` is set. A blast sets that flag when outward ground speed exceeds 0.02 m/s, and floor contact clears it. A disc jump still lands on the skin: feet at y 55.035, which is the floor, velocity 0, and the flag cleared.
+
+Unmanaged `stepPlayer` again drains and recharges inside each substep. The jetting flag is read from energy before that substep's debit, so the tick that empties the pool stops thrusting on the following substep. `stepSimulation` still pays the pool once per combat tick.
+
+New test: `blast-free movement is numerically identical to the pre-combat controller` in `tests/physics.test.mjs`. The twelve golden `[x, y, z, energy]` values are embedded from the pre-change controller. `npm test` is 42 passing checks.
+
+```
+> long-feud-movement-demo@0.1.0 test
+> node --test tests/*.test.mjs
+
+(node:47020) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+TAP version 13
+# (node:47035) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: ski sound requires ground contact and held ski; wind remains audible in flight
+ok 1 - ski sound requires ground contact and held ski; wind remains audible in flight
+  ---
+  duration_ms: 0.41325
+  type: 'test'
+  ...
+# Subtest: ground contact mix follows tangent speed, while vertical falling contributes to wind
+ok 2 - ground contact mix follows tangent speed, while vertical falling contributes to wind
+  ---
+  duration_ms: 0.065042
+  type: 'test'
+  ...
+# Subtest: jet audio follows actual thrust, independent of speed or stored energy
+ok 3 - jet audio follows actual thrust, independent of speed or stored energy
+  ---
+  duration_ms: 0.086708
+  type: 'test'
+  ...
+# Subtest: paused state is silent and movement layers remain bounded at exceptional speeds
+ok 4 - paused state is silent and movement layers remain bounded at exceptional speeds
+  ---
+  duration_ms: 0.550792
+  type: 'test'
+  ...
+# Subtest: landing responds to incoming normal velocity and ignores tangential travel
+ok 5 - landing responds to incoming normal velocity and ignores tangential travel
+  ---
+  duration_ms: 0.092583
+  type: 'test'
+  ...
+# (node:47036) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: disc jump spends one disc and health and leaves the ground without jump or jet
+ok 6 - disc jump spends one disc and health and leaves the ground without jump or jet
+  ---
+  duration_ms: 21.863958
+  type: 'test'
+  ...
+# Subtest: closer exposed blast deals strictly more damage and impulse than a farther one
+ok 7 - closer exposed blast deals strictly more damage and impulse than a farther one
+  ---
+  duration_ms: 1.984333
+  type: 'test'
+  ...
+# Subtest: medium and heavy blast impulse is the light impulse divided by suit mass
+ok 8 - medium and heavy blast impulse is the light impulse divided by suit mass
+  ---
+  duration_ms: 1.459417
+  type: 'test'
+  ...
+# Subtest: blast launch survives ski-off walking and landing still stops
+ok 9 - blast launch survives ski-off walking and landing still stops
+  ---
+  duration_ms: 0.277583
+  type: 'test'
+  ...
+# Subtest: terrain between a blast and the player blocks damage and impulse
+ok 10 - terrain between a blast and the player blocks damage and impulse
+  ---
+  duration_ms: 0.6085
+  type: 'test'
+  ...
+# Subtest: one explosion applies one damage event per target
+ok 11 - one explosion applies one damage event per target
+  ---
+  duration_ms: 1.014375
+  type: 'test'
+  ...
+# Subtest: disc speed, inheritance, expiry, cooldown and empty ammo follow the launcher
+ok 12 - disc speed, inheritance, expiry, cooldown and empty ammo follow the launcher
+  ---
+  duration_ms: 21.054625
+  type: 'test'
+  ...
+# Subtest: a disc cannot pass through terrain or a practice target between ticks
+ok 13 - a disc cannot pass through terrain or a practice target between ticks
+  ---
+  duration_ms: 0.484166
+  type: 'test'
+  ...
+# Subtest: default jet drain, recharge and trajectory match the normalised energy pool
+ok 14 - default jet drain, recharge and trajectory match the normalised energy pool
+  ---
+  duration_ms: 2.455375
+  type: 'test'
+  ...
+# Subtest: medkit heals once, stops on damage, and does not overheal
+ok 15 - medkit heals once, stops on damage, and does not overheal
+  ---
+  duration_ms: 2.773667
+  type: 'test'
+  ...
+# Subtest: a lethal self-blast fails the attempt once and reset clears combat state
+ok 16 - a lethal self-blast fails the attempt once and reset clears combat state
+  ---
+  duration_ms: 0.769041
+  type: 'test'
+  ...
+# Subtest: render cadence does not change the combat simulation
+ok 17 - render cadence does not change the combat simulation
+  ---
+  duration_ms: 19.1865
+  type: 'test'
+  ...
+# (node:47037) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: exercise remains ready on the home pad and starts on departure
+ok 18 - exercise remains ready on the home pad and starts on departure
+  ---
+  duration_ms: 0.767166
+  type: 'test'
+  ...
+# Subtest: passing high above the enemy or home standard does not collect or capture
+ok 19 - passing high above the enemy or home standard does not collect or capture
+  ---
+  duration_ms: 0.131084
+  type: 'test'
+  ...
+# Subtest: swept proximity collects the enemy standard even with endpoints outside its radius
+ok 20 - swept proximity collects the enemy standard even with endpoints outside its radius
+  ---
+  duration_ms: 0.127584
+  type: 'test'
+  ...
+# Subtest: swept return captures once and freezes the completion timer
+ok 21 - swept return captures once and freezes the completion timer
+  ---
+  duration_ms: 0.112292
+  type: 'test'
+  ...
+# Subtest: reset clears a completed attempt, projectiles, hits, and target cooldowns
+ok 22 - reset clears a completed attempt, projectiles, hits, and target cooldowns
+  ---
+  duration_ms: 0.382083
+  type: 'test'
+  ...
+# Subtest: a fired projectile hits a visible nearby target and starts its respawn timer
+ok 23 - a fired projectile hits a visible nearby target and starts its respawn timer
+  ---
+  duration_ms: 18.573584
+  type: 'test'
+  ...
+# Subtest: projectiles expire after their maximum lifetime
+ok 24 - projectiles expire after their maximum lifetime
+  ---
+  duration_ms: 0.323167
+  type: 'test'
+  ...
+# (node:47038) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: mesh triangles and collision samples agree at barycentric interior points
+ok 25 - mesh triangles and collision samples agree at barycentric interior points
+  ---
+  duration_ms: 10.286166
+  type: 'test'
+  ...
+# Subtest: flat skiing creates no motion without input and dissipates existing motion slowly
+ok 26 - flat skiing creates no motion without input and dissipates existing motion slowly
+  ---
+  duration_ms: 2.724125
+  type: 'test'
+  ...
+# Subtest: downhill skiing accelerates with jets off, without a ski-button boost
+ok 27 - downhill skiing accelerates with jets off, without a ski-button boost
+  ---
+  duration_ms: 1.488583
+  type: 'test'
+  ...
+# Subtest: releasing ski while grounded stops high-speed travel immediately without input
+ok 28 - releasing ski while grounded stops high-speed travel immediately without input
+  ---
+  duration_ms: 1.56575
+  type: 'test'
+  ...
+# Subtest: grounded ski-to-walk obeys a new direction and suit speed without residual lateral drift
+ok 29 - grounded ski-to-walk obeys a new direction and suit speed without residual lateral drift
+  ---
+  duration_ms: 0.244
+  type: 'test'
+  ...
+# Subtest: grounded walking preserves analog magnitude and has no diagonal speed bonus
+ok 30 - grounded walking preserves analog magnitude and has no diagonal speed bonus
+  ---
+  duration_ms: 0.299667
+  type: 'test'
+  ...
+# Subtest: releasing ski holds the boots still on an inclined surface
+ok 31 - releasing ski holds the boots still on an inclined surface
+  ---
+  duration_ms: 3.251917
+  type: 'test'
+  ...
+# Subtest: high-speed landing applies walking control on the contact substep
+ok 32 - high-speed landing applies walking control on the contact substep
+  ---
+  duration_ms: 0.258
+  type: 'test'
+  ...
+# Subtest: releasing ski in flight preserves momentum until genuine ground contact
+ok 33 - releasing ski in flight preserves momentum until genuine ground contact
+  ---
+  duration_ms: 0.505541
+  type: 'test'
+  ...
+# Subtest: walking can jump with ski released and keeps its takeoff momentum
+ok 34 - walking can jump with ski released and keeps its takeoff momentum
+  ---
+  duration_ms: 0.289167
+  type: 'test'
+  ...
+# Subtest: all armour presets can lift off and exhibit distinct lateral thrust
+ok 35 - all armour presets can lift off and exhibit distinct lateral thrust
+  ---
+  duration_ms: 0.426042
+  type: 'test'
+  ...
+# Subtest: empty held jets stay empty; releasing allows bounded recharge
+ok 36 - empty held jets stay empty; releasing allows bounded recharge
+  ---
+  duration_ms: 2.726167
+  type: 'test'
+  ...
+# Subtest: jump separates from ground and is not snapped down during ascent
+ok 37 - jump separates from ground and is not snapped down during ascent
+  ---
+  duration_ms: 0.236291
+  type: 'test'
+  ...
+# Subtest: airborne momentum persists, and axes have correct camera yaw and no diagonal bonus
+ok 38 - airborne momentum persists, and axes have correct camera yaw and no diagonal bonus
+  ---
+  duration_ms: 0.585625
+  type: 'test'
+  ...
+# Subtest: render cadence does not alter a fixed-step simulation
+ok 39 - render cadence does not alter a fixed-step simulation
+  ---
+  duration_ms: 2.478417
+  type: 'test'
+  ...
+# Subtest: high-speed and varied-input trajectories stay finite and above terrain
+ok 40 - high-speed and varied-input trajectories stay finite and above terrain
+  ---
+  duration_ms: 5.735167
+  type: 'test'
+  ...
+# Subtest: blast-free movement is numerically identical to the pre-combat controller
+ok 41 - blast-free movement is numerically identical to the pre-combat controller
+  ---
+  duration_ms: 19.073792
+  type: 'test'
+  ...
+# Subtest: invalid state recovers to a safe spawn without throwing
+ok 42 - invalid state recovers to a safe spawn without throwing
+  ---
+  duration_ms: 0.194
+  type: 'test'
+  ...
+1..42
+# tests 42
+# suites 0
+# pass 42
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 133.901167
+```
+
+`git add` and `git commit` failed again before any commit was created:
+
+```
+fatal: Unable to create '/Users/llm/projects/longfeud/.git/worktrees/longfeud-lf-disc-hp/index.lock': Operation not permitted
+```
+
+HEAD is still `4ce3384`. The physics, combat, test and report edits are uncommitted files in the worktree. No push and no new Git directory.
