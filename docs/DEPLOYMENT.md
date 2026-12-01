@@ -12,7 +12,11 @@
 
 ## Deployment status
 
-Repository content and the deployment workflow are being prepared for the first publication. A successful commit is not evidence of a live site. The site is confirmed live only when the Pages deployment succeeds and its URL serves the demo.
+The complete project was uploaded to `main` in commit `a3bb45c4aab46a59ed588bb53b7dddba4b7e26da` on 1 December 2026. All 29 tracked file paths and sizes were verified against the prepared project.
+
+[The first GitHub Actions run](https://github.com/ytubecoder/long-feud/actions/runs/46601668927) passed the simulation tests and public entry-point checks. Deployment stopped at **Configure Pages** with `Get Pages site failed` / `Not Found`; the site needs its one-time Pages configuration. The connected GitHub toolset does not expose Pages-settings changes, and the available browser is signed out.
+
+The intended addresses above are **not yet confirmed live**. Enable Pages using GitHub Actions, then rerun the failed deployment or run the workflow manually. Keep the repository private.
 
 ## One-time GitHub Pages setup
 
