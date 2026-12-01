@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f1efe6">
+  <meta name="description" content="An illustrated guide to The Long Feud: spacefaring households, immense working worlds and inherited obligations. Original setting proposal.">
+  <title>Lore Guide — The Long Feud</title>
+  <style>
+    :root{color-scheme:light;--paper:#f1efe6;--ink:#242927;--muted:#525e58;--rule:#b8bdb2;--accent:#775331;--focus:#245e77;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:16px;background:var(--paper);color:var(--ink)}
+    *{box-sizing:border-box}body{margin:0;line-height:1.75}a{color:inherit;text-underline-offset:.22em}a:hover{color:var(--accent)}a:focus-visible{outline:3px solid var(--focus);outline-offset:5px}img{display:block;width:100%;height:auto}p,h1,h2,h3,figure{margin:0}p+p{margin-top:1.1rem}::selection{color:var(--paper);background:var(--ink)}
+    .shell{width:min(100%,1440px);margin-inline:auto;padding-inline:clamp(1.1rem,4.5vw,4.5rem)}.skip-link{position:absolute;z-index:10;top:-5rem;left:1rem;padding:.7rem 1rem;background:var(--ink);color:var(--paper)}.skip-link:focus{top:1rem}
+    .masthead{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:1rem 2rem;padding-block:1.6rem;border-bottom:1px solid var(--rule)}.wordmark{font-weight:750;font-size:.875rem;letter-spacing:.15em;text-transform:uppercase;text-decoration:none}.site-nav{display:flex;flex-wrap:wrap;gap:.5rem 1.5rem}.site-nav a{font-size:.875rem}.site-nav [aria-current=page]{text-decoration-thickness:2px}
+    .eyebrow,.section-label,figcaption{font-size:.75rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}.intro{padding-block:clamp(2.5rem,6vw,5rem) 2.5rem}.intro-grid{display:grid;grid-template-columns:1.5fr 1fr;gap:2rem 4rem;align-items:end}.eyebrow{margin-bottom:1.4rem}h1,h2{font-family:Georgia,"Times New Roman",serif;font-weight:400;letter-spacing:-.035em;line-height:1.1}h1{font-size:clamp(2.7rem,5.8vw,5.4rem);max-width:16ch}h2{font-size:clamp(2rem,3.5vw,3.2rem);margin-bottom:1.2rem;max-width:22ch}.intro-copy{max-width:32rem}.intro-copy p{font-size:1.05rem;line-height:1.7}.status{font-size:.875rem!important;color:var(--muted);margin-top:1rem!important}.contents{display:flex;flex-wrap:wrap;gap:.5rem 1.8rem;padding-block:1rem;margin-bottom:2.5rem;border-block:1px solid var(--rule);font-size:.875rem}
+    .plate{margin-block:0 2.5rem}.plate a{display:block}.plate a:focus-visible{outline-offset:5px}figcaption{letter-spacing:.04em;text-transform:none;line-height:1.6;padding-block:.7rem;border-bottom:1px solid var(--rule);font-size:.875rem}
+    .chapter{display:grid;grid-template-columns:minmax(8rem,.6fr) minmax(0,2.1fr) minmax(0,.8fr);column-gap:2.5rem;row-gap:1rem;margin-block:clamp(2.5rem,5vw,4.5rem)}.chapter .section-label{padding-top:.4rem}.prose{max-width:45rem;font-size:1.05rem}.prose .opening{font-family:Georgia,"Times New Roman",serif;font-size:1.5rem;line-height:1.5}.margin-note{font-size:.875rem;line-height:1.7;color:var(--muted);border-top:2px solid var(--rule);padding-top:1rem;align-self:start}.margin-note strong{color:var(--ink)}
+    .factions{margin-top:2rem}.faction{padding-block:1.5rem;border-top:1px solid var(--rule)}.faction:last-child{border-bottom:1px solid var(--rule)}.faction h3{font-size:1.1rem;font-weight:650;margin-bottom:.4rem}.faction p{font-size:1rem;color:var(--muted)}
+    .closing{display:grid;grid-template-columns:1fr 1fr;gap:2rem 5rem;padding-block:3rem 4rem;border-top:1px solid var(--rule);align-items:start}.closing p{max-width:40rem}.actions{display:flex;flex-wrap:wrap;gap:.7rem;margin-top:1.5rem}.actions a{display:inline-block;padding:.7rem 1.2rem;border:1px solid var(--ink);font-size:.875rem;text-decoration:none}.actions a:first-child{background:var(--ink);color:var(--paper)}.actions a:hover{background:#38403a;color:var(--paper)}
+    .footer{background:var(--ink);color:var(--paper)}.footer-inner{display:flex;flex-wrap:wrap;justify-content:space-between;gap:1rem 2rem;padding-block:1.8rem;font-size:.875rem}.footer p{max-width:53rem;color:#cbd0c7}.footer a:hover{color:#e4c8a0}
+    @media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth;scroll-padding-top:1.5rem}}
+    @media(max-width:950px){.intro-grid{grid-template-columns:1fr}.intro-copy{max-width:42rem}.chapter{grid-template-columns:8rem minmax(0,1fr);column-gap:2rem}.margin-note{grid-column:2;max-width:40rem}.closing{grid-template-columns:1fr;gap:1rem}}
+    @media(max-width:600px){.masthead{padding-block:1.2rem}.site-nav{gap:.5rem 1rem}.intro{padding-top:2.3rem}.contents{gap:.5rem 1.1rem}.chapter{grid-template-columns:1fr;row-gap:.7rem}.margin-note{grid-column:1;margin-top:.5rem}.prose{font-size:1rem}.prose .opening{font-size:1.3rem}.plate{margin-bottom:2rem}.closing{padding-block:2.3rem}.footer-inner{display:block}.footer-inner>a{display:inline-block;margin-top:1rem}}
+    @media print{.site-nav,.contents,.actions,.skip-link{display:none}.shell{padding:0}.chapter{break-inside:avoid}.footer{background:none;color:var(--ink)}.footer p{color:var(--muted)}}
+  </style>
+</head>
+<body id="top">
+  <a class="skip-link" href="#lore">Skip to the lore guide</a>
+  <div class="shell">
+    <header class="masthead">
+      <a class="wordmark" href="../">The Long Feud</a>
+      <nav class="site-nav" aria-label="Project">
+        <a href="../">Movement demo</a>
+        <a href="./" aria-current="page">Lore guide</a>
+        <a href="../art/">Concept art</a>
+        <a href="../battlefield/">Battlefield plan</a>
+      </nav>
+    </header>
+    <main id="lore">
+      <div class="intro">
+        <p class="eyebrow">An illustrated guide to the settled frontier</p>
+        <div class="intro-grid">
+          <h1>The convoy will arrive in nineteen days.</h1>
+          <div class="intro-copy">
+            <p>Until then, the valley belongs to whoever can hold its relay stations. Your people built the eastern station. Your enemies say their grandparents paid for it. Both claims are probably true.</p>
+            <p class="status">Original setting proposal · The Long Feud. The illustrations are concept studies; the lore and faction names remain provisional.</p>
+          </div>
+        </div>
+      </div>
+      <nav class="contents" aria-label="Lore chapters">
+        <a href="#obligations">Inherited obligations</a>
+        <a href="#houses">The four communities</a>
+        <a href="#works">Immense working worlds</a>
+        <a href="#armies">When the houses gather</a>
+        <a href="#field">Your part in the feud</a>
+      </nav>
+      <figure class="plate">
+        <a href="../art/#relay-valley" aria-label="View the Relay Valley concept study in the art fieldbook"><img src="../art/images/01-relay-valley-v1.png" width="1672" height="941" fetchpriority="high" decoding="async" alt="Two armoured runners cross an empty mineral valley beneath an immense, working relay installation."></a>
+        <figcaption>Relay Valley · Broad terrain, distant occupation lights and an installation worth keeping.</figcaption>
+      </figure>
+      <section class="chapter" id="obligations" aria-labelledby="obligations-title">
+        <p class="section-label">The tribes remember</p>
+        <div class="prose">
+          <h2 id="obligations-title">Promises cross the settled stars.</h2>
+          <p class="opening">Families inherit obligations to settlements they have never visited. A lost transport becomes a grievance that outlives everyone aboard it.</p>
+          <p>A tribe is a network of households, workshops, ships and garrisons spread across several worlds. Membership supplies protection, credit, technical training, a place aboard an evacuation ship, and someone obliged to recover your dead.</p>
+          <p>People join through adoption, marriage, service or a settlement’s collective oath. Their technology survives because they cooperate internally. A small outpost can maintain sophisticated armour using designs, specialists and replacement parts supplied by relatives on distant worlds.</p>
+          <p>Their wars survive for the same reason. An unpaid debt or a destroyed settlement creates obligations across the network. Leaders gain authority by defending those obligations; making peace can look like abandoning the people who trusted them.</p>
+        </div>
+        <aside class="margin-note"><strong>Belonging is political.</strong><br>These communities are built through allegiance and shared duties. Households can contain rival claims, exhausted veterans, reformers and opportunists.</aside>
+      </section>
+      <figure class="plate">
+        <a href="../art/#household-transport" aria-label="View the Household Transport concept study in the art fieldbook"><img src="../art/images/03-household-transport-v1.png" width="1672" height="941" loading="lazy" decoding="async" alt="Crew and freight vehicles load a massive household transport beside a barren escarpment."></a>
+        <figcaption>Household Transport · Ships connect the workshops, settlements and military obligations of a dispersed people.</figcaption>
+      </figure>
+      <section class="chapter" id="houses" aria-labelledby="houses-title">
+        <p class="section-label">Four proposed communities</p>
+        <div class="prose">
+          <h2 id="houses-title">Each promise has a price.</h2>
+          <p>The frontier’s institutions offer real protection and make difficult demands. Their internal tensions give people reasons both to belong and to resist.</p>
+          <div class="factions">
+            <article class="faction"><h3>The Lantern Covenant</h3><p>Descended from evacuation and relief fleets. Members swear that no settlement under their protection will be abandoned. Their rescues increasingly become permanent protectorates; neighbours question whether they can ever refuse help.</p></article>
+            <article class="faction"><h3>The Vey Concord</h3><p>Workshop families and transport houses bound by recorded obligations. They honour contracts across generations, providing unusual stability. They also collect debts from people who never agreed to incur them.</p></article>
+            <article class="faction"><h3>The Cairn Houses</h3><p>Communities built around the recovery of abandoned settlements and wrecked vessels. Their ancestors’ possessions and burial grounds anchor their claims. Almost every inhabited ruin becomes a territorial dispute.</p></article>
+            <article class="faction"><h3>The Sere Assembly</h3><p>Settlements whose military households elect commanders and distribute service obligations among members. They regard hereditary rulers as dangerous. Their assemblies can nevertheless vote for exceptionally ruthless collective reprisals.</p></article>
+          </div>
+        </div>
+        <aside class="margin-note"><strong>A shared technology.</strong><br>All four communities can field light, medium and heavy suits. Their identity comes from culture, obligations and the way they use their power.</aside>
+      </section>
+      <figure class="plate">
+        <a href="../art/#deep-works" aria-label="View The Deep Works concept study in the art fieldbook"><img src="../art/images/02-deep-works-v1.png" width="1672" height="941" loading="lazy" decoding="async" alt="A mountain cavern contains pale industrial arches, immense machinery, broad service ramps and a small occupied control alcove."></a>
+        <figcaption>The Deep Works · A mountain made useful, with human workplaces inside an immense engineered volume.</figcaption>
+      </figure>
+      <section class="chapter" id="works" aria-labelledby="works-title">
+        <p class="section-label">Capacity and distance</p>
+        <div class="prose">
+          <h2 id="works-title">Built with confidence. Claimed for generations.</h2>
+          <p>Humanity has acquired extraordinary material capabilities. Its settlements build durable environments on difficult worlds, then argue about who owes whom the right to inhabit them.</p>
+          <p>An apparently deserted installation may still function perfectly. Automation, transport schedules and concentrated settlement explain the quiet frontiers. Warm occupation lights and maintained passages show that people still expect to return.</p>
+          <p>Large local resources can coexist with scarce interstellar transport. A world may process immense quantities of rock, water or energy while relying on infrequent convoys for specialist components and people. The distance between holdings gives promises their practical weight.</p>
+        </div>
+        <aside class="margin-note"><strong>Infrastructure is worth capturing.</strong><br>Waterworks, machine shops, relays and landing grounds give settlements something to defend—and a reason to limit the destruction they inflict.</aside>
+      </section>
+      <figure class="plate">
+        <a href="../art/#household-muster" aria-label="View the Household Muster concept study in the art fieldbook"><img src="../art/images/04-household-muster-v1.png" width="1672" height="941" loading="lazy" decoding="async" alt="An identifiable command group confers in rain before ordered household formations and warmly lit embarkation hangars."></a>
+        <figcaption>The Muster · Separate formations, household standards and a command group give the assembled force a chain of responsibility.</figcaption>
+      </figure>
+      <section class="chapter" id="armies" aria-labelledby="armies-title">
+        <p class="section-label">People committed</p>
+        <div class="prose">
+          <h2 id="armies-title">The quiet frontier can gather an army.</h2>
+          <p>Population is unevenly distributed. A sparse automated outpost and a crowded embarkation court can belong to the same world. Military force becomes visible when households concentrate their people, ships and stores for a campaign.</p>
+          <p>The mass retains its divisions: contingents, standards, commanders and people expected to return. The setting’s severity comes from the obligations those communities can enforce. Responsibility can still be traced to particular institutions and leaders.</p>
+          <p>A small infantry action fits inside that wider conflict. Armoured troops can seize records, deny a landing ground or raid a relay without committing a fleet to destroy what everyone needs to keep.</p>
+        </div>
+        <aside class="margin-note"><strong>Scale remains human.</strong><br>A soldier belongs to a community. A commander has people to answer to. A campaign has holdings, claims and a destination.</aside>
+      </section>
+      <section class="closing" id="field" aria-labelledby="field-title">
+        <div><p class="eyebrow">Your part in the feud</p><h2 id="field-title">Cross the valley.<br>Bring the standard home.</h2></div>
+        <div>
+          <p>Warriors descend in pressure armour and cross open ground on jets and momentum. The command standard is both a visible banner and a sealed recorder containing an outpost’s operational records. Its capture gives the raid a concrete objective.</p>
+          <p>The current browser demo is a solo movement and flag-return exercise with three suit weights and practice targets. The wider game vision is team combat over useful outposts. Vehicles, assembled armies and the interiors shown here are concept artwork for later development.</p>
+          <div class="actions"><a href="../">Enter the movement demo</a><a href="../art/">Explore the art fieldbook</a><a href="../battlefield/">View the battlefield plan</a></div>
+        </div>
+      </section>
+    </main>
+  </div>
+  <footer class="footer"><div class="shell footer-inner"><div><p>Original setting proposal for The Long Feud. Based on the project’s <a href="https://github.com/ytubecoder/long-feud/blob/main/docs/SETTING.md">setting document</a> and <a href="https://github.com/ytubecoder/long-feud/blob/main/docs/ART_DIRECTION.md">art direction</a>. This is new project fiction, separate from the historical Tribes universe.</p></div><a href="#top">Back to top</a></div></footer>
+</body>
+</html>

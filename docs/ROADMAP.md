@@ -8,6 +8,8 @@ The universe can feel large through competing faction briefings, inherited claim
 
 The [original setting proposal](SETTING.md) is the source for the factions and fiction. The [battlefield schematic](../public/battlefield/index.html) shows a possible team layout with runner, assault and support activity. Those are flexible roles, not locked character classes. Generator attacks and forward resupply belong to later gameplay.
 
+The [art direction](ART_DIRECTION.md) establishes the environmental and equipment vocabulary. The [asset workflow](ART_PIPELINE.md) turns the five concept plates into bounded implementation tasks. Art integration accompanies the movement stages; it does not advance the multiplayer milestones by itself.
+
 ## Milestones
 
 | Stage | Deliverable | Evidence needed to advance |
@@ -21,6 +23,18 @@ The [original setting proposal](SETTING.md) is the source for the factions and f
 | 7. Match scale and world | Work toward 8v8, map variety, faction presentation and concise lore | Measured networking/rendering performance and sustained team playtests |
 
 Vehicles, complex AI, persistent territorial war, accounts and progression remain optional subsequent projects. Introduce them only when the core match gives them a clear purpose.
+
+## Visual work alongside the milestones
+
+| Work | Deliverable | Evidence needed to use it in the game |
+|---|---|---|
+| Initial art integration | Illustrated briefing/lore/fieldbook, mineral palette, pale industrial skyline and related first-person presentation | Site links and image loading checked; actual scene and objective visibility inspected on a WebGL 2 device |
+| Terrain and outpost kit | A small repeatable set of supports, access modules, surface treatments and scale references | Routes remain readable at speed; reachable geometry has matching collision; renderer cost recorded against the prior scene |
+| Suit design sheets | Light/medium/heavy views using the same wearer scale, joint standards, pressure seals and jet clearances | Silhouettes remain distinct at expected combat distances; skiing, landing and turning poses work before detailed modelling |
+| Character assets | A bounded first model and animation set derived from the resolved suit sheets | Rendering, articulation and integration validated in the actual view where the asset will be used |
+| Interiors and transport | Role-specific blockouts derived from the cavern and convoy plates | Their gameplay purpose is established, dimensions and movement clearances are resolved, and collision/transport requirements have an implementation plan |
+
+The muster plate supplies lore and military organization references. An illustrated army does not imply a crowd simulation or a larger player count. Faction finishes and insignia can vary while all factions retain access to all three suits; the Sere Assembly's elected command structure remains part of the proposed setting.
 
 ## First network design constraints
 

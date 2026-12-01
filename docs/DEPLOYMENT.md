@@ -7,6 +7,7 @@
 | `public/index.html` | `https://ytubecoder.github.io/long-feud/` |
 | `public/battlefield/index.html` | `https://ytubecoder.github.io/long-feud/battlefield/` |
 | `public/art/index.html` | `https://ytubecoder.github.io/long-feud/art/` |
+| `public/lore/index.html` | `https://ytubecoder.github.io/long-feud/lore/` |
 | `public/standalone.html` | `https://ytubecoder.github.io/long-feud/standalone.html` |
 
 `public/` is the deployment root, not an extra URL segment. Relative links and imports support GitHub's `/long-feud/` project prefix and other static hosts.
@@ -24,7 +25,7 @@ The intended addresses above are **not yet confirmed live**. Enable Pages using 
 1. Open [repository Pages settings](https://github.com/ytubecoder/long-feud/settings/pages).
 2. Under **Build and deployment → Source**, select **GitHub Actions**.
 3. Open [Actions](https://github.com/ytubecoder/long-feud/actions), choose **Test and deploy public site**, and run it on `main` if the initial push occurred before Pages was enabled.
-4. After a successful deployment, follow the `github-pages` environment URL and verify the game, `/battlefield/` and `/art/`.
+4. After a successful deployment, follow the `github-pages` environment URL and verify the game, `/battlefield/`, `/art/` and `/lore/`.
 
 GitHub Pages availability for a private repository depends on the owner's GitHub plan. GitHub's documentation lists private-repository Pages support for Pro, Team and Enterprise plans. Preserve the existing repository visibility; do not make the entire repository public to solve a hosting limitation.
 

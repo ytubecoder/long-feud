@@ -3,6 +3,7 @@ import { ARMOURS, FIXED_DT, createPlayer, stepPlayer } from './physics.js';
 import { WORLD_SIZE, HOME, ENEMY, heightAt, getTerrainMeshData } from './terrain.js';
 import { createInput } from './input.js';
 import { createGame, stepGame, resetGame, formatTime, flagPosition } from './game.js';
+import { WORLD_ART, addWorldArt, createLauncher } from './world-art.js';
 
 const $=id=>document.getElementById(id);
 const canvas=$('world');
@@ -11,25 +12,23 @@ try {
   renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
 } catch(error) {
   $('failure').hidden=false;
-  $('failure-message').textContent='This demo needs WebGL 2. Try a current browser with hardware acceleration enabled. '+error.message;
+  $('failure-message').textContent='This demo needs WebGL 2. Try a current browser with hardware acceleration enabled.';
   throw error;
 }
 renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));
 renderer.setSize(innerWidth,innerHeight);
 renderer.outputColorSpace=THREE.SRGBColorSpace;
 renderer.toneMapping=THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure=1.15;
-const scene=new THREE.Scene();scene.background=new THREE.Color('#819dad');scene.fog=new THREE.FogExp2('#8eacba',.00078);
-const camera=new THREE.PerspectiveCamera(80,innerWidth/innerHeight,.08,3500);camera.rotation.order='YXZ';
-scene.add(new THREE.HemisphereLight('#d0f0ff','#53634a',2.25));
-const sun=new THREE.DirectionalLight('#fff2db',2.5);sun.position.set(-500,900,250);scene.add(sun);
-const ambient=new THREE.AmbientLight('#99b9d0',.25);scene.add(ambient);
+renderer.toneMappingExposure=1.05;
+const scene=new THREE.Scene();
+const camera=new THREE.PerspectiveCamera(80,innerWidth/innerHeight,.08,5500);camera.rotation.order='YXZ';
+addWorldArt(scene,{worldSize:WORLD_SIZE,heightAt});
 
 // Shared terrain data is the collision surface; vertices receive readable slope/altitude colour.
 const data=getTerrainMeshData();
 const terrainGeometry=new THREE.BufferGeometry();terrainGeometry.setAttribute('position',new THREE.BufferAttribute(data.positions,3));
 terrainGeometry.setAttribute('normal',new THREE.BufferAttribute(data.normals,3));terrainGeometry.setIndex(new THREE.BufferAttribute(data.indices,1));
-const colors=new Float32Array(data.positions.length),low=new THREE.Color('#667c68'),high=new THREE.Color('#8e9b80'),rock=new THREE.Color('#727c79');
+const colors=new Float32Array(data.positions.length),low=new THREE.Color(WORLD_ART.terrainLow),high=new THREE.Color(WORLD_ART.terrainHigh),rock=new THREE.Color(WORLD_ART.terrainRock);
 for(let i=0;i<data.positions.length;i+=3){
   const h=data.positions[i+1],slope=1-data.normals[i+1];
   const variation=.035*Math.sin(data.positions[i]*.14)*Math.cos(data.positions[i+2]*.12);
@@ -39,37 +38,20 @@ for(let i=0;i<data.positions.length;i+=3){
 terrainGeometry.setAttribute('color',new THREE.BufferAttribute(colors,3));
 scene.add(new THREE.Mesh(terrainGeometry,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,metalness:0})));
 
-function seeded(n){const x=Math.sin(n*127.1+311.7)*43758.5453123;return x-Math.floor(x);}
-const mountainMaterial=new THREE.MeshStandardMaterial({color:'#72848a',roughness:1,flatShading:true});
-for(let i=0;i<38;i++) {
-  const angle=i/38*Math.PI*2,r=970+seeded(i)*430,h=150+seeded(i+30)*280;
-  const mountain=new THREE.Mesh(new THREE.ConeGeometry(130+seeded(i+20)*160,h,5),mountainMaterial);
-  mountain.position.set(Math.cos(angle)*r,h/2-90,Math.sin(angle)*r);mountain.rotation.y=seeded(i+5)*6;scene.add(mountain);
-}
-// Thin grass/stone patches provide depth cues without obstructing travel.
-const pebbleGeo=new THREE.DodecahedronGeometry(1,0),pebbleMat=new THREE.MeshStandardMaterial({color:'#59685e',roughness:1});
-const pebbles=new THREE.InstancedMesh(pebbleGeo,pebbleMat,280),matrix=new THREE.Matrix4(),q=new THREE.Quaternion(),v=new THREE.Vector3(),scale=new THREE.Vector3();
-for(let i=0;i<280;i++) {
-  const x=(seeded(i+800)-.5)*1000,z=(seeded(i+1700)-.5)*1000;
-  const s=.08+seeded(i+400)*.28;v.set(x,heightAt(x,z)-s*.5,z);scale.set(s*1.8,s*.5,s);q.setFromAxisAngle(new THREE.Vector3(0,1,0),seeded(i+77)*6);matrix.compose(v,q,scale);pebbles.setMatrixAt(i,matrix);
-}
-scene.add(pebbles);
-
-const cyan=0x80e8e6,amber=0xffbc72;
-const standMaterial=new THREE.MeshStandardMaterial({color:'#223943',metalness:.65,roughness:.42});
+const cyan=WORLD_ART.home,amber=WORLD_ART.enemy;
 function makeOutpost(point,color,label) {
-  const group=new THREE.Group();group.position.set(point.x,heightAt(point.x,point.z),point.z);
-  const pad=new THREE.Mesh(new THREE.CircleGeometry(19,64),new THREE.MeshStandardMaterial({color:'#405762',roughness:.8,metalness:.4}));pad.rotation.x=-Math.PI/2;pad.position.y=.025;group.add(pad);
+  const group=new THREE.Group();group.name=`${label} / open capture pad`;group.position.set(point.x,heightAt(point.x,point.z),point.z);
+  const pad=new THREE.Mesh(new THREE.CircleGeometry(19,64),new THREE.MeshStandardMaterial({color:'#aaa2aa',roughness:.92,metalness:.08}));pad.rotation.x=-Math.PI/2;pad.position.y=.025;group.add(pad);
   for(const radius of [10,18.5]){
     const ring=new THREE.Mesh(new THREE.RingGeometry(radius-.15,radius,64),new THREE.MeshBasicMaterial({color,side:THREE.DoubleSide,transparent:true,opacity:.8}));ring.rotation.x=-Math.PI/2;ring.position.y=.06;group.add(ring);
   }
   // Holographic poles and standard: intentionally non-solid, with a completely open approach.
-  const pole=new THREE.Mesh(new THREE.CylinderGeometry(.12,.12,8,8),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.75}));pole.position.y=4;group.add(pole);
+  const pole=new THREE.Mesh(new THREE.CylinderGeometry(.12,.12,8,8),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.5,depthWrite:false}));pole.position.y=4;group.add(pole);
   const banner=new THREE.Group();
-  const cloth=new THREE.Mesh(new THREE.PlaneGeometry(4.5,3),new THREE.MeshStandardMaterial({color,emissive:color,emissiveIntensity:.4,side:THREE.DoubleSide,transparent:true,opacity:.9}));cloth.position.set(2.25,6.3,0);banner.add(cloth);
-  const emblem=new THREE.Mesh(new THREE.RingGeometry(.45,.62,4),new THREE.MeshBasicMaterial({color:'#f1fff9',side:THREE.DoubleSide}));emblem.position.set(2.2,6.3,.025);emblem.rotation.z=Math.PI/4;banner.add(emblem);group.add(banner);
+  const cloth=new THREE.Mesh(new THREE.PlaneGeometry(4.5,3),new THREE.MeshBasicMaterial({color,side:THREE.DoubleSide,transparent:true,opacity:.67,depthWrite:false}));cloth.position.set(2.25,6.3,0);banner.add(cloth);
+  const emblem=new THREE.Mesh(new THREE.RingGeometry(.45,.62,4),new THREE.MeshBasicMaterial({color:'#f1fff9',side:THREE.DoubleSide,transparent:true,opacity:.8,depthWrite:false}));emblem.position.set(2.2,6.3,.025);emblem.rotation.z=Math.PI/4;banner.add(emblem);group.add(banner);
   const beam=new THREE.Mesh(new THREE.CylinderGeometry(.8,.8,95,12,1,true),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.14,depthWrite:false,side:THREE.DoubleSide}));beam.position.y=50;group.add(beam);
-  const crown=new THREE.Mesh(new THREE.TorusGeometry(3,.11,8,40),new THREE.MeshBasicMaterial({color}));crown.position.y=19;crown.rotation.x=Math.PI/2;group.add(crown);
+  const crown=new THREE.Mesh(new THREE.TorusGeometry(3,.11,8,40),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.72,depthWrite:false}));crown.position.y=19;crown.rotation.x=Math.PI/2;group.add(crown);
   // Ground markings define an outpost rather than physically blocking a ski route.
   for(let i=0;i<4;i++){
     const marker=new THREE.Mesh(new THREE.PlaneGeometry(2,5),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.5,side:THREE.DoubleSide}));const a=i*Math.PI/2;marker.position.set(Math.cos(a)*14,.07,Math.sin(a)*14);marker.rotation.set(-Math.PI/2,0,-a);group.add(marker);
@@ -77,10 +59,12 @@ function makeOutpost(point,color,label) {
   scene.add(group);return {group,banner,beam,crown};
 }
 const homeStand=makeOutpost(HOME,cyan,'Home'),enemyStand=makeOutpost(ENEMY,amber,'Enemy');
-// Low luminous route stakes are visual aids rather than solid obstacles.
+// Translucent route projections are non-solid cues; the skiing lines stay open.
+const routeGeometry=new THREE.CylinderGeometry(.1,.22,1.5,6,1,true);
+const routeMaterials=[cyan,amber].map(color=>new THREE.MeshBasicMaterial({color,transparent:true,opacity:.4,depthWrite:false,side:THREE.DoubleSide}));
 for(let i=0;i<20;i++){
   const x=-300+i*31,z=(i%2===0?1:-1)*(16+Math.sin(i*.5)*5);
-  const stake=new THREE.Mesh(new THREE.CylinderGeometry(.12,.18,1.5,5),new THREE.MeshBasicMaterial({color:i<10?cyan:amber}));stake.position.set(x,heightAt(x,z)+.7,z);scene.add(stake);
+  const marker=new THREE.Mesh(routeGeometry,routeMaterials[i<10?0:1]);marker.name='Non-solid route projection';marker.position.set(x,heightAt(x,z)+.7,z);scene.add(marker);
 }
 
 let player=createPlayer('light'),game=createGame(),previous={...player.position},accumulator=0,lastTime=0,started=false,noticeTimer=0,hitTimer=0;
@@ -94,11 +78,8 @@ for(const target of game.targets){
   const ring2=outer.clone();ring2.scale.setScalar(.72);ring2.rotation.z=Math.PI/2;group.add(ring2);scene.add(group);targetMeshes.set(target.id,group);
 }
 
-// A small original wrist-mounted launcher gives aim and firing useful visual feedback.
-const weapon=new THREE.Group();weapon.position.set(.27,-.26,-.5);
-const barrel=new THREE.Mesh(new THREE.CylinderGeometry(.075,.11,.38,8),standMaterial);barrel.rotation.x=Math.PI/2;weapon.add(barrel);
-const muzzle=new THREE.Mesh(new THREE.TorusGeometry(.075,.015,6,20),new THREE.MeshBasicMaterial({color:cyan}));muzzle.position.z=-.2;weapon.add(muzzle);
-const grip=new THREE.Mesh(new THREE.BoxGeometry(.14,.18,.19),new THREE.MeshStandardMaterial({color:'#1b303a',roughness:.7}));grip.position.set(0,-.08,.1);weapon.add(grip);camera.add(weapon);scene.add(camera);
+// The equipment study supplies the shell/material vocabulary, not a new weapon rule.
+const weapon=createLauncher(cyan);weapon.position.set(.27,-.26,-.5);camera.add(weapon);scene.add(camera);
 let recoil=0;
 
 function notify(message,duration=3.2){$('notice').textContent=message;$('notice').style.opacity='1';noticeTimer=duration;}

@@ -6,3 +6,33 @@
 
 .control-grid{font-size:.875rem}.suit-picker span{font-size:.8rem}.suit-picker legend{font-size:.875rem}.energy-label{font-size:.8rem}.prototype-note{font-size:.75rem}.wordmark span{font-size:.75rem;letter-spacing:.08em}@media(max-width:440px){.wordmark span{font-size:.7rem}.energy-label{font-size:.75rem}.suit-picker span{font-size:.75rem}}
 .concept-link{display:inline-block;margin-top:.7rem;color:#bdd3df;font-size:.8rem;line-height:1.5;text-decoration:underline;text-underline-offset:.2em}.concept-link span{display:inline-block;margin-left:.25rem}.concept-link:hover{color:#c7fff4}.concept-link:focus-visible{outline:3px solid #9cedec;outline-offset:4px}
+
+/* The concept paintings frame the briefing only; the playing canvas remains clear. */
+:root{background:#23262a;color:#f0eee7}
+a{color:#e1d0b7;text-underline-offset:.2em}a:hover{color:#fff0d4}a:focus-visible,summary:focus-visible{outline:3px solid #9cedec;outline-offset:4px}
+#topbar{z-index:4}.wordmark{color:#f5f1e7}.wordmark span{color:#ddd8cb;font-size:.75rem}
+#menu{z-index:3;isolation:isolate;display:grid;grid-template-columns:minmax(0,520px) minmax(0,320px);gap:4rem;padding:6.7rem 6% 2.5rem;align-items:center;background:#252629;overscroll-behavior:contain}
+.menu-art{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;object-position:65% 50%;z-index:0;pointer-events:none}
+#menu::before{content:"";position:fixed;inset:0;z-index:1;pointer-events:none;background:linear-gradient(90deg,#171e27e8 0%,#24262b9c 44%,#27272d28 100%),linear-gradient(0deg,#252830c7,transparent 60%)}
+.briefing,.scene-caption{position:relative;z-index:2}.briefing{width:100%;max-width:520px;background:#1c242ad9;border:1px solid #e7ded32d;border-top:2px solid #d6b78f;padding:1.5rem 1.6rem;box-shadow:0 18px 70px #141a2440}
+.briefing>.eyebrow{font-size:.75rem;letter-spacing:.14em;color:#e1c59f}.briefing h1{font-size:clamp(3rem,4.7vw,4.2rem);margin:.9rem 0 1.1rem;line-height:.99}.briefing h1 em{color:#eed5b1}
+.intro{font-size:1rem;line-height:1.5;max-width:none}.subintro{font-size:1rem;line-height:1.55;color:#d5d9da;max-width:none;margin-bottom:1.2rem}
+.suit-picker{margin-bottom:1rem}.suit-picker legend{font-size:.875rem;color:#d5d9da}.suit-picker button{padding:.8rem .65rem;background:#ffffff06}.suit-picker strong{font-size:1rem}.suit-picker span{font-size:.875rem;line-height:1.35;color:#d5d9da;padding-right:.1rem}.suit-picker kbd{font-size:.75rem}.suit-picker button[aria-pressed=true]{background:#c0e4df19}
+.primary-button{background:#e0c4a0;color:#1e292d;padding:.9rem 1rem}.primary-button:hover{background:#f3dec1}
+.control-grid{font-size:.875rem;gap:.7rem .8rem;margin:1.1rem 0;color:#d5d9da}.control-grid kbd{font-size:.75rem;white-space:nowrap}
+.equipment-study{border-top:1px solid #e6ded326;border-bottom:1px solid #e6ded326;margin-top:.8rem;padding:.65rem 0}.equipment-study summary{font-size:.875rem;cursor:pointer;color:#e2d2b8;line-height:1.5}.equipment-study img{display:block;width:100%;height:auto;margin-top:.8rem}.equipment-study p{font-size:1rem;line-height:1.5;color:#d5d9da;margin:.65rem 0 .25rem}
+.prototype-note{font-size:.875rem;letter-spacing:0;line-height:1.5;color:#b9c5ca;margin:1rem 0 0}.project-links{display:flex;flex-wrap:wrap;gap:.45rem 1.2rem;margin-top:.8rem}.project-links a{font-size:.875rem;line-height:1.6;padding:.15rem 0}
+.scene-caption{margin:18vh 0 0;max-width:320px;align-self:center;text-shadow:0 2px 16px #1e2530}.scene-caption>span{font-size:.75rem;letter-spacing:.14em;color:#f0e7d8}.scene-caption strong{font-family:Georgia,"Times New Roman",serif;font-size:clamp(2rem,3vw,3rem);line-height:1.05;font-weight:400;letter-spacing:-.025em;color:#fff3de}.scene-caption p{font-size:1rem;line-height:1.65;color:#f0e7d8;max-width:28ch}.scene-caption a{font-size:.875rem;color:#fff0d4}
+#failure{z-index:20;overflow:auto;align-items:center;justify-content:center;background:linear-gradient(140deg,#252a31e8,#171e27f5);text-align:left;padding:2rem}.failure-card{max-width:620px;width:100%;background:#20292f;border:1px solid #dac9ad45;border-top:3px solid #dfbd8f;padding:clamp(1.3rem,4vw,2.5rem);box-shadow:0 24px 80px #1118}.failure-card .eyebrow{font-size:.75rem;color:#e1c59f}.failure-card h2{font-size:clamp(1.7rem,4vw,2.5rem);line-height:1.15;font-weight:500;margin:1rem 0}.failure-card #failure-message{font-size:1rem;line-height:1.6;max-width:none;overflow-wrap:anywhere;color:#dae0e2}.failure-card button{margin:.4rem 0 .6rem;background:#e0c4a0;color:#1e292d;font-weight:650;border:0}.failure-alternative{flex-basis:100%;font-size:1rem;line-height:1.6;color:#c7d3d9;border-top:1px solid #d9cbb72e;padding-top:1rem}.failure-card .project-links{gap:.6rem 1.4rem}
+noscript{position:fixed;z-index:30;left:1rem;right:1rem;bottom:1rem;background:#20292ff5;border:1px solid #e0c4a0;padding:.6rem 1rem;font-size:1rem;line-height:1.5}noscript p{margin:0}
+@media(max-width:1000px){#menu{grid-template-columns:minmax(0,500px);padding:6rem 5% 2rem;justify-content:start;gap:1rem}.scene-caption{margin:0;max-width:500px}.scene-caption strong,.scene-caption p,.scene-caption a{display:none}.scene-caption>span{font-size:.75rem}.menu-art{object-position:60% 50%}}
+@media(max-width:800px){#menu{padding:6rem 1.5rem 1.5rem}.scene-caption{display:block}.briefing{max-width:500px}.control-grid{gap:.7rem .5rem}.wordmark span{font-size:.75rem}.suit-picker span{font-size:.875rem}}
+@media(max-width:520px){#menu{padding:5.5rem .85rem 1.2rem;align-items:start}.briefing{padding:1.2rem 1rem}.briefing h1{font-size:3.1rem}.briefing>.eyebrow{letter-spacing:.08em}.suit-picker button{padding:.7rem .5rem}.suit-picker strong{font-size:.95rem}.suit-picker kbd{position:static;display:none}.suit-picker span{font-size:.875rem}.control-grid{grid-template-columns:1fr;font-size:.875rem;gap:.6rem}.project-links{column-gap:1.1rem}.wordmark{font-size:.9rem}.wordmark span{font-size:.75rem}.scene-caption{padding-inline:.4rem}#failure{padding:1rem}.failure-card .project-links{gap:.6rem 1rem}}
+@media(max-height:760px){#menu{align-items:start;padding-top:5.6rem}.briefing h1{font-size:3.1rem}.scene-caption{margin-top:8rem}}
+@media(pointer:coarse){#touch-instructions{font-size:1rem;line-height:1.5;color:#d5d9da}.prototype-note{font-size:.875rem}}
+@media(prefers-reduced-motion:reduce){#notice,#hit-flash{transition:none}}
+/* Remove obscured controls from keyboard navigation while the fallback is visible. */
+body:has(#failure:not([hidden])) #menu,body:has(#failure:not([hidden])) #topbar,body:has(#failure:not([hidden])) #touch-controls{display:none}
+
+/* Auto margins center a fitting card without clipping its top in a short viewport. */
+#failure{justify-content:flex-start}.failure-card{margin-block:auto;flex-shrink:0}

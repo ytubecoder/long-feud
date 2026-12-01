@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#111e29">
-<meta name="description" content="A playable Three.js prototype of jetpack and skiing movement across Relay Valley.">
+<meta name="theme-color" content="#23262a">
+<meta name="description" content="Enter Relay Valley: a solo skiing and jet-infantry prototype in an original universe of immense works and inherited obligations.">
 <title>The Long Feud · Relay Valley</title>
 <link rel="stylesheet" href="./styles.css">
 </head>
@@ -36,8 +36,9 @@
     <div class="touch-actions"><button id="touch-ski" aria-pressed="false">Ski</button><button id="touch-jet">Jets</button><button id="touch-fire">Fire</button></div>
   </div>
   <section id="menu" aria-labelledby="menu-title">
+    <img class="menu-art" src="./art/images/01-relay-valley-v1.png" width="1672" height="941" alt="" decoding="async" fetchpriority="high">
     <div class="briefing">
-      <span class="eyebrow">A SMALL ACTION IN AN OLD WAR</span>
+      <span class="eyebrow">RELAY VALLEY · SOLO FIELD EXERCISE</span>
       <h1 id="menu-title">Own the<br><em>momentum.</em></h1>
       <p class="intro">Cross Relay Valley, recover the enemy standard, and bring it home.</p>
       <p class="subintro" id="menu-description">Ski the slopes. Pulse your jets over the ridges. Keep enough energy for the journey back.</p>
@@ -46,13 +47,40 @@
       <button id="restart-button" class="quiet-button" hidden>Restart exercise</button>
       <div class="control-grid" id="control-grid"><span><kbd>W A S D</kbd> Move</span><span><kbd>Mouse</kbd> Look</span><span><kbd>Space</kbd> Jump / hold to ski</span><span><kbd>RMB / E</kbd> Hold for jets</span><span><kbd>LMB</kbd> Fire projectile</span><span><kbd>R</kbd> Reset run</span></div>
       <p id="touch-instructions">Touch: left pad to move, drag the scene to look. Toggle Ski and hold Jets; tap Fire.</p>
-      <p class="prototype-note">SOLO PROTOTYPE · Three.js · Original physics approximation<br>Terrain, movement and a flag run. No multiplayer yet.</p>
-      <a class="concept-link" href="./battlefield/">Battlefield concept <span aria-hidden="true">→</span></a>
+      <details class="equipment-study">
+        <summary>Pressure armour · view the suit concept</summary>
+        <img src="./art/images/05-three-suits-v1.png" width="1672" height="941" loading="lazy" decoding="async" alt="Light, medium and heavy pressure armour share pale protective shells, flexible dark joints and compact jet units.">
+        <p>Concept equipment study. Suit choice currently changes movement; these full-body models are planned assets.</p>
+      </details>
+      <p class="prototype-note">Solo movement and flag-return prototype. Skiing is a tunable approximation. Multiplayer comes later.</p>
+      <nav data-site-nav class="project-links" aria-label="Explore The Long Feud">
+        <a data-site-link href="./lore/">Lore guide</a>
+        <a data-site-link href="./art/">Concept art</a>
+        <a data-site-link href="./battlefield/">Battlefield plan</a>
+      </nav>
     </div>
-    <aside class="scene-caption"><span>RELAY VALLEY</span><strong>Two outposts.<br>One disputed horizon.</strong><p>Lantern survey territory<br>Outer route 07</p></aside>
+    <aside class="scene-caption" aria-label="Briefing artwork">
+      <span>RELAY VALLEY · CONCEPT STUDY</span>
+      <strong>Immense works.<br>Human stakes.</strong>
+      <p>The convoy will arrive in nineteen days. Until then, the valley belongs to whoever can hold its relay stations.</p>
+      <nav data-site-nav aria-label="Landscape reference"><a data-site-link href="./art/#relay-valley">View the landscape study</a></nav>
+    </aside>
   </section>
-  <section id="failure" role="alert" hidden><h2>Unable to start the 3D scene</h2><p id="failure-message">This demo needs a browser with WebGL 2 enabled.</p><button onclick="location.reload()">Try again</button></section>
-  <noscript>This game requires JavaScript and WebGL 2.</noscript>
+  <section id="failure" role="alert" hidden>
+    <div class="failure-card">
+      <span class="eyebrow">THE LONG FEUD · RELAY VALLEY</span>
+      <h2>Unable to start the 3D scene</h2>
+      <p id="failure-message">This demo needs a browser with WebGL 2 enabled.</p>
+      <button onclick="location.reload()">Try again</button>
+      <nav data-site-nav class="project-links" aria-label="Explore the project without WebGL">
+        <p class="failure-alternative">The illustrated lore and concept art can be explored without WebGL.</p>
+        <a data-site-link href="./lore/">Lore guide</a>
+        <a data-site-link href="./art/">Concept art</a>
+        <a data-site-link href="./battlefield/">Battlefield plan</a>
+      </nav>
+    </div>
+  </section>
+  <noscript><p>This game requires JavaScript and WebGL 2.</p><nav data-site-nav class="project-links" aria-label="Explore without JavaScript"><a data-site-link href="./lore/">Read the lore guide</a><a data-site-link href="./art/">View the concept art</a></nav></noscript>
 </main>
 <script type="module" src="./main.js"></script>
 </body>

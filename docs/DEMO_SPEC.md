@@ -1,6 +1,6 @@
 # The Long Feud — Three.js movement demo
 
-Status: implementation brief, revision 2 (repository layout) — 1 December 2026.
+Status: implementation brief, revision 3 (art integration) — 1 December 2026.
 
 ## Coding-agent assignment
 
@@ -37,13 +37,13 @@ Networked play, opponents with AI, base power and repairs, deployables, multiple
 
 ## 3. Experience and visual direction
 
-Open directly into a full-screen game view with a compact briefing overlay. Use a distinct sci-fi frontier look: a clear blue-grey sky, readable terraced or grassy terrain, distant mountains, dark utilitarian outposts, and contrasting cyan/amber team accents. Keep the terrain readable at speed. Simple original geometry is sufficient, but the world should feel deliberately composed rather than a random noise field.
+Open directly into a full-screen game view with a compact briefing overlay. Follow the [art direction](ART_DIRECTION.md) and [asset workflow](ART_PIPELINE.md): warm peach or amber atmospheric light, cool lavender mineral slopes, pale ceramic industrial forms, restrained occupation lights and a sparse, functioning frontier. Preserve contrasting cyan/amber objective cues. Keep the terrain readable at speed. Simple original geometry is sufficient, but the world should feel deliberately composed rather than a random noise field.
 
-Start near a crest at the home outpost with the far beacon visible. An obvious downhill path should invite the player to hold ski, gain speed, jet over a rise and reach the opposite side. Include a broad alternative route around a central ridge. Sparse rocks and towers give scale and parallax; avoid clutter on the intended routes.
+Start near a crest at the home outpost with the far beacon visible. An obvious downhill path should invite the player to hold ski, gain speed, jet over a rise and reach the opposite side. Include a broad alternative route around a central ridge. Large distant works establish orientation and industrial capacity; keep solid skyline forms beyond the playable area. Preserve open travel surfaces at the outposts. Any later structure brought into reach needs matching collision.
 
-The opening briefing should explain the immediate loop in one sentence: "Cross Relay Valley, recover the enemy standard, and bring it home." Provide the controls beside the Start button. Clearly label the experience as a solo movement prototype.
+The opening briefing should explain the immediate loop in one sentence: "Cross Relay Valley, recover the enemy standard, and bring it home." Provide the controls beside the Start button. Clearly label the experience as a solo movement prototype. Use the local Relay Valley concept painting in the briefing, identified as concept art, and provide routes to the illustrated lore, art fieldbook and battlefield schematic. Those pages remain usable without WebGL. Hide the briefing artwork during active play so the actual 3D scene stays unobstructed.
 
-No external art downloads are required. Use original procedural geometry and optional generated Web Audio cues. All assets and dependencies needed to play must be served with the project, so a failed CDN does not produce a blank screen.
+Use original procedural geometry and the committed concept images under `public/art/images/`; optional generated Web Audio cues remain within scope. All assets and dependencies needed to play must be served with the project, so a failed CDN does not produce a blank screen. The paintings guide the scene's colours, forms and materials. Detailed suit models, vehicles, cavern interiors and massed armies remain subsequent asset work, not features implied by the illustrations.
 
 ## 4. Controls
 
@@ -71,10 +71,13 @@ public/
   index.html
   styles.css
   main.js          # renderer, camera, frame accumulator, presentation
+  world-art.js     # palette, sky/lighting, distant industrial scenery and launcher
   input.js         # keyboard, pointer lock / touch and pause
   physics.js       # pure player state and fixed-step controller
   terrain.js       # mesh data, ground sampling, map coordinates
   game.js          # targets, projectiles and objective state
+  art/             # concept fieldbook, versioned images and asset manifest
+  lore/            # illustrated public setting guide
   vendor/         # pinned Three.js and licence
 docs/DEMO_SPEC.md
 README.md
@@ -144,7 +147,7 @@ Pickup and capture volumes include vertical proximity; passing far above the fla
 
 Show speed with units, jet energy, suit, objective distance, elapsed time, and target hits. A restrained compass or minimap may aid orientation. Keep the actual play area dominant; no surrounding marketing dashboard. Use clear focus styles and labelled native menu controls. Body/control text should generally be 16 px or larger; supporting HUD labels 14 px where practical.
 
-Avoid automatic camera shake and forced FOV changes. Expose sensitivity if useful. Pause cleanly on tab change. Offer a meaningful WebGL-unavailable message instead of a blank canvas. No account, analytics or persistence is required; a local personal best is optional.
+Avoid automatic camera shake and forced FOV changes. Expose sensitivity if useful. Pause cleanly on tab change. Offer a meaningful WebGL-unavailable message instead of a blank canvas, with usable links to the lore and art pages. No account, analytics or persistence is required; a local personal best is optional.
 
 ## 10. Acceptance checks
 

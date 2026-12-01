@@ -106,7 +106,7 @@ These treatments should not assign exclusive technology or moral virtue. Every f
 
 For each selected painting, extract a small asset vocabulary: dominant structure, repeatable support, access module, surface family, lighting rule and human-scale reference. Produce geometry and material studies before adding arbitrary detail. Record intended dimensions and separate playable surfaces from distant scenery.
 
-In the current demo, begin with a terrain silhouette, one outpost silhouette and a coherent suit study. Preserve the existing readable travel space. Solid architecture introduced into a route needs matching collision; a beautiful image alone cannot justify an invisible wall or a pass-through building.
+The current demo adopts the concept palette, a remote relay silhouette and a ceramic launcher through procedural geometry, and presents the suit study in its briefing. The [asset workflow](ART_PIPELINE.md) defines the next modelling steps. Preserve the existing readable travel space. Solid architecture introduced into a route needs matching collision; a beautiful image alone cannot justify an invisible wall or a pass-through building.
 
 Use large distant masses economically, with simplified geometry and detail reserved for interaction distance. Keep objective colours distinguishable from environmental lighting. Validate the composition from the player's moving camera, not only from the painting's chosen viewpoint.
 

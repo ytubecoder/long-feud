@@ -25,9 +25,15 @@ jobs:
         run: |
           test -s public/index.html
           test -s public/main.js
+          test -s public/world-art.js
           test -s public/vendor/three.module.js
           test -s public/vendor/three.core.js
           test -s public/battlefield/index.html
+          test -s public/art/index.html
+          test -s public/art/manifest.json
+          test -s public/lore/index.html
+          test -s public/art/images/01-relay-valley-v1.png
+          test -s public/art/images/05-three-suits-v1.png
           test -s public/standalone.html
 
   deploy:
