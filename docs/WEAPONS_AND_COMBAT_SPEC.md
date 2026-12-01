@@ -2,7 +2,7 @@
 
 Status: coding-agent specification, 1 December 2026. **This document specifies future work; it does not claim that weapons, health, packs, support tools or stations are implemented.** Numerical balance values below are initial Long Feud choices unless explicitly labelled historical.
 
-Read this with [Stations and loadouts](STATIONS_AND_LOADOUTS_SPEC.md), [Tribes reference research](TRIBES_REFERENCE_RESEARCH.md), [Demo specification](DEMO_SPEC.md), [Developer handoff](HANDOFF.md), and [Audio specification](AUDIO_SPEC.md). This document owns combat, equipment resources and explosive movement. The station document owns station geometry, access, refitting and service. Where the original movement-demo brief describes a single placeholder projectile, optional self-damage, 0–100 internal energy, or number keys changing armor, this subsequent specification replaces those rules when this milestone is implemented.
+Read this with [Stations and loadouts](STATIONS_AND_LOADOUTS_SPEC.md), [Tribes reference research](TRIBES_REFERENCE_RESEARCH.md), the [complete original arsenal/equipment research](weapons/README.md), [Demo specification](DEMO_SPEC.md), [Developer handoff](HANDOFF.md), and [Audio specification](AUDIO_SPEC.md). This document owns the first combat milestone, equipment resources and explosive movement. The station document owns station geometry, access, refitting and service. Where the original movement-demo brief describes a single placeholder projectile, optional self-damage, 0–100 internal energy, or number keys changing armor, this subsequent specification replaces those rules when this milestone is implemented. The separately labelled [future expansion](weapons/long-feud-expansion.md) adds researched options after this milestone; it does not silently enlarge the current required item list.
 
 ## 1. Goal and present implementation
 
@@ -274,6 +274,8 @@ Proposed authoritative events: `weapon_fired`, `shot_rejected`, `projectile_boun
 
 Retain the current `depart`, `pickup` and `complete` objective cues. During migration, adapt existing `fire`, `hit` and `impact` consumers once; do not emit duplicate sounds through old and new paths. The committed first audio pack provides generic projectile/movement/objective coverage. Weapon-specific disc/chain/grenade/mortar shots, ricochets, arming, repair, medical, Shield and medkit sounds are future assets; do not claim they already exist. Silence and discard old-session sound/effect events on reset, death, pause and tab hiding as appropriate. Actual `jetting` continues to indicate funded thrust, not merely the held key.
 
+The later laser finder has a user-requested **Haddaway — “What Is Love”** cue, specified in [Throwables and targeting, section 5](weapons/throwables-and-targeting.md#5-requested-long-feud-laser-finder-music-cue). It uses `laser_finder_started`, a local-only presentation event, a 15 s cooldown, at most a three-second supplied excerpt, and complete master/music/cue mute and lifecycle controls. This is a Long Feud request, not a claim about original T1 audio. No song asset or laser finder is implemented by this specification update.
+
 ## 10. Implementation boundary and migration plan
 
 Keep all simulation plain-data and renderer independent. Suggested modules are responsibilities, not a requirement to over-fragment the code:
@@ -348,3 +350,22 @@ Primary artifact references, preserved by archive maintainers:
 - [`FearDynamicDataPlugin.cpp`](https://github.com/AltimorTASDK/TribesRebirth/blob/1105fd0890c19c13f816b91e51b9cf0658ffc63c/program/code/FearDynamicDataPlugin.cpp), `setDataTypeGrenadeDist`, same engine commit: `maxLevelFlightDist` becomes muzzle speed via `sqrt(range*20)`.
 
 These repositories preserve primary implementation material but are community archives, not an official maintained developer specification. Exact equivalence to every retail T1 patch has not been established. The original manual's repair-range description and the archived repair-bolt range differ; Long Feud explicitly chooses 5 m. Nothing here establishes T2, Ascend or mod behavior. See the separate research ledger for fuller provenance and uncertainty.
+
+## 13. Expanded research and later implementation boundary
+
+The [weapons research directory](weapons/README.md) now covers all eight ordinary base weapons: disc, chaingun, grenade launcher, mortar, plasma, blaster, laser rifle, and ELF. It also covers repair, personal kits/patches, hand grenades, mines, beacons, the targeting laser/rangefinder, and all twelve backpack types. [Selected original constants](weapons/original-t1-values.json) include source pins and raw-file hashes. They are research data, not values to import over this document's Long Feud configuration.
+
+Findings that matter to later implementation:
+
+| Finding | Implementation consequence |
+| --- | --- |
+| A hand grenade is a separately carried timed object; the inspected callback schedules two seconds from creation. Launcher `liveTime` instead arms a ballistic projectile. | Keep separate item IDs, ammunition pools, trigger/fuse states, and HUD counts. Do not turn every grenade into the launcher's impact-after-arming behavior. |
+| The targeting laser is a nondamaging tool feeding a shared target-point system; the original HUD obtains low/high weapon aiming solutions and target distance. | A laser finder, a beacon, and a damaging laser rifle require distinct state and presentation. Designation does not imply homing, automatic fire, or an unobstructed shot. |
+| Original laser-rifle use requires light armor and Energy Pack; E's partial-energy damage path is quadratic. | Compatibility and charge scaling must be intentional. The later Long Feud proposal chooses a simpler linear charge rule and retains the source restrictions as an explicit role choice. |
+| ELF applies HP damage and energy drain through separate paths. | Friendly-damage filtering must also protect friendly energy. Shared-energy depletion should affect jets/Shield through their existing state rules. |
+| Source mine activation polls for rest; received damage can detonate it. | A future mine requires deployment, settling, trigger, damage, owner/cap, and once-only detonation rules. It is not merely a stationary grenade mesh. |
+| Historical impulse is applied before friendly HP scaling and Shield; repair acquisition has no explicit friendly-only check in the inspected paths. | Preserve this milestone's explicit zero friendly push and friendly-only tools. Those are chosen rules, not automatically inherited historical behavior. |
+
+The cited traces and limitations are in [Original arsenal](weapons/original-arsenal.md), [Throwables and targeting](weapons/throwables-and-targeting.md), and [Packs and recovery](weapons/packs-and-recovery.md). None changes light3/medium5/heavy4, heavy-only mortar, one pack, the separate medical tool, the HP/energy contract, or station-based class changes.
+
+The [future expansion brief](weapons/long-feud-expansion.md) provides proposed numbers and acceptance criteria for blaster/plasma/rifle/ELF, hand grenades, mines, beacons, and the laser finder. G/M/B remain unassigned in this first milestone. Its proposed mine-chain behavior is a later scoped exception to this milestone's no-projectile-chain rule, introduced only when mines are implemented. Later options must appear in the preset editor only with their implementation; research coverage alone must not advertise a working game feature.

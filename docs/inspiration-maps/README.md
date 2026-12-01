@@ -47,6 +47,7 @@ Preserve the relationships that create decisions before imitating surface detail
 ## Relationship to the other research and specifications
 
 - [Map items](../map-items/README.md) explains stations, power sources, defenses, repair and damage interactions. It supplies the equipment semantics that a mission placement alone cannot establish.
+- [Weapons and equipment research](../weapons/README.md) explains the historical tools that affect routes, base pressure and area denial.
 - [Stations and loadouts](../STATIONS_AND_LOADOUTS_SPEC.md) and [weapons and combat](../WEAPONS_AND_COMBAT_SPEC.md) remain the implementation contracts for the current build. Historical numbers or layouts in this folder do not silently override those chosen rules.
 - [Tribes reference research](../TRIBES_REFERENCE_RESEARCH.md) covers the earlier station, loadout and movement research. [Original Tribes research](../ORIGINAL_TRIBES_RESEARCH.md) provides broader historical context.
 

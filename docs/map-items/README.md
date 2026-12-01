@@ -14,6 +14,7 @@ The important relationship is that a base is a collection of separate services. 
 | [Pinned sources and confidence](sources.md) | Exact repositories, commits, files, symbols, comparison results and unresolved provenance. |
 | [Map inspiration dossiers](../inspiration-maps/README.md) | Which equipment actually appears in the five researched missions, and where it is placed. |
 | [Existing equipment and combat research](../TRIBES_REFERENCE_RESEARCH.md) | Player-held weapons, packs, repair items and the distinction between recovered rules and Long Feud decisions. |
+| [Full weapons and support-item reference](../weapons/README.md) | Original arsenal, mines, grenades, beacons, laser designation, packs, recovery and a later expansion brief. |
 
 For Long Feud's next build, [STATIONS_AND_LOADOUTS_SPEC.md](../STATIONS_AND_LOADOUTS_SPEC.md) remains authoritative. It deliberately chooses fixed friendly stations, saved presets, repairable wrecks, unlimited logical supplies and no generator dependency. [WEAPONS_AND_COMBAT_SPEC.md](../WEAPONS_AND_COMBAT_SPEC.md) owns the project's health, packs, Repair/Medical tools and damage. Nothing here silently changes those contracts.
 

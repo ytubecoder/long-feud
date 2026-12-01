@@ -32,6 +32,8 @@ Cross a 1,024 m valley, recover the amber enemy standard and return it to the cy
 
 The [map-items reference](docs/map-items/README.md) documents stations, class changes, generators, solar panels, defenses, deployables and their damage, power and repair interactions. It supplies the historical equipment behavior needed to interpret those map placements.
 
+The [weapons and equipment reference](docs/weapons/README.md) covers the complete original arsenal, throwable grenades, mines, beacons, targeting lasers, packs and recovery. It audits existing runtime/spec coverage and defines a later expansion brief, including the requested laser-finder Haddaway cue.
+
 This is a **solo movement and flag-return exercise**. Multiplayer CTF, enemy combatants, base power, repairs, deployables and vehicles are later milestones. Skiing is a tunable approximation; original Tribes engine fidelity has not been established.
 
 | Input | Action |
@@ -72,6 +74,7 @@ The fieldbook now contains eight paintings. The three new Relay Valley studiesâ€
 | [Tribes equipment research](docs/TRIBES_REFERENCE_RESEARCH.md) | Original manual and pinned code evidence, release differences and custom choices |
 | [Map inspiration archive](docs/inspiration-maps/README.md) | Five original-game map dossiers, measured layouts, coordinate data, provenance and future reconstruction instructions |
 | [Map items and base systems](docs/map-items/README.md) | Stations, generators, solar panels, defenses, deployables, power and damage/repair interactions |
+| [Weapons and equipment reference](docs/weapons/README.md) | Full historical arsenal, hand grenades, mines, beacons, targeting tools, packs and implementation-gap audit |
 | [Sound specification](docs/AUDIO_SPEC.md) | Eleven original assets, runtime mapping, generation, QA and future cues |
 | [Original setting](docs/SETTING.md) | Opening lore, four proposed factions, inherited obligations and the wider game premise |
 | [Art direction](docs/ART_DIRECTION.md) | Monumental engineering, skiable landscapes, contemporary equipment and household armies |

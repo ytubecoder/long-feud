@@ -8,6 +8,8 @@ This is an evidence ledger for Long Feud's equipment, weapons, recovery and stat
 
 **Base-equipment research:** [map items](map-items/README.md) traces full and remote stations, power grouping, generators/solar panels, sensors/turrets, deployment, condition states and repair. It records meaningful differences between the B/E snapshots below rather than treating them as one interchangeable executable.
 
+**Full arsenal and support-item research:** [weapons](weapons/README.md) extends coverage to all eight ordinary weapons, thrown grenades, mines, beacons, laser designation/ballistic assistance, twelve packs and recovery items. Its source-value data is historical reference, and its expansion brief explicitly preserves the existing Long Feud combat contract.
+
 ## 1. Source provenance and confidence
 
 | Source | What was inspected | What it can establish | Limit |

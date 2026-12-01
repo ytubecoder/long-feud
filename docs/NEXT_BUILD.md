@@ -23,6 +23,8 @@ Historical values and later map proposals in this archive do not override the cu
 
 [Map items and base systems](map-items/README.md) extends the evidence for inventory/class-change stations, generators, solar panels, defenses, deployables and their damage, repair and interaction models. This is preparation for later equipment milestones; the current station build still uses its explicit simpler rules.
 
+[Weapons and equipment](weapons/README.md) covers the full original arsenal and support items, including hand grenades, mines, beacons and targeting lasers, and audits what the current game/specs already contain. It also records the user's requested Haddaway cue for a future laser finder. Historical values and later expansion proposals do not override this build's chosen slot counts, packs, HP, weapon set or milestones A–F.
+
 ## Required player experience
 
 The player should see the next descent and rise, feel the ground passing beneath them and recognise the outposts as places with a function. Skiing keeps momentum. Releasing ski on the ground gives immediate directional walking or an immediate stop; releasing it in the air leaves momentum intact.
