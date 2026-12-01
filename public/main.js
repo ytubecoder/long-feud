@@ -265,11 +265,15 @@ function frame(timeMs){
   }else{accumulator=0;previous={...player.position};}
   endFrame(presentationLog);
   presentationView=adaptState(game,player,input.state);
-  if(presentationView&&presentationView.objective&&presentationView.objective.result&&!document.body.classList.contains('result-open'))openResult();
+  const resultOpen=document.body.classList.contains('result-open');
+  // Capture used to stay audible because completion left input active. sound.update()
+  // silences every voice once input is inactive, so this frame updates first and later
+  // result frames skip it. Failure has already called sound.reset().
+  if(!resultOpen)sound.update(player,input.state,normalAt(player.position.x,player.position.z));
+  if(presentationView&&presentationView.objective&&presentationView.objective.result&&!resultOpen)openResult();
   const alpha=input.state.active?accumulator/FIXED_DT:1;
   camera.position.set(previous.x+(player.position.x-previous.x)*alpha,previous.y+(player.position.y-previous.y)*alpha+(ARMOURS[player.armourId].eyeHeight||1.8),previous.z+(player.position.z-previous.z)*alpha);
   camera.rotation.set(input.state.pitch,input.state.yaw,0,'YXZ');
-  sound.update(player,input.state,normalAt(player.position.x,player.position.z));
   renderObjects(input.state.active?frameDt:0);
   if(noticeTimer>0){noticeTimer-=frameDt;if(noticeTimer<=0)$('notice').style.opacity='0';}
   hitTimer=Math.max(0,hitTimer-frameDt);$('hit-flash').style.opacity=hitTimer>0?'1':'0';

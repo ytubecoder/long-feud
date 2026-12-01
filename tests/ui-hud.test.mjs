@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createHud, layoutBands, placeMarker, projectHud, rectsOverlap } from '../public/ui/hud.js';
+import { createHud, crosshairExclusion, hintRows, HUD_METRICS, layoutBands, placeMarker, projectHud, rectsOverlap } from '../public/ui/hud.js';
 import { adaptState } from '../public/ui/state.js';
 import { fresh, leavePad, step, still } from './fixtures/ui-fixtures.mjs';
 
@@ -227,6 +227,84 @@ test('marker label stays off the resource group at 1280x720', () => {
   assert.equal(rectsOverlap(placed.rect, bands.resource), false);
   assert.equal(rectsOverlap(bands.clock, bands.hint), false);
   assert.equal(rectsOverlap(bands.objective, bands.resource), false);
+});
+
+test('hud groups stay apart and clear of the crosshair', () => {
+  const viewports = [
+    { width: 390, height: 780 },
+    { width: 667, height: 375 },
+    { width: 1024, height: 768 },
+    { width: 1280, height: 720 },
+    { width: 1920, height: 1080 },
+  ];
+  const keys = ['wordmark', 'menu', 'clock', 'objective', 'resource', 'equipment', 'hint'];
+  for (const viewport of viewports) {
+    const bands = layoutBands(viewport, { coarse: false });
+    const crosshair = crosshairExclusion(viewport);
+    const named = keys.filter((key) => bands[key]);
+    for (let i = 0; i < named.length; i += 1) {
+      assert.equal(rectsOverlap(bands[named[i]], crosshair), false, `${viewport.width}x${viewport.height} ${named[i]} crosses the crosshair`);
+      for (let j = i + 1; j < named.length; j += 1) {
+        assert.equal(
+          rectsOverlap(bands[named[i]], bands[named[j]]),
+          false,
+          `${viewport.width}x${viewport.height} ${named[i]} overlaps ${named[j]}`,
+        );
+      }
+    }
+    if (bands.hint) {
+      assert.equal(bands.hint.height, hintRows(viewport.width) * HUD_METRICS.hintRowHeight);
+      assert.ok(bands.bottomReserve >= bands.hint.height);
+    }
+    assert.equal(rectsOverlap(bands.wordmark, bands.clock), false);
+    assert.equal(rectsOverlap(bands.menu, bands.clock), false);
+  }
+});
+
+test('five occupied slots use a one-row medical abbreviation', () => {
+  const view = liveView();
+  view.equipment.slots = [1, 2, 3, 4, 5].map((slot, index) => {
+    const ids = ['disc', 'chaingun', 'grenade', 'repair', 'medical'];
+    return {
+      slot,
+      id: ids[index],
+      name: ids[index],
+      selected: index === 2,
+      resource: { kind: 'ammo', count: 3 },
+    };
+  });
+  const projected = projectHud(view, desktop);
+  assert.deepEqual(projected.slots.map((slot) => slot.abbr), ['DISC', 'CHAIN', 'G.L.', 'REPAIR', 'MED']);
+});
+
+test('a result hides movement and readiness and keeps critical health', () => {
+  const failed = liveView();
+  failed.health = { ...failed.health, label: '0 / 100', hp: 0, fraction: 0, critical: true };
+  failed.movement = { speedKmh: 43, airborne: true, grounded: false, thrust: false, ski: false };
+  failed.objective.result = {
+    key: 'exercise.failed',
+    title: 'SUIT LOST · ATTEMPT FAILED',
+    elapsed: 12.4,
+    time: '00:12.4',
+    cause: 'blast',
+    actions: [{ id: 'restart', label: 'Restart' }],
+  };
+  const projected = projectHud(failed, { ...desktop, exclusive: true });
+  assert.equal(projected.movementHidden, true);
+  assert.equal(projected.speedText, '');
+  assert.equal(projected.motionText, '');
+  assert.equal(projected.readiness, '');
+  assert.equal(projected.critical, true);
+  assert.equal(projected.hpValue, '0 / 100');
+  const counter = createCountingDocument();
+  const hud = createHud(counter.doc);
+  hud.render(failed, { ...desktop, exclusive: true });
+  assert.equal(hud.nodes.speedValue.hidden, true);
+  assert.equal(hud.nodes.speedUnit.hidden, true);
+  assert.equal(hud.nodes.motion.hidden, true);
+  assert.equal(hud.nodes.readiness.hidden, true);
+  assert.equal(hud.nodes.critical.hidden, false);
+  assert.equal(hud.nodes.hpValue.textContent, '0 / 100');
 });
 
 test('run clock does not overlap key hints at 390px desktop width', () => {

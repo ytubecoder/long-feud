@@ -14,21 +14,44 @@ export const HUD_METRICS = Object.freeze({
   resourceHeight: 248,
   equipmentWidth: 300,
   equipmentHeight: 236,
-  compactResourceHeight: 180,
-  compactEquipmentHeight: 176,
+  /* Stacked resource is suit/speed, HP, energy. Motion and pack are hidden. */
+  compactResourceHeight: 88,
+  /* Selected name, count and slots, plus the medkit line. */
+  compactEquipmentHeight: 56,
+  tightResourceHeight: 60,
+  tightEquipmentHeight: 40,
   clockWidth: 280,
-  clockHeight: 96,
+  clockMinWidth: 176,
+  /* Kicker 20 + label 20 + value 30, plus hits 4+16 when the viewport is wider than 800. */
+  clockHeight: 90,
+  clockHeightNarrow: 70,
   objectiveWidth: 520,
-  objectiveHeight: 72,
+  objectiveLine: 24,
+  objectiveMaxHeight: 72,
+  /* "YOU HAVE THE ENEMY FLAG · Return home" at 18px semibold. */
+  carrierTextWidth: 369,
   markerLabelWidth: 168,
   markerLabelHeight: 28,
   markerShape: 16,
   markerGap: 6,
-  hintDesktop: 40,
-  hintMedium: 64,
-  hintNarrow: 112,
+  /* Sum of the #desktop-hint chips at 12px, including kbd padding, borders and margins. */
+  hintContentWidth: 750,
+  hintRowHeight: 28,
+  hintInsetWide: 64,
+  hintInsetNarrow: 48,
+  hintBottom: 24,
+  desktopReserveFloor: 40,
   touchReserve: 176,
   stackGap: 8,
+  crosshair: 96,
+  /* Playing top bar. Widths are measured SF text plus a few pixels. */
+  menuWidth: 124,
+  menuHeight: 41,
+  titleWidthWide: 196,
+  titleWidthMid: 172,
+  titleWidthNarrow: 160,
+  subtitleWidth: 300,
+  subtitleBlock: 24,
 });
 
 const ABBR = Object.freeze({
@@ -36,7 +59,7 @@ const ABBR = Object.freeze({
   chaingun: 'CHAIN',
   grenade: 'G.L.',
   repair: 'REPAIR',
-  medical: 'MEDICAL',
+  medical: 'MED',
   mortar: 'MORTAR',
 });
 
@@ -177,14 +200,95 @@ export function rectsOverlap(a, b) {
   return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
 }
 
-function hintHeight(width, coarse) {
-  if (coarse) return 0;
-  if (width <= 440) return HUD_METRICS.hintNarrow;
-  if (width <= 800) return HUD_METRICS.hintMedium;
-  return HUD_METRICS.hintDesktop;
+function hintInset(width) {
+  return width <= 800 ? HUD_METRICS.hintInsetNarrow : HUD_METRICS.hintInsetWide;
 }
 
-/** Reserved rectangles for the live groups. Marker labels stay outside them. */
+/** Wrapped hint rows. `rows = ceil(total chip width / available width)`. */
+export function hintRows(width) {
+  const available = Math.max(1, width - hintInset(width));
+  return Math.max(1, Math.ceil(HUD_METRICS.hintContentWidth / available));
+}
+
+/** 96×96 box centred on the view. Status groups stay outside it. */
+export function crosshairExclusion(viewport) {
+  const width = Math.max(0, viewport.width || 0);
+  const height = Math.max(0, viewport.height || 0);
+  const size = HUD_METRICS.crosshair;
+  return {
+    x: width / 2 - size / 2,
+    y: height / 2 - size / 2,
+    width: size,
+    height: size,
+  };
+}
+
+function topChrome(width) {
+  const padX = width <= 440 ? 19.2 : width <= 800 ? 24 : 32;
+  const padTop = width <= 800 ? 19.2 : 24;
+  const padBottom = 16;
+  const titleWidth = width <= 520
+    ? HUD_METRICS.titleWidthNarrow
+    : width <= 800
+      ? HUD_METRICS.titleWidthMid
+      : HUD_METRICS.titleWidthWide;
+  const titleHeight = width <= 520 ? 17.28 : width <= 800 ? 18.24 : 21.504;
+  const showSubtitle = width > 800;
+  const wordmark = {
+    x: padX,
+    y: padTop,
+    width: showSubtitle ? Math.max(titleWidth, HUD_METRICS.subtitleWidth) : titleWidth,
+    height: titleHeight + (showSubtitle ? HUD_METRICS.subtitleBlock : 0),
+  };
+  const menu = {
+    x: Math.max(0, width - padX - HUD_METRICS.menuWidth),
+    y: padTop,
+    width: HUD_METRICS.menuWidth,
+    height: HUD_METRICS.menuHeight,
+  };
+  const barBottom = padTop + Math.max(wordmark.height, menu.height) + padBottom;
+  return { wordmark, menu, barBottom, showSubtitle };
+}
+
+function placeClock(width, chrome, crosshair) {
+  const fullH = width <= 800 ? HUD_METRICS.clockHeightNarrow : HUD_METRICS.clockHeight;
+  const maxW = Math.min(
+    HUD_METRICS.clockWidth,
+    Math.max(HUD_METRICS.clockMinWidth, width - HUD_METRICS.safe * 2),
+  );
+  const blocked = (rect) => rectsOverlap(rect, chrome.wordmark)
+    || rectsOverlap(rect, chrome.menu)
+    || rectsOverlap(rect, crosshair);
+  for (let w = maxW; w >= HUD_METRICS.clockMinWidth; w -= 2) {
+    const rect = { x: (width - w) / 2, y: HUD_METRICS.safe, width: w, height: fullH };
+    if (!blocked(rect)) return rect;
+  }
+  return {
+    x: (width - maxW) / 2,
+    y: chrome.barBottom,
+    width: maxW,
+    height: fullH,
+  };
+}
+
+function placeObjective(width, clock, crosshair, chrome) {
+  const boxW = Math.min(HUD_METRICS.objectiveWidth, Math.max(0, width - HUD_METRICS.safe * 2));
+  const lines = HUD_METRICS.carrierTextWidth > boxW ? 2 : 1;
+  const contentH = lines * HUD_METRICS.objectiveLine;
+  const y = clock.y + clock.height + 8;
+  const blockers = [crosshair, chrome.wordmark, chrome.menu, clock];
+  const clear = (height) => {
+    const rect = { x: (width - boxW) / 2, y, width: boxW, height };
+    return height >= contentH && !blockers.some((blocker) => rectsOverlap(rect, blocker));
+  };
+  const height = clear(HUD_METRICS.objectiveMaxHeight) ? HUD_METRICS.objectiveMaxHeight : contentH;
+  return { x: (width - boxW) / 2, y, width: boxW, height };
+}
+
+/**
+ * Reserved rectangles for the live groups. Marker labels stay outside them.
+ * Stacked groups sit on the bottom. The hint height is the wrapped row count.
+ */
 export function layoutBands(viewport, options = {}) {
   const width = Math.max(0, viewport.width || 0);
   const height = Math.max(0, viewport.height || 0);
@@ -192,55 +296,132 @@ export function layoutBands(viewport, options = {}) {
   const safe = HUD_METRICS.safe;
   const coreWidth = Math.min(HUD_METRICS.coreMax, Math.max(0, width - safe * 2));
   const coreLeft = (width - coreWidth) / 2;
-  const hint = hintHeight(width, coarse);
-  const touch = coarse ? HUD_METRICS.touchReserve : 0;
-  const bottomReserve = Math.max(hint, touch);
+  const chrome = topChrome(width);
+  const crosshair = crosshairExclusion({ width, height });
+  const clock = placeClock(width, chrome, crosshair);
+  const objective = placeObjective(width, clock, crosshair, chrome);
   const sideBySide = width >= safe * 2 + HUD_METRICS.resourceWidth + HUD_METRICS.equipmentWidth + 16;
-  const resourceHeight = sideBySide ? HUD_METRICS.resourceHeight : HUD_METRICS.compactResourceHeight;
-  const equipmentHeight = sideBySide ? HUD_METRICS.equipmentHeight : HUD_METRICS.compactEquipmentHeight;
-  const clock = {
-    x: coreLeft + Math.max(0, (coreWidth - Math.min(HUD_METRICS.clockWidth, coreWidth)) / 2),
-    y: safe,
-    width: Math.min(HUD_METRICS.clockWidth, coreWidth),
-    height: HUD_METRICS.clockHeight,
-  };
-  const objective = {
-    x: coreLeft + Math.max(0, (coreWidth - Math.min(HUD_METRICS.objectiveWidth, coreWidth)) / 2),
-    y: safe + HUD_METRICS.clockHeight + 8,
-    width: Math.min(HUD_METRICS.objectiveWidth, coreWidth),
-    height: HUD_METRICS.objectiveHeight,
-  };
-  const resource = {
-    x: coreLeft,
-    y: height - safe - bottomReserve - resourceHeight,
-    width: sideBySide ? Math.min(HUD_METRICS.resourceWidth, coreWidth) : coreWidth,
-    height: resourceHeight,
-  };
-  const equipmentWidth = sideBySide ? Math.min(HUD_METRICS.equipmentWidth, coreWidth) : coreWidth;
-  const equipment = {
-    x: sideBySide ? coreLeft + coreWidth - equipmentWidth : coreLeft,
-    y: sideBySide
-      ? height - safe - bottomReserve - equipmentHeight
-      : resource.y - HUD_METRICS.stackGap - equipmentHeight,
-    width: equipmentWidth,
-    height: equipmentHeight,
-  };
-  const hintRect = coarse ? null : {
-    x: coreLeft,
-    y: height - safe - hint,
-    width: coreWidth,
-    height: hint,
-  };
+  const rows = hintRows(width);
+  const hintH = rows * HUD_METRICS.hintRowHeight;
+
+  const attempts = sideBySide
+    ? [{
+      tight: false,
+      slim: false,
+      hintOff: false,
+      resourceH: HUD_METRICS.resourceHeight,
+      equipmentH: HUD_METRICS.equipmentHeight,
+      gap: HUD_METRICS.stackGap,
+    }]
+    : [
+      {
+        tight: false,
+        slim: false,
+        hintOff: false,
+        resourceH: HUD_METRICS.compactResourceHeight,
+        equipmentH: HUD_METRICS.compactEquipmentHeight,
+        gap: HUD_METRICS.stackGap,
+      },
+      {
+        tight: false,
+        slim: true,
+        hintOff: false,
+        resourceH: HUD_METRICS.compactResourceHeight,
+        equipmentH: HUD_METRICS.tightEquipmentHeight,
+        gap: 4,
+      },
+      {
+        tight: false,
+        slim: false,
+        hintOff: true,
+        resourceH: HUD_METRICS.compactResourceHeight,
+        equipmentH: HUD_METRICS.compactEquipmentHeight,
+        gap: HUD_METRICS.stackGap,
+      },
+      {
+        tight: false,
+        slim: true,
+        hintOff: true,
+        resourceH: HUD_METRICS.compactResourceHeight,
+        equipmentH: HUD_METRICS.tightEquipmentHeight,
+        gap: 4,
+      },
+      {
+        tight: true,
+        slim: true,
+        hintOff: true,
+        resourceH: HUD_METRICS.tightResourceHeight,
+        equipmentH: HUD_METRICS.tightEquipmentHeight,
+        gap: 4,
+      },
+    ];
+
+  const blockersFor = (hintRect) => [crosshair, clock, objective, chrome.wordmark, chrome.menu, hintRect].filter(Boolean);
+  let chosen = null;
+  for (const attempt of attempts) {
+    const hintShown = !coarse && !attempt.hintOff;
+    const reserve = coarse
+      ? HUD_METRICS.touchReserve
+      : hintShown
+        ? Math.max(hintH, width > 800 ? HUD_METRICS.desktopReserveFloor : 0)
+        : 0;
+    const resource = {
+      x: coreLeft,
+      y: height - safe - reserve - attempt.resourceH,
+      width: sideBySide ? Math.min(HUD_METRICS.resourceWidth, coreWidth) : coreWidth,
+      height: attempt.resourceH,
+    };
+    const equipmentWidth = sideBySide ? Math.min(HUD_METRICS.equipmentWidth, coreWidth) : coreWidth;
+    const equipment = {
+      x: sideBySide ? coreLeft + coreWidth - equipmentWidth : coreLeft,
+      y: sideBySide
+        ? height - safe - reserve - attempt.equipmentH
+        : resource.y - attempt.gap - attempt.equipmentH,
+      width: equipmentWidth,
+      height: attempt.equipmentH,
+    };
+    const hint = hintShown
+      ? {
+        x: hintInset(width) / 2,
+        y: height - HUD_METRICS.hintBottom - hintH,
+        width: Math.max(0, width - hintInset(width)),
+        height: hintH,
+      }
+      : null;
+    const obstacles = blockersFor(hint);
+    const clear = !obstacles.some((obstacle) => rectsOverlap(resource, obstacle) || rectsOverlap(equipment, obstacle))
+      && !rectsOverlap(resource, equipment);
+    chosen = {
+      resource,
+      equipment,
+      hint,
+      bottomReserve: reserve,
+      tight: attempt.tight,
+      slim: attempt.slim,
+      hintOff: !hintShown,
+      stackGap: attempt.gap,
+    };
+    if (clear) break;
+  }
+
   return {
     clock,
     objective,
-    resource,
-    equipment,
-    hint: hintRect,
+    wordmark: chrome.wordmark,
+    menu: chrome.menu,
+    resource: chosen.resource,
+    equipment: chosen.equipment,
+    hint: chosen.hint,
+    crosshair,
     coreLeft,
     coreWidth,
-    bottomReserve,
+    bottomReserve: chosen.bottomReserve,
     sideBySide,
+    tight: chosen.tight,
+    slim: chosen.slim,
+    hintOff: chosen.hintOff,
+    titleCompact: !chrome.showSubtitle,
+    stackGap: chosen.stackGap,
     safe,
   };
 }
@@ -259,7 +440,15 @@ export function placeMarker(desired, viewport, options = {}) {
   const labelW = options.labelWidth || HUD_METRICS.markerLabelWidth;
   const labelH = options.labelHeight || HUD_METRICS.markerLabelHeight;
   const stackH = labelH + HUD_METRICS.markerShape + HUD_METRICS.markerGap;
-  const obstacles = [bands.resource, bands.equipment, bands.clock, bands.objective, bands.hint].filter(Boolean);
+  const obstacles = [
+    bands.resource,
+    bands.equipment,
+    bands.clock,
+    bands.objective,
+    bands.hint,
+    bands.wordmark,
+    bands.menu,
+  ].filter(Boolean);
   const margin = 8;
   const minX = margin;
   const maxX = Math.max(margin, viewport.width - labelW - margin);
@@ -347,14 +536,16 @@ export function projectHud(view, frame = {}) {
     ? (distance ? `${objective.marker.label} · ${distance}` : objective.marker.label)
     : '';
   const bands = layoutBands(viewport, { coarse });
+  const movementHidden = Boolean(result);
   return {
     exerciseHidden: objective.mode != null && objective.mode !== 'exercise',
     clockText: objective.clock || '',
     clockHidden: objective.clock == null,
     hitsText: objective.hits == null ? '—' : String(objective.hits),
     suitText: suit.name ? String(suit.name).toUpperCase() : '',
-    speedText: speedText(movement),
-    motionText: motionText(movement),
+    movementHidden,
+    speedText: movementHidden ? '' : speedText(movement),
+    motionText: movementHidden ? '' : motionText(movement),
     hpValue: health.label || '—',
     hpScale: health.fraction,
     hpKnown: health.fraction != null,
@@ -370,7 +561,7 @@ export function projectHud(view, frame = {}) {
     selectedName: selected && selected.name ? selected.name : '',
     resourceValue: resourceValue(selected),
     resourceKind: resourceKindLabel(selected),
-    readiness: readinessText(selected),
+    readiness: movementHidden ? '' : readinessText(selected),
     slots: (equipment.slots || []).map(slotProjection),
     medkitText: medkitText(equipment.medkit),
     carrierHidden: objective.carrier !== true || Boolean(result),
@@ -391,6 +582,15 @@ export function projectHud(view, frame = {}) {
     shieldPressed: Boolean(equipment.shield && equipment.shield.active),
     bottomReserve: bands.bottomReserve,
     sideBySide: bands.sideBySide,
+    tight: bands.tight,
+    slim: bands.slim,
+    hintOff: bands.hintOff,
+    titleCompact: bands.titleCompact,
+    clockTop: bands.clock.y,
+    clockWidth: bands.clock.width,
+    objectiveTop: bands.objective.y,
+    compactResource: bands.resource.height,
+    stackGap: bands.stackGap,
   };
 }
 
@@ -549,12 +749,6 @@ export function createHud(doc, options = {}) {
   hits.id = 'hud-hits';
   clockGroup.fore.append(mode, clockLabel, clockValue, hits);
 
-  const identity = element(doc, 'p', 'hud-identity');
-  identity.id = 'hud-identity';
-  const identityText = element(doc, 'span', 'hud-foreground');
-  identityText.textContent = 'RELAY VALLEY';
-  identity.append(backing(doc, false), identityText);
-
   const objective = group(doc, 'hud-objective', 'hud-group hud-objective');
   objective.root.replaceChildren(backing(doc, true), objective.fore);
   const carrier = element(doc, 'p', 'hud-carrier');
@@ -564,7 +758,7 @@ export function createHud(doc, options = {}) {
   objective.fore.append(carrier, instruction);
 
   const resources = group(doc, 'hud-resources', 'hud-group hud-resources');
-  const suitRow = element(doc, 'div', 'hud-row');
+  const suitRow = element(doc, 'div', 'hud-row hud-suit-row');
   const suitValue = element(doc, 'span', 'hud-suit');
   suitValue.id = 'hud-suit';
   const speedValue = element(doc, 'strong', 'hud-speed');
@@ -662,20 +856,20 @@ export function createHud(doc, options = {}) {
   critical.hidden = true;
   low.hidden = true;
 
-  mount.replaceChildren(identity, clockGroup.root, objective.root, resources.root, equipment.root, marker, result);
+  mount.replaceChildren(clockGroup.root, objective.root, resources.root, equipment.root, marker, result);
 
   let resultFocused = false;
   const nodes = {
     clockGroup: clockGroup.root,
     clockValue,
     hits,
-    identity,
     objective: objective.root,
     carrier,
     instruction,
     resources: resources.root,
     suitValue,
     speedValue,
+    speedUnit,
     motion,
     hpValue: hp.value,
     hpTrack: hpMeter.track,
@@ -705,19 +899,29 @@ export function createHud(doc, options = {}) {
   function render(view, frame = {}) {
     const projected = projectHud(view, frame);
     writeCssVar(doc, '--hud-bottom-reserve', `${projected.bottomReserve}px`);
+    writeCssVar(doc, '--hud-clock-top', `${projected.clockTop}px`);
+    writeCssVar(doc, '--hud-clock-width', `${projected.clockWidth}px`);
+    writeCssVar(doc, '--hud-objective-top', `${projected.objectiveTop}px`);
+    writeCssVar(doc, '--hud-compact-resource', `${projected.compactResource}px`);
+    writeCssVar(doc, '--hud-stack-gap', `${projected.stackGap}px`);
     writeClass(doc.body, 'hud-stacked', !projected.sideBySide);
+    writeClass(doc.body, 'hud-stack-slim', projected.slim);
+    writeClass(doc.body, 'hud-tight', projected.tight);
+    writeClass(doc.body, 'hud-hint-off', projected.hintOff);
     writeHidden(nodes.clockGroup, projected.exerciseHidden || projected.clockHidden);
     writeText(nodes.clockValue, projected.clockText);
     writeText(nodes.hits, projected.hitsText === '—' ? '' : `TARGETS DESTROYED ${projected.hitsText}`);
     writeHidden(nodes.hits, projected.hitsText === '—');
-    writeHidden(nodes.identity, projected.exerciseHidden);
     writeHidden(nodes.objective, projected.exerciseHidden || (projected.carrierHidden && projected.instructionHidden));
     writeHidden(nodes.carrier, projected.carrierHidden);
     writeText(nodes.carrier, projected.carrierText);
     writeHidden(nodes.instruction, projected.instructionHidden);
     writeText(nodes.instruction, projected.instructionText);
     writeText(nodes.suitValue, projected.suitText);
+    writeHidden(nodes.speedValue, projected.movementHidden);
     writeText(nodes.speedValue, projected.speedText);
+    writeHidden(nodes.speedUnit, projected.movementHidden);
+    writeHidden(nodes.motion, projected.movementHidden);
     writeText(nodes.motion, projected.motionText);
     writeText(nodes.hpValue, projected.hpValue);
     writeClass(nodes.resources, 'is-critical', projected.critical);
@@ -735,7 +939,7 @@ export function createHud(doc, options = {}) {
     writeHidden(nodes.pack, !projected.packText);
     writeText(nodes.selectedName, projected.selectedName);
     writeText(nodes.readiness, projected.readiness);
-    writeHidden(nodes.readiness, !projected.readiness);
+    writeHidden(nodes.readiness, projected.movementHidden || !projected.readiness);
     writeText(nodes.resourceValue, projected.resourceValue);
     writeText(nodes.resourceKind, projected.resourceKind === projected.resourceValue ? '' : projected.resourceKind);
     syncSlots(nodes.slots, doc, projected.slots);
