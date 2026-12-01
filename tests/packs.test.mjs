@@ -2,14 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createPlayer, FIXED_DT } from '../public/physics.js';
-import { createGame, stepSimulation } from '../public/game.js';
+import { clearAttempt, createGame, stepSimulation } from '../public/game.js';
 import { rechargeRate } from '../public/resources.js';
 import { SUITS } from '../public/weapons.js';
 import { validateLoadout } from '../public/loadouts.js';
+import { applyHostileDamage, restartPackState } from '../public/combat.js';
 import {
-  PACKS, ammoCapacity, createPackRegistry, createPackState, isPackAvailable,
-  legalPacksFor, onPackChanged, packGrantsEnergyBoost, packRechargeMultiplier,
-  requestPackUse,
+  PACKS, ammoCapacity, createPackRegistry, createPackState, isActorVeiledFrom,
+  isPackAvailable, legalPacksFor, listVeilFields, onPackChanged,
+  packGrantsEnergyBoost, packRechargeMultiplier, requestPackUse,
 } from '../public/packs.js';
 
 const DT = FIXED_DT;
@@ -171,4 +172,313 @@ test('packs: none is illegal in presets', () => {
   assert.equal(result.ok, false);
   assert.equal(result.packId, 'none');
   assert.match(result.reason, /none/);
+});
+
+function lightPreset(packId) {
+  return { items: ['disc', 'chaingun', 'grenade'], packId, medkits: 1 };
+}
+
+function sensorsOn() {
+  const registry = createPackRegistry();
+  registry.sensorsAvailable = true;
+  return registry;
+}
+
+function veilActor(id, team, x, active = false) {
+  const pack = createPackState(active ? 'veil' : 'energy');
+  if (active) pack.active = true;
+  return {
+    id,
+    team,
+    teamId: team,
+    armourId: 'light',
+    alive: true,
+    energy: 1,
+    position: { x, y: 0, z: 0 },
+    pack,
+  };
+}
+
+test('veil: hidden until sensors exist', () => {
+  const registry = createPackRegistry();
+  assert.equal(registry.sensorsAvailable, false);
+  assert.ok(!legalPacksFor('light', registry).includes('veil'));
+  assert.ok(!legalPacksFor('medium', registry).includes('veil'));
+  const hidden = validateLoadout('light', lightPreset('veil'), registry);
+  assert.equal(hidden.ok, false);
+  assert.equal(hidden.packId, 'veil');
+  assert.match(hidden.reason, /veil/);
+  const actor = {
+    alive: true, energy: 1, armourId: 'light', pack: createPackState('veil'),
+  };
+  const denied = requestPackUse({ packRegistry: registry }, actor, 1);
+  assert.equal(denied.accepted, false);
+  assert.deepEqual(denied.events, []);
+  assert.equal(actor.pack.active, false);
+
+  registry.sensorsAvailable = true;
+  assert.deepEqual(legalPacksFor('light', registry), ['energy', 'veil']);
+  assert.deepEqual(legalPacksFor('medium', registry), ['energy', 'shield', 'veil']);
+  const shown = validateLoadout('light', lightPreset('veil'), registry);
+  assert.equal(shown.ok, true);
+});
+
+test('veil: heavy cannot equip', () => {
+  const registry = sensorsOn();
+  assert.ok(!legalPacksFor('heavy', registry).includes('veil'));
+  assert.deepEqual(legalPacksFor('heavy', registry), ['energy', 'shield']);
+  const result = validateLoadout('heavy', {
+    items: ['disc', 'chaingun', 'grenade', 'mortar'],
+    packId: 'veil',
+    medkits: 1,
+  }, registry);
+  assert.equal(result.ok, false);
+  assert.equal(result.packId, 'veil');
+  assert.match(result.reason, /veil|illegal_pack/);
+});
+
+test('veil: activation needs energy', () => {
+  const pending = { id: 'refit-1' };
+  const worldPending = { id: 'world-refit' };
+  const actor = {
+    armourId: 'light',
+    alive: true,
+    energy: 0.04,
+    pack: createPackState('veil'),
+    pendingRefit: pending,
+  };
+  const world = { packRegistry: sensorsOn(), pendingRefit: worldPending };
+  const rejected = requestPackUse(world, actor, 4);
+  assert.equal(rejected.accepted, false);
+  assert.deepEqual(rejected.events, []);
+  assert.equal(actor.pack.active, false);
+  assert.equal(actor.energy, 0.04);
+  assert.equal(actor.pendingRefit, pending);
+  assert.equal(world.pendingRefit, worldPending);
+
+  actor.energy = 0.05;
+  const accepted = requestPackUse(world, actor, 5);
+  assert.equal(accepted.accepted, true);
+  assert.equal(actor.pack.active, true);
+  assert.equal(actor.energy, 0.05);
+  assert.equal(actor.pendingRefit, null);
+  assert.equal(world.pendingRefit, null);
+  assert.equal(accepted.events.length, 1);
+  assert.equal(accepted.events[0].type, 'veil_toggled');
+  assert.equal(accepted.events[0].on, true);
+  assert.equal(accepted.events[0].reason, 'manual');
+});
+
+test('veil: idle net recharge', () => {
+  const game = createGame();
+  const player = createPlayer('light');
+  player.pack = createPackState('veil');
+  player.pack.active = true;
+  player.energy = 0.5;
+  for (let i = 0; i < 120; i++) stepSimulation(game, player, { jet: false, ski: false }, DT);
+  assert.equal(player.pack.id, 'veil');
+  assert.equal(player.pack.active, true);
+  assert.ok(Math.abs(player.energy - 0.56) < 1e-9, `energy ${player.energy}`);
+});
+
+test('veil: shares the ledger with jets', () => {
+  const game = createGame();
+  game.actors = [];
+  const player = createPlayer('light');
+  player.id = 'pilot';
+  player.pack = createPackState('veil');
+  player.pack.active = true;
+  player.energy = 0.2;
+  game.actors = [player];
+  const request = (SUITS.light.drain + PACKS.veil.upkeepPerSecond) * DT;
+  const input = { jet: true, ski: false };
+  let depleted = 0;
+  let fullTicks = 0;
+  let offTick = -1;
+  for (let i = 0; i < 200 && offTick < 0; i++) {
+    const before = player.energy;
+    const fieldsBefore = listVeilFields(game).length;
+    stepSimulation(game, player, input, DT);
+    assert.ok(player.energy >= 0, `energy ${player.energy}`);
+    const events = game.events.filter((event) => event.type === 'veil_depleted');
+    depleted += events.length;
+    if (player.pack.active) {
+      assert.equal(events.length, 0);
+      assert.equal(fieldsBefore, 1);
+      assert.equal(listVeilFields(game).length, 1);
+      const drop = before - player.energy;
+      assert.ok(Math.abs(drop - request) < 1e-12, `drop ${drop} request ${request}`);
+      fullTicks += 1;
+    } else {
+      offTick = game.tick;
+      assert.equal(events.length, 1);
+      assert.equal(events[0].on, false);
+      assert.equal(events[0].reason, 'depleted');
+      assert.ok(before < request, `p from ${before} / ${request}`);
+      assert.equal(fieldsBefore, 1);
+      assert.equal(listVeilFields(game).length, 0);
+      assert.equal(player.pack.lockoutUntilTick, game.tick + 120);
+    }
+  }
+  assert.equal(offTick, 81);
+  assert.equal(fullTicks, 80);
+  assert.equal(depleted, 1);
+  assert.equal(player.energy, 0);
+  for (let i = 0; i < 30; i++) {
+    stepSimulation(game, player, input, DT);
+    assert.equal(player.energy, 0);
+    assert.equal(player.pack.active, false);
+    assert.equal(game.events.filter((event) => event.type === 'veil_depleted').length, 0);
+    assert.equal(listVeilFields(game).length, 0);
+  }
+});
+
+test('veil: no reactivation while locked', () => {
+  const game = createGame();
+  game.packRegistry = sensorsOn();
+  const player = createPlayer('light');
+  player.energy = 1;
+  player.pack = createPackState('veil');
+  stepSimulation(game, player, { shieldPressed: true }, DT);
+  assert.equal(player.pack.active, true);
+  assert.equal(game.tick, 1);
+  stepSimulation(game, player, { shieldPressed: true }, DT);
+  assert.equal(player.pack.active, false);
+  const until = player.pack.lockoutUntilTick;
+  assert.equal(until, game.tick + 120);
+  assert.equal(game.events.some((event) => event.type === 'veil_toggled' && event.on === false && event.reason === 'manual'), true);
+  while (game.tick + 1 < until) {
+    stepSimulation(game, player, { shieldPressed: true }, DT);
+    assert.equal(player.pack.active, false);
+    assert.ok(game.tick < until);
+    assert.equal(game.events.some((event) => event.type === 'veil_toggled' || event.type === 'veil_depleted'), false);
+  }
+  assert.equal(game.tick + 1, until);
+  stepSimulation(game, player, { shieldPressed: true }, DT);
+  assert.equal(game.tick, until);
+  assert.equal(player.pack.active, true);
+  assert.equal(game.events.some((event) => event.type === 'veil_toggled' && event.on === true), true);
+});
+
+test('veil: field membership', () => {
+  const wearer = veilActor('wearer', 'home', 0, true);
+  const near = veilActor('near', 'home', 17.9);
+  const edge = veilActor('edge', 'home', 18);
+  const far = veilActor('far', 'home', 18.1);
+  const foe = veilActor('foe', 'enemy', 5);
+  const other = veilActor('b-wearer', 'home', 40, true);
+  const world = { actors: [other, wearer, near, edge, far, foe] };
+  const centreY = SUITS.light.capsuleHeight / 2;
+  const fields = listVeilFields(world);
+  assert.deepEqual(fields.map((field) => field.ownerId), ['b-wearer', 'wearer']);
+  const home = fields.find((field) => field.ownerId === 'wearer');
+  assert.equal(home.sourceId, 'veil:wearer');
+  assert.equal(home.team, 'home');
+  assert.equal(home.radius, 18);
+  assert.equal(home.center.x, 0);
+  assert.equal(home.center.y, centreY);
+  assert.equal(home.center.z, 0);
+
+  assert.equal(isActorVeiledFrom(world, near, 'enemy'), true);
+  assert.equal(isActorVeiledFrom(world, edge, 'enemy'), true);
+  assert.equal(isActorVeiledFrom(world, far, 'enemy'), false);
+  assert.equal(isActorVeiledFrom(world, foe, 'home'), false);
+  assert.equal(isActorVeiledFrom(world, foe, 'raiders'), false);
+  assert.equal(isActorVeiledFrom(world, near, 'home'), false);
+  assert.equal(isActorVeiledFrom(world, wearer, 'enemy'), true);
+  assert.equal(isActorVeiledFrom(world, wearer, 'home'), false);
+  assert.equal(isActorVeiledFrom(world, near, 'raiders'), true);
+});
+
+test('veil: field absent on depletion tick', () => {
+  const game = createGame();
+  const player = createPlayer('light');
+  player.id = 'pilot';
+  player.pack = createPackState('veil');
+  player.pack.active = true;
+  player.energy = 0.2;
+  game.actors = [player];
+  const request = (SUITS.light.drain + PACKS.veil.upkeepPerSecond) * DT;
+  let offTick = -1;
+  for (let i = 0; i < 200 && offTick < 0; i++) {
+    const before = player.energy;
+    const listed = listVeilFields(game).length;
+    stepSimulation(game, player, { jet: true }, DT);
+    const depleted = game.events.filter((event) => event.type === 'veil_depleted');
+    if (depleted.length === 0) {
+      assert.equal(player.pack.active, true);
+      assert.equal(listed, 1);
+      assert.equal(listVeilFields(game).length, 1);
+      assert.ok(before + 1e-12 >= request);
+    } else {
+      offTick = game.tick;
+      assert.equal(depleted.length, 1);
+      assert.equal(listed, 1);
+      assert.equal(player.pack.active, false);
+      assert.deepEqual(listVeilFields(game), []);
+      assert.ok(before < request);
+    }
+  }
+  assert.equal(offTick, 81);
+});
+
+test('veil: refit and death', () => {
+  const wearer = veilActor('pilot', 'home', 0, true);
+  wearer.pack.lockoutUntilTick = 480;
+  const world = { actors: [wearer] };
+  assert.equal(listVeilFields(world).length, 1);
+  onPackChanged(wearer, 'energy', 10);
+  assert.equal(wearer.pack.id, 'energy');
+  assert.equal(wearer.pack.active, false);
+  assert.equal(wearer.pack.lockoutUntilTick, 480);
+  assert.deepEqual(listVeilFields(world), []);
+
+  const kept = veilActor('pilot', 'home', 0, true);
+  kept.pack.lockoutUntilTick = 480;
+  const same = onPackChanged(kept, 'veil', 11);
+  assert.equal(same, kept.pack);
+  assert.equal(kept.pack.id, 'veil');
+  assert.equal(kept.pack.active, true);
+  assert.equal(kept.pack.lockoutUntilTick, 480);
+  assert.equal(listVeilFields({ actors: [kept] }).length, 1);
+
+  const game = createGame();
+  const player = createPlayer('light');
+  player.id = 'pilot';
+  player.pack = createPackState('veil');
+  player.pack.active = true;
+  player.pack.lockoutUntilTick = 480;
+  player.hp = 30;
+  game.actors = [player];
+  assert.equal(listVeilFields(game).length, 1);
+  applyHostileDamage(game, player, 100);
+  assert.equal(player.alive, false);
+  assert.equal(player.pack.id, 'veil');
+  assert.equal(player.pack.active, false);
+  assert.equal(player.pack.lockoutUntilTick, 480);
+  assert.deepEqual(listVeilFields(game), []);
+  const deaths = game.events.filter((event) => event.type === 'veil_toggled' && event.reason === 'death');
+  assert.equal(deaths.length, 1);
+  assert.equal(deaths[0].on, false);
+  assert.equal(game.events.filter((event) => event.type === 'veil_depleted').length, 0);
+  assert.equal(game.events.filter((event) => event.type === 'player_died').length, 1);
+
+  restartPackState(player);
+  assert.equal(player.pack.id, 'veil');
+  assert.equal(player.pack.active, false);
+  assert.equal(player.pack.lockoutUntilTick, 0);
+  assert.equal(player.shieldLockout, 0);
+
+  const live = createGame();
+  const body = createPlayer('light');
+  body.pack = createPackState('veil');
+  body.pack.active = true;
+  body.pack.lockoutUntilTick = 900;
+  body.shieldLockout = 0.4;
+  clearAttempt(body, live, 'light');
+  assert.equal(body.alive, true);
+  assert.equal(body.pack, 'energy');
+  assert.equal(body.shieldLockout, 0);
+  assert.equal(body.shieldActive, false);
+  assert.equal(body.energy, 1);
 });

@@ -9,7 +9,8 @@ import {
 } from './weapons.js';
 import { takeContinuous, toolDemand } from './resources.js';
 import {
-  advancePackLockout, packUpkeepRequest, requestPackUse, resolveShieldHit, settlePackFunding,
+  advancePackLockout, onPackDeath, onPackRestart, packUpkeepRequest, requestPackUse,
+  resolveShieldHit, settlePackFunding,
 } from './packs.js';
 import { cycleSlot, selectSlot } from './loadouts.js';
 import { advanceHandGrenades, resolveHandGrenade } from './throwables.js';
@@ -593,12 +594,19 @@ function killPlayer(game, player, cause) {
   player.jetting = false;
   player.shieldActive = false;
   player.spin = 0;
+  const veilEvent = onPackDeath(player, game.tick);
   interruptMedkit(game, player, 'death');
   stopSustained(game, player, 'death');
   stopFinder(game, player, 'death');
   const primaryDeath = game.primary == null || player === game.primary;
   if (primaryDeath && game.phase !== 'complete') game.phase = 'failed';
+  if (veilEvent) game.events.push(veilEvent);
   game.events.push({ type: 'player_died', tick: game.tick, cause, position: { ...player.position } });
+}
+
+/** Restart hook for a pack record that is reset in place. */
+export function restartPackState(player) {
+  return onPackRestart(player);
 }
 
 /** Hostile shield math. Self blasts never call this. Energy stays on the one pool. */
