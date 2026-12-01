@@ -136,6 +136,62 @@ The same generator was run into an independent output directory and produced mat
 
 **Remaining limitation:** these observations establish browser loading/playback state, not subjective listening quality or the full 3D gameplay mix. Headphone/speaker review, long-loop listening and real-device in-game balance remain outstanding. See [AUDIO_QA.json](AUDIO_QA.json).
 
+## Equipment pack (2 December 2026)
+
+New cues live in `public/audio/equipment-v1/` with their own manifest. The v1 WAVs are unchanged. Synthesis uses the same oscillators, envelopes and periodic FFT noise as `tools/generate-audio.py`, through `tools/generate-equipment-audio.py` (seed `20261202`, NumPy 2.4.6 for the committed bytes). No samples and no commercial audio.
+
+Regenerate the pack from the repository root:
+
+```sh
+python3 tools/generate-equipment-audio.py
+```
+
+Compare a copy without overwriting the pack:
+
+```sh
+python3 tools/generate-equipment-audio.py --output-dir /tmp/long-feud-equipment-audio-check
+```
+
+Total equipment WAV size is **827,528 bytes**. Total source duration is **8.61 seconds**. Mono, 48 kHz, signed 16-bit PCM. Objective generator checks passed (no clipped sample, negligible DC, zero one-shot endpoints, drain-loop wrap step about **−90.3 dBFS**). Subjective listening has not been done.
+
+| File under `public/audio/equipment-v1/` | Length | Event | Bus / source gain |
+|---|---:|---|---|
+| `blaster-shot.wav` | 0.16 s | `weapon_fired` `blaster` | weapons 0.55, at most one new voice per 0.20 s |
+| `blaster-impact.wav` | 0.22 s | `impact` or practice `damage_applied` with `itemId: blaster` | weapons 0.40, positional |
+| `plasma-shot.wav` | 0.32 s | `weapon_fired` `plasma` | weapons 0.58, 0.40 s gate |
+| `plasma-blast.wav` | 0.46 s | `projectile_detonated` `plasma` | weapons 0.62, positional. The paired `impact` is not also played |
+| `rifle-shot.wav` | 0.36 s | `weapon_fired` `laserRifle` | weapons 0.60, 0.40 s gate. `ray_fired` does not add a second voice |
+| `drain-start.wav` | 0.16 s | `beam_started` for the local shooter | weapons 0.42 |
+| `drain-loop.wav` | 2.00 s | one loop per local beam | weapons. Active: rate 1.00, gain 0.34. Starved: rate 0.78, gain 0.18. Same file |
+| `drain-stop.wav` | 0.18 s | `beam_stopped` only while that loop is still playing | weapons 0.32, 80 ms fade of the loop. Pause, mute, reset and tab hide stop it with no flourish |
+| `laser-finder-sting.wav` | 0.60 s | `laser_finder_started`, local actor only, while the licensed slot is empty | music 0.25. Cap 3 s. Simulation cooldown 1800 ticks, also enforced in the audio gate. `laser_finder_stopped` fades it in about 100 ms |
+| `grenade-throw.wav` | 0.25 s | `hand_grenade_thrown` | weapons 0.45, 0.40 s gate |
+| `grenade-bounce.wav` | 0.12 s | `throwable_bounced` for a grenade or a mine, speed at least 2 m/s | weapons up to 0.35, positional, 0.08 s per object |
+| `grenade-blast.wav` | 0.50 s | `throwable_detonated` `handGrenade` | weapons 0.66, positional, once per explosion |
+| `mine-toss.wav` | 0.28 s | `mine_thrown` | weapons 0.48, 0.40 s gate |
+| `mine-armed.wav` | 0.20 s | `mine_armed` for the local owner | weapons 0.30, positional, once per mine |
+| `mine-blast.wav` | 0.58 s | `throwable_detonated` `mine` | weapons 0.70, positional. `mine_triggered` does not add a second blast |
+| `beacon-place.wav` | 0.30 s | `beacon_placed` | objectives 0.40, positional |
+| `beacon-remove.wav` | 0.24 s | `beacon_removed` | objectives 0.36, positional |
+| `pickup-patch.wav` | 0.42 s | `pickup_collected` `med_patch` | objectives 0.50, once per pickup |
+| `pickup-crate.wav` | 0.38 s | `pickup_collected` `supply_crate` | objectives 0.48, once per pickup |
+| `veil-on.wav` | 0.28 s | `veil_toggled` `{on:true}` | objectives 0.42. A repeated on-state does not stack |
+| `veil-off.wav` | 0.24 s | `veil_toggled` `{on:false}` | objectives 0.38 |
+| `veil-depleted.wav` | 0.36 s | `veil_depleted` | objectives 0.44 |
+
+`energy_disrupted` is emitted every funded lance tick and plays nothing. Disc, chaingun, grenade-launcher and mortar shots still use `launcher-fire`. Launcher reports and blaster shots share a cap of three overlapping voices. World impacts, blasts and bounces share a cap of six. A missing file logs a warning and leaves gameplay running.
+
+These events reuse v1 cues. They do not add files:
+
+| Event | Cue | Gain |
+|---|---|---:|
+| `pack_deployed` | `flag-pickup` | 0.40, once per deployed object |
+| `pack_deploy_rejected` | `impact` | 0.22, 0.25 s gate |
+
+The music bus gain starts at 0.80. `finderCue` defaults on and is stored with the existing audio settings key. There is no separate menu control for it yet. Master mute, pause, reset and tab hide (`sound.pause()` from the page visibility handler) silence the sting and every other voice, and they do not replay the dropped event.
+
+A human still needs to listen on headphones and on speakers before treating the mix as final. Check that the blaster, plasma, rifle, grenade and mine cues stay distinct while skiing and jetting; that ten seconds of blaster fire does not pile up; that the lance hum starts, dulls when starved, and stops cleanly; that the finder sting plays once, stays silent for 15 seconds, and is not the licensed song; and that Veil, beacon, patch and crate cues are identifiable without reading the notice text.
+
 
 ## Next combat and station cues
 
@@ -160,4 +216,4 @@ For the later laser-finder feature, the user requested **Haddaway — “What Is
 
 Consume `laser_finder_started` once on successful local inactive-to-active use. Play the supplied excerpt locally, for at most three seconds, with a 15-second simulation-time retrigger cooldown. Continuous hold, target reacquisition, equipment selection and station refitting must not restart it. It respects master mute/volume, the music gain and a dedicated cue toggle. Release fades the remaining excerpt; pause, death, reset and tab hiding stop it. Missing or blocked audio never delays targeting or queues a later surprise playback.
 
-The referenced music file has **not been supplied or added to the repository**. The future asset slot is `laser-finder-haddaway-cue`; record the supplied clip's source, trim points, duration and loudness when it is added. The finder and its visual targeting feedback must work while that slot is empty. This section specifies the requested behavior; it does not mark the sound implemented.
+The referenced music file has **not been supplied or added to the repository**. The asset slot is `laser-finder-haddaway-cue` in `MUSIC_SLOTS` (`public/audio.js`): `path` is null, `licence` is null, and `status` is `missing`. Record the supplied clip's source, trim points, duration and loudness when a cleared file is added. Until then, `laser_finder_started` plays the original placeholder `laser-finder-sting` (0.60 s, peak −12 dBFS, music bus gain 0.25, hard cap 3 s). The finder and its visual targeting feedback work while that slot is empty. No agent may download, record or imitate the commercial track.
