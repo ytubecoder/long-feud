@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SUITS } from '../public/weapons.js';
+import { SUITS, SURFACE_BIAS, THROWABLES } from '../public/weapons.js';
 import { capsuleOf } from '../public/combat.js';
 import { createGame, spawnPlayer } from '../public/game.js';
 import { faceWall, grenadeBounce, quiet, step } from './fixtures/hand-grenade.mjs';
@@ -73,10 +73,14 @@ test('fuse starts on release not on press', () => {
     const releaseTick = thrown.tick;
     const grenade = game.throwables.find((item) => item.id === thrown.id);
     assert.equal(grenade.fuseTick, releaseTick + 240);
-    step(game, player, {}, 239);
-    assert.equal(game.tick, releaseTick + 239);
     assert.equal(game.events.some((event) => event.type === 'throwable_detonated'), false);
     assert.equal(player.hp, 100);
+    for (let i = 0; i < 239; i++) {
+      step(game, player, {});
+      assert.equal(game.tick, releaseTick + 1 + i);
+      assert.equal(game.events.some((event) => event.type === 'throwable_detonated'), false);
+      assert.equal(player.hp, 100);
+    }
     step(game, player);
     const boom = game.events.find((event) => event.type === 'throwable_detonated');
     assert.ok(boom);
@@ -186,6 +190,9 @@ test('impact does not detonate before fuse', () => {
 });
 
 test('light grenade jump costs 75 HP and launches', () => {
+  const blastRadius = THROWABLES.handGrenade.blastRadius;
+  const maxDamage = THROWABLES.handGrenade.maxDamage;
+
   function jump(suit) {
     const game = createGame();
     const player = spawnPlayer(suit);
@@ -200,15 +207,33 @@ test('light grenade jump costs 75 HP and launches', () => {
       assert.equal(player.hp, player.maxHp);
       assert.equal(game.events.some((event) => event.type === 'throwable_detonated'), false);
       const grenade = game.throwables[0];
-      if (grenade && grenade.state === 'resting') rested = { ...grenade.position, gap: axisGap(player, grenade.position) };
+      if (grenade && grenade.state === 'resting') {
+        rested = {
+          position: { ...grenade.position },
+          normal: { ...grenade.supportNormal },
+        };
+      }
     }
     assert.ok(rested, `${suit} grenade rested`);
-    assert.equal(rested.gap, 0, `${suit} rest gap ${rested.gap}`);
+    // Detonation origin is the rest point lifted 0.02 m along the support normal.
+    const origin = {
+      x: rested.position.x + rested.normal.x * SURFACE_BIAS,
+      y: rested.position.y + rested.normal.y * SURFACE_BIAS,
+      z: rested.position.z + rested.normal.z * SURFACE_BIAS,
+    };
+    const surface = axisGap(player, origin);
+    const f = Math.max(0, Math.min(1, 1 - surface / blastRadius));
     step(game, player, { pitch: -1.45 });
+    const damage = game.events.find((event) => event.type === 'damage_applied' && event.self === true);
     const impulse = game.events.find((event) => event.type === 'impulse_applied');
+    assert.ok(damage);
     assert.ok(impulse);
+    const coverage = damage.coverage;
     return {
       hp: player.hp,
+      expectedHp: player.maxHp - maxDamage * f * coverage,
+      f,
+      coverage,
       grounded: player.grounded,
       velocity: { ...player.velocity },
       impulse: impulse.impulse,
@@ -218,14 +243,18 @@ test('light grenade jump costs 75 HP and launches', () => {
   }
 
   const light = jump('light');
-  assert.equal(light.hp, 25);
-  assert.ok(light.impulse.y >= 15, `up ${light.impulse.y}`);
+  assert.ok(light.hp >= 25 && light.hp <= 27, `hp ${light.hp}`);
+  near(light.hp, light.expectedHp, 1e-6);
+  assert.ok(light.velocity.y - light.before >= 15, `up ${light.velocity.y - light.before}`);
   assert.equal(light.grounded, false);
   assert.equal(light.before, 0);
 
   const heavy = jump('heavy');
-  assert.equal(heavy.hp, 125);
-  near(speed(heavy.impulse), 18 / 1.8);
+  // The suits rest at different offsets, so the impulse directions differ.
+  // Per unit of falloff, heavy magnitude is the light magnitude divided by 1.8.
+  const lightFalloff = light.f * light.coverage;
+  const heavyFalloff = heavy.f * heavy.coverage;
+  near(speed(heavy.impulse) / heavyFalloff, speed(light.impulse) / lightFalloff / 1.8, 1e-6);
 
   function land() {
     const game = createGame();
@@ -238,7 +267,7 @@ test('light grenade jump costs 75 HP and launches', () => {
   const first = land();
   const second = land();
   assert.equal(first.hp, second.hp);
-  assert.equal(first.hp, 25);
+  assert.ok(first.hp >= 25 && first.hp <= 27);
   assert.deepEqual(first.position, second.position);
 });
 

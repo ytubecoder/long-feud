@@ -8,7 +8,7 @@ import {
 } from './weapons.js';
 import { ensureHandState } from './loadouts.js';
 import {
-  aimFromAngles, ballisticChord, bounceVelocity, cameraRight, capsuleOf, explodeDisc, sweepProjectile,
+  aimFromAngles, ballisticChord, bounceVelocity, cameraRight, explodeDisc, sweepProjectile,
 } from './combat.js';
 
 const HALF = WORLD_SIZE / 2;
@@ -231,30 +231,6 @@ function removeThrowable(game, grenade) {
   if (index >= 0) game.throwables.splice(index, 1);
 }
 
-/** Surface gap. Negative means the point is inside the capsule. */
-function capsuleGap(player, point) {
-  const capsule = capsuleOf(player);
-  const ab = {
-    x: capsule.b.x - capsule.a.x,
-    y: capsule.b.y - capsule.a.y,
-    z: capsule.b.z - capsule.a.z,
-  };
-  const len2 = ab.x * ab.x + ab.y * ab.y + ab.z * ab.z;
-  const ap = { x: point.x - capsule.a.x, y: point.y - capsule.a.y, z: point.z - capsule.a.z };
-  const t = len2 > 1e-12
-    ? Math.max(0, Math.min(1, (ap.x * ab.x + ap.y * ab.y + ap.z * ab.z) / len2))
-    : 0;
-  return Math.hypot(ap.x - ab.x * t, ap.y - ab.y * t, ap.z - ab.z * t) - capsule.radius;
-}
-
-// Owner grace skips the body, so a look-down bounce hop leaves the light capsule
-// before speed < 0.5. Pin a support contact that is already inside the owner.
-function trappedByOwner(player, grenade, point) {
-  if (!player || player.alive === false) return false;
-  if (grenade.ownerId !== (player.id || 'player')) return false;
-  return capsuleGap(player, point) <= 1e-6;
-}
-
 function noteBounce(game, grenade, hit, incoming, bounced) {
   const impactSpeed = length(incoming);
   if (impactSpeed < BOUNCE_SPEED) return;
@@ -299,12 +275,20 @@ function flyGrenade(game, grenade, dt, player, motion) {
       grenade.position = lerp(grenade.position, chord.position, hit.t);
       noteBounce(game, grenade, hit, incoming, bounced);
       const support = (hit.normal?.y || 0) >= SUPPORT_DOT && hit.kind !== 'player' && hit.kind !== 'target';
-      const restPosition = add(hit.point, scale(hit.normal, cfg.radius));
-      if (support && (length(bounced) < REST_SPEED || trappedByOwner(player, grenade, restPosition))) {
+      if (support && length(bounced) < REST_SPEED) {
         grenade.state = 'resting';
         grenade.supportNormal = { ...hit.normal };
         grenade.velocity = { x: 0, y: 0, z: 0 };
-        grenade.position = restPosition;
+        // Terrain and sloped planes already report the sphere centre. A horizontal
+        // floor reports the surface, one radius below that centre.
+        const sunk = length({
+          x: grenade.position.x - hit.point.x,
+          y: grenade.position.y - hit.point.y,
+          z: grenade.position.z - hit.point.z,
+        });
+        grenade.position = sunk > cfg.radius * 0.5
+          ? add(hit.point, scale(hit.normal, cfg.radius))
+          : { ...grenade.position };
         return;
       }
       grenade.state = 'flight';

@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FINDER, THROWABLES } from '../public/weapons.js';
+import { createPlayer } from '../public/physics.js';
 import { handPoolsFor, refitHandPools } from '../public/loadouts.js';
-import { clearAttempt, createGame, spawnPlayer } from '../public/game.js';
+import { clearAttempt, createGame, spawnPlayer, stepSimulation } from '../public/game.js';
 
 test('throwables config holds every section 2.1 value', () => {
   assert.equal(THROWABLES.version, 'lf-throwables-1');
@@ -152,4 +153,27 @@ test('restart clears throwable state', () => {
   assert.deepEqual(game.throwables, []);
   assert.deepEqual(game.beacons, []);
   assert.deepEqual(player.hand, { handGrenade: 5, mine: 3, beacon: 3 });
+});
+
+test('createPlayer gains full hand pools on the first combat tick and a spent pool stays spent', () => {
+  const idle = {
+    yaw: -Math.PI / 2, pitch: 0, forward: 0, right: 0,
+    ski: false, jet: false, fire: false,
+  };
+  for (const suit of ['light', 'medium', 'heavy']) {
+    const player = createPlayer(suit);
+    assert.equal(player.hand, undefined);
+    const game = createGame();
+    stepSimulation(game, player, idle);
+    assert.equal(game.tick, 1);
+    assert.deepEqual(player.hand, handPoolsFor(suit));
+    player.hand.handGrenade = 0;
+    player.hand.mine = 0;
+    player.hand.beacon = 1;
+    for (let i = 0; i < 10; i++) stepSimulation(game, player, idle);
+    assert.equal(player.hand.handGrenade, 0);
+    assert.equal(player.hand.mine, 0);
+    assert.equal(player.hand.beacon, 1);
+    assert.deepEqual(player.handSupply, { handGrenade: 0, mine: 0, beacon: 0 });
+  }
 });
