@@ -24,9 +24,9 @@ The repository's **`public/` directory is the complete public site**. GitHub Pag
 
 ## Current demo
 
-Cross a 1,024 m valley, recover the amber enemy standard and return it to the cyan home outpost. Ski the slopes, pulse rechargeable jets, switch between three suit weights, and shoot practice targets. The outposts are about 680 m apart.
+Cross a 1,024 m valley, recover the amber enemy standard and return it to the cyan home outpost. Ski the slopes, pulse rechargeable jets, pick a suit from the menu, and shoot practice targets. The outposts are about 680 m apart.
 
-**Next coding-agent assignment:** [docs/NEXT_BUILD.md](docs/NEXT_BUILD.md). Milestones A and B are in the solo exercise: HP, a normalised energy pool, the personal medkit, death and restart, and a health-cost disc jump. Stations, refit, chaingun, grenade, mortar, support tools, Shield Pack and the Relay Valley art transformation remain specified work. Keys 1, 2 and 3 still switch suit and restart.
+**Next coding-agent assignment:** [docs/NEXT_BUILD.md](docs/NEXT_BUILD.md). The solo exercise now has HP, one normalised energy pool, the personal medkit, death and restart, loadout slots, the disc, chaingun, grenade launcher, heavy mortar and the Shield pack. Stations, refit, the preset editor, repair and medical tool use, and the Relay Valley art transformation are still specified work. Suit choice is the menu buttons. Restart applies that suit's default loadout.
 
 **Future-map research:** [five Tribes 1 map dossiers](docs/inspiration-maps/README.md) include measured coordinates, diagrams and future reconstruction briefs for Broadside, Snowblind, Stonehenge, Dangerous Crossing and Raindance. This material prepares later work; it does not add those maps to the current demo.
 
@@ -44,15 +44,19 @@ This is a **solo movement and flag-return exercise**. Multiplayer CTF, enemy com
 | Mouse | Look and aim |
 | Space | Jump on a new press; hold to ski |
 | Right mouse button or E | Hold for jets |
-| Left mouse button | Fire the disc |
+| Left mouse button | Fire the selected weapon, or reject a support tool that is not implemented yet |
+| 1 / 2 / 3 / 4 / 5 | Select that held-item slot. Empty slots do nothing. These keys do not change suit |
+| Mouse wheel | Cycle occupied weapon slots |
+| Q | Toggle the Shield pack on medium or heavy. The Energy pack has no active use |
 | H | Use the personal medkit |
-| 1 / 2 / 3 | Current prototype suit/reset shortcut; scheduled for removal by the station spec |
 | R | Restart the run |
 | Escape or Menu | Pause and release the mouse |
 
 Click **Enter the valley** to begin. The browser needs WebGL 2. If mouse capture is unavailable, drag the scene to look and use E for jets. Touch controls are included, but desktop is the primary tuning target.
 
-Grounded ski release removes residual sliding: movement follows WASD at the selected suit's walking speed, or stops with no input. Airborne release retains momentum. A disc blast that lifts a grounded skier detaches them before walking overwrites the launch. The audio layer separates ski contact, wind and jet thrust; firing, impact, target hits, landing, pickup and capture reuse the existing cues. Sound starts from a player gesture and offers mute/volume controls. Health and jet energy are separate labelled bars. The disc counter starts at 15. One medkit heals 35 HP over 2 seconds and stops if you take damage, fire, or die.
+Grounded ski release removes residual sliding: movement follows WASD at the selected suit's walking speed, or stops with no input. Airborne release retains momentum. A disc, grenade or mortar blast that lifts a grounded skier detaches them before walking overwrites the launch. The chaingun spins up for 0.30 s, then fires a swept 425 m/s round. Grenades arm at 1 s and mortars at 2 s; both can bounce before that and detonate on the later impact. The Shield pack, on medium and heavy only, spends the same energy pool as the jets. The audio layer separates ski contact, wind and jet thrust; firing, impact, target hits, landing, pickup and capture reuse the existing cues. No new weapon audio was added. Sound starts from a player gesture and offers mute/volume controls. Health and jet energy are separate labelled bars. The HUD shows the selected item, its ammunition, the occupied slots and the shield state on that one energy gauge. One medkit heals 35 HP over 2 seconds and stops if you take damage, fire, or die. Touch controls can cycle the held item and toggle the shield. Repair and medical tools can be equipped and selected; using them is not implemented.
+
+This branch was not opened in a browser. HUD layout, projectile meshes, the spread reticle, pointer lock and touch controls were not observed.
 
 Touch the standard near ground level: high overflight does not collect it. The clock starts when you leave home, excludes pauses and freezes on capture. The battlefield concept page is an interactive planning schematic for future team play; generators and support roles shown there are not implemented in the solo demo.
 
@@ -152,7 +156,7 @@ That export embeds the game, styles, Three.js, the briefing/suit artwork and all
 
 ## Validation status
 
-All **41 automated checks** pass: 17 movement/terrain checks, seven objective/projectile checks, five audio mapping/asset checks and 12 combat checks. The walking cases cover immediate direction changes, idle slope stopping, ski-off contact/landing and preservation of airborne momentum. Combat checks cover the disc jump, blast falloff, suit mass, cover, one damage event per explosion, flight and cooldown, the medkit, death and reset, and equal results at three render rates. Terrain review scripts reproduce the measured relief and reference runs.
+Automated checks live in `npm test`. The walking cases cover immediate direction changes, idle slope stopping, ski-off contact/landing and preservation of airborne momentum. Combat checks cover the disc jump, blast falloff, suit mass, cover, one damage event per explosion, flight and cooldown, the medkit, death and reset, and equal results at three render rates. Loadout and weapon checks cover slot legality, chaingun spin, spread and swept hits, grenade and mortar arming, bounces, self-blasts, shield energy and the same render-cadence comparison. The exact pass count is the latest `npm test` run recorded in the branch handoff. Terrain review scripts reproduce the measured relief and reference runs.
 
 `public/standalone.html` on this branch is older than the combat runtime. Regenerating it needs `esbuild`, which was not installed here. Do not treat that file as the current demo.
 
@@ -162,4 +166,4 @@ The standalone file committed before this branch contains two artwork images and
 
 The preview browser's graphics driver is disabled. **3D appearance, pointer-lock gameplay, the new HUD, the disc mesh, touch behavior, frame rate and movement feel still require a real WebGL 2 device.** Browser playback state and numerical signal checks do not replace a subjective headphone/speaker listening pass. See [the detailed handoff](docs/HANDOFF.md) and [audio QA](docs/AUDIO_QA.json).
 
-The next work is milestones C–F in [NEXT_BUILD.md](docs/NEXT_BUILD.md): stations and refit, then the remaining weapons, tools, Shield Pack and the map transformation. Automated commits must use the separate identity recorded in `AGENTS.md`, never the user's email.
+The next work is stations, refit, the preset editor, repair and medical tool use, and the map transformation in [NEXT_BUILD.md](docs/NEXT_BUILD.md). Automated commits must use the separate identity recorded in `AGENTS.md`, never the user's email.

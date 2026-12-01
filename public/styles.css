@@ -49,3 +49,10 @@ body:has(#failure:not([hidden])) #menu,body:has(#failure:not([hidden])) #topbar,
 #sound-status{font-size:.875rem;line-height:1.5;color:#d5d9da;margin:.45rem 0 0}
 #sound-status:empty{display:none}
 @media(pointer:coarse){.sound-controls input{min-height:34px}}
+#shield-state{display:block;margin-top:.28rem;font-size:.75rem;letter-spacing:.08em;color:#d7fff6}
+#slot-strip{display:flex;gap:.28rem}
+#slot-strip span{min-width:1.7rem;padding:.12rem .2rem;border:1px solid #d8efff2e;border-radius:3px;text-align:center;font-size:.75rem;letter-spacing:.04em}
+#slot-strip span[data-empty=true]{opacity:.4}
+#slot-strip span[aria-current=true]{background:#98e5dd;color:#16343b;font-weight:650}
+#spread-cone{position:absolute;left:50%;top:50%;border:1px solid #9ee7df99;border-radius:50%;transform:translate(-50%,-50%);pointer-events:none}
+#weapon-label{letter-spacing:.06em}

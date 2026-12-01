@@ -4,6 +4,7 @@ import { WORLD_SIZE, HOME, ENEMY, heightAt, normalAt, getTerrainMeshData } from 
 import { createInput } from './input.js';
 import { createGame, stepSimulation, resetGame, formatTime, flagPosition } from './game.js';
 import { discVelocity } from './combat.js';
+import { WEAPONS } from './weapons.js';
 import { WORLD_ART, addWorldArt, createLauncher } from './world-art.js';
 import { createGameAudio } from './audio.js';
 
@@ -84,6 +85,11 @@ for(let i=0;i<20;i++){
 let player=createPlayer('light'),game=createGame(),previous={...player.position},accumulator=0,lastTime=0,started=false,noticeTimer=0,hitTimer=0;
 const projectileMeshes=new Map(),targetMeshes=new Map(),effects=[];
 const projectileGeometry=new THREE.CylinderGeometry(.46,.46,.07,24),projectileMaterial=new THREE.MeshBasicMaterial({color:'#d7fff6'});
+const bulletGeometry=new THREE.SphereGeometry(.06,8,6),bulletMaterial=new THREE.MeshBasicMaterial({color:'#f2d48a'});
+const grenadeGeometry=new THREE.SphereGeometry(.18,12,8);
+const grenadeMaterial=new THREE.MeshBasicMaterial({color:'#9ee7df'}),grenadeArmedMaterial=new THREE.MeshBasicMaterial({color:'#ffb15e'});
+const mortarGeometry=new THREE.SphereGeometry(.34,12,8);
+const mortarMaterial=new THREE.MeshBasicMaterial({color:'#d7c4ff'}),mortarArmedMaterial=new THREE.MeshBasicMaterial({color:'#ff7a59'});
 const trailMaterial=new THREE.LineBasicMaterial({color:'#9ee7df',transparent:true,opacity:.75});
 const DISC_UP=new THREE.Vector3(0,1,0),discDirection=new THREE.Vector3();
 const effectGeometry=new THREE.IcosahedronGeometry(1,1);
@@ -116,46 +122,53 @@ function reset(suit=player.armourId){
   $('suit-label').textContent=`${suit.toUpperCase()} / ${suit==='light'?'PATHFINDER':suit==='medium'?'VANGUARD':'WARDEN'}`;
   notify(`${ARMOURS[suit].name||suit} suit ready. Recover the amber standard.`,2.5);
 }
-const input=createInput(canvas,{onPause:pause,onReset:()=>reset(),onSuit:suit=>reset(suit),onNotice:notify});
+const input=createInput(canvas,{onPause:pause,onReset:()=>reset(),onNotice:notify});
 $('start-button').addEventListener('click',()=>{if(game.phase==='failed'||player.alive===false)reset();void sound.start();started=true;document.body.classList.add('playing');input.start();accumulator=0;lastTime=performance.now();});
 $('pause-button').addEventListener('click',pause);
 $('restart-button').addEventListener('click',()=>{reset();$('menu-title').innerHTML='Own the<br><em>momentum.</em>';$('start-button').textContent='Enter the valley';});
 for(const button of document.querySelectorAll('[data-suit]'))button.addEventListener('click',()=>reset(button.dataset.suit));
 
-function impact(position,hit=false){
+function impact(position,hit=false,blastRadius=7.5){
   const material=new THREE.MeshBasicMaterial({color:hit?amber:cyan,transparent:true,opacity:.8,wireframe:true,depthWrite:false});
-  const mesh=new THREE.Mesh(effectGeometry,material);mesh.position.set(position.x,position.y,position.z);scene.add(mesh);effects.push({mesh,age:0});
+  const mesh=new THREE.Mesh(effectGeometry,material);mesh.position.set(position.x,position.y,position.z);scene.add(mesh);
+  effects.push({mesh,age:0,scale:Math.max(.15,(blastRadius||0)/7.5)});
   if(effects.length>24){const old=effects.shift();scene.remove(old.mesh);old.mesh.material.dispose();}
 }
 function events(){for(const event of game.events){
   sound.event(event,player,input.state.yaw);
   if(event.type==='fire')recoil=.055;
-  if(event.type==='damage_applied'&&event.kind==='practice'&&event.hpDamage>0){impact(event.position,true);hitTimer=.18;}
-  if(event.type==='impact')impact(event.position);
+  if(event.type==='damage_applied'&&event.kind==='practice'&&event.hpDamage>0){impact(event.position,true,event.rawDamage>=160?20:event.rawDamage>=90?15:7.5);hitTimer=.18;}
+  if(event.type==='impact')impact(event.position,false,event.blastRadius??7.5);
+  if(event.type==='shot_rejected'&&event.reason==='not_implemented')notify('That tool is not available yet.',1.6);
+  if(event.type==='shield_depleted')notify('Shield depleted.',1.4);
   if(event.type==='pickup')notify('STANDARD RECOVERED · Return to the cyan outpost.',4);
   if(event.type==='complete')notify(`STANDARD SECURED · ${formatTime(event.elapsed)} · Press R for another run.`,8);
 }}
-function makeDisc(){
-  const mesh=new THREE.Mesh(projectileGeometry,projectileMaterial);
+function makeProjectile(weaponId){
+  const geometry=weaponId==='chaingun'?bulletGeometry:weaponId==='grenade'?grenadeGeometry:weaponId==='mortar'?mortarGeometry:projectileGeometry;
+  const material=weaponId==='chaingun'?bulletMaterial:weaponId==='grenade'?grenadeMaterial:weaponId==='mortar'?mortarMaterial:projectileMaterial;
+  const mesh=new THREE.Mesh(geometry,material);
   const trailGeometry=new THREE.BufferGeometry();
   trailGeometry.setAttribute('position',new THREE.BufferAttribute(new Float32Array(6),3));
   const trail=new THREE.Line(trailGeometry,trailMaterial);
   scene.add(mesh);scene.add(trail);
-  return {mesh,trail,previous:null};
+  return {mesh,trail,previous:null,weaponId};
 }
 function renderObjects(dt){
   const alive=new Set(game.projectiles.map(p=>p.id));
   for(const [id,view]of projectileMeshes)if(!alive.has(id)){scene.remove(view.mesh);scene.remove(view.trail);view.trail.geometry.dispose();projectileMeshes.delete(id);}
   for(const p of game.projectiles){
     let view=projectileMeshes.get(p.id);
-    if(!view){view=makeDisc();projectileMeshes.set(p.id,view);}
+    if(!view){view=makeProjectile(p.weaponId||'disc');projectileMeshes.set(p.id,view);}
+    if(p.weaponId==='grenade')view.mesh.material=(p.age>=1||p.armed)?grenadeArmedMaterial:grenadeMaterial;
+    if(p.weaponId==='mortar')view.mesh.material=(p.age>=2||p.armed)?mortarArmedMaterial:mortarMaterial;
     view.mesh.position.set(p.position.x,p.position.y,p.position.z);
-    const velocity=discVelocity(p);
+    const velocity=p.weaponId&&p.weaponId!=='disc'&&p.velocity?p.velocity:discVelocity(p);
     discDirection.set(velocity.x,velocity.y,velocity.z);
     if(discDirection.lengthSq()>1e-10){
       discDirection.normalize();
       view.mesh.quaternion.setFromUnitVectors(DISC_UP,discDirection);
-      if(!matchMedia('(prefers-reduced-motion: reduce)').matches) view.mesh.rotateY(p.age*24);
+      if(p.weaponId!=='chaingun'&&!matchMedia('(prefers-reduced-motion: reduce)').matches) view.mesh.rotateY(p.age*24);
     }
     const from=view.previous||p.position;
     const trail=view.trail.geometry.getAttribute('position');
@@ -163,7 +176,7 @@ function renderObjects(dt){
     view.previous={x:p.position.x,y:p.position.y,z:p.position.z};
   }
   for(const target of game.targets){const mesh=targetMeshes.get(target.id);mesh.visible=target.respawn<=0;mesh.children[1].rotation.y+=dt*.7;mesh.children[1].rotation.z+=dt*.4;}
-  for(let i=effects.length-1;i>=0;i--){const effect=effects[i];effect.age+=dt;effect.mesh.scale.setScalar(1+effect.age*16);effect.mesh.material.opacity=.8*(1-effect.age/.4);if(effect.age>.4){scene.remove(effect.mesh);effect.mesh.material.dispose();effects.splice(i,1);}}
+  for(let i=effects.length-1;i>=0;i--){const effect=effects[i];effect.age+=dt;effect.mesh.scale.setScalar((1+effect.age*16)*(effect.scale||1));effect.mesh.material.opacity=.8*(1-effect.age/.4);if(effect.age>.4){scene.remove(effect.mesh);effect.mesh.material.dispose();effects.splice(i,1);}}
   enemyStand.banner.visible=game.phase!=='carrying'&&game.phase!=='complete';enemyStand.beam.visible=enemyStand.banner.visible;
   homeStand.crown.rotation.z+=dt*.35;enemyStand.crown.rotation.z-=dt*.35;
   recoil=Math.max(0,recoil-dt*.4);weapon.position.z=-.5+recoil;weapon.visible=input.state.active;
@@ -180,7 +193,38 @@ function hud(){
   $('energy-value').textContent=`${percent}%`;
   $('energy-bar').style.transform=`scaleX(${Math.max(0,Math.min(1,player.energy))})`;
   $('energy-track').setAttribute('aria-valuenow',String(percent));
-  $('disc-ammo').textContent=String(player.ammo?.disc??0);
+  const selected=WEAPONS[player.selected]||WEAPONS.disc;
+  const pool=selected.resource?player.ammo?.[selected.resource]:null;
+  const ammoText=pool==null?'—':pool<=0?`${pool} empty`:`${pool}`;
+  $('weapon-label').childNodes[0].textContent=`${selected.name} `;
+  $('weapon-ammo').textContent=ammoText;
+  const strip=$('slot-strip');
+  for(let i=0;i<strip.children.length;i++){
+    const cell=strip.children[i];
+    const id=player.slots?.[i]||'';
+    const item=id?WEAPONS[id]:null;
+    cell.textContent=id?String(i+1):'–';
+    cell.dataset.empty=String(!id);
+    if(player.selectedIndex===i&&id)cell.setAttribute('aria-current','true');else cell.removeAttribute('aria-current');
+    cell.setAttribute('aria-label',id?`Slot ${i+1} ${item?.name||id}`:`Slot ${i+1} empty`);
+  }
+  let shieldText='Energy pack';
+  if(player.pack==='shield'){
+    if(player.shieldActive)shieldText='Shield on';
+    else if(player.shieldLockout>0)shieldText='Shield locked';
+    else if(player.shieldDepleted)shieldText='Shield depleted';
+    else shieldText='Shield off';
+  }
+  $('shield-state').textContent=shieldText;
+  $('touch-shield')?.setAttribute('aria-pressed',player.shieldActive?'true':'false');
+  $('pack-label').textContent=player.pack==='shield'?'PACK · SHIELD':'PACK · ENERGY';
+  const cone=$('spread-cone');
+  const showSpread=player.selected==='chaingun'&&input.state.active;
+  cone.hidden=!showSpread;
+  if(showSpread){
+    const radius=Math.tan(Math.PI/180)/Math.tan(40*Math.PI/180)*(innerHeight/2);
+    cone.style.width=`${radius*2}px`;cone.style.height=`${radius*2}px`;
+  }
   $('medkit-count').textContent=String(player.medkits??0);
   $('medkit-progress').textContent=player.medkit?` ${Math.min(100,Math.round(100*player.medkit.delivered/35))}%`:'';
   $('motion-state').textContent=input.state.jet&&player.energy>0?'JETS ACTIVE':!player.grounded?'AIRBORNE':input.state.ski?'SKIING':'ON FOOT';
@@ -228,4 +272,4 @@ window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camer
 canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();pause();$('failure').hidden=false;$('failure-message').textContent='The graphics context was lost. Reload the page to restart the demo.';});
 renderer.setAnimationLoop(frame);
 // Read-only diagnostics are intentionally exposed for manual QA, without a gameplay bypass.
-window.longFeudDiagnostics=()=>({phase:game.phase,position:{...player.position},velocity:{...player.velocity},energy:player.energy,hp:player.hp,disc:player.ammo?.disc??0,medkits:player.medkits,alive:player.alive,suit:player.armourId,hits:game.hits,elapsed:game.elapsed,renderer:renderer.info.render,audio:sound.getStatus()});
+window.longFeudDiagnostics=()=>({phase:game.phase,position:{...player.position},velocity:{...player.velocity},energy:player.energy,hp:player.hp,disc:player.ammo?.disc??0,ammo:{...player.ammo},selected:player.selected,slots:[...(player.slots||[])],shield:player.shieldActive,pack:player.pack,medkits:player.medkits,alive:player.alive,suit:player.armourId,hits:game.hits,elapsed:game.elapsed,renderer:renderer.info.render,audio:sound.getStatus()});

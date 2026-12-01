@@ -1,5 +1,6 @@
 import { HOME, WORLD_SIZE, heightAt, normalAt } from './terrain.js';
-import { SUITS, SEPARATION_SPEED, defaultAmmo } from './weapons.js';
+import { SUITS, SEPARATION_SPEED } from './weapons.js';
+import { createEquippedLoadout } from './loadouts.js';
 import { rechargeRate } from './resources.js';
 
 export const FIXED_DT = 1 / 120;
@@ -32,6 +33,7 @@ export function createPlayer(armourId = 'light', spawn = HOME) {
   const id = ARMOURS[armourId] ? armourId : 'light';
   const x = clamp(Number.isFinite(spawn?.x) ? spawn.x : HOME.x, -LIMIT, LIMIT);
   const z = clamp(Number.isFinite(spawn?.z) ? spawn.z : HOME.z, -LIMIT, LIMIT);
+  const loadout = createEquippedLoadout(id);
   return {
     position: { x, y: heightAt(x, z) + SKIN, z },
     velocity: { x: 0, y: 0, z: 0 },
@@ -39,8 +41,11 @@ export function createPlayer(armourId = 'light', spawn = HOME) {
     energy: 1, grounded: true, armourId: id, jetting: false,
     recovering: false, resetCount: 0,
     hp: ARMOURS[id].maxHp, maxHp: ARMOURS[id].maxHp, alive: true, teamId: 'home',
-    pack: 'energy', medkits: 1, medkit: null, ammo: defaultAmmo(id),
-    selected: 'disc', lastDamageTick: -1, blastDetached: false,
+    pack: loadout.pack, medkits: loadout.medkits, medkit: null, ammo: loadout.ammo,
+    slots: loadout.slots, selectedIndex: loadout.selectedIndex, selected: loadout.selected,
+    itemState: loadout.itemState, spin: 0, equipDelay: 0,
+    shieldActive: false, shieldLockout: 0, shieldDepleted: false,
+    lastDamageTick: -1, blastDetached: false,
   };
 }
 
