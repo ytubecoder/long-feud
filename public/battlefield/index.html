@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>The Long Feud — Battlefield Concept</title>
+<style>
+:root{color-scheme:dark;--font-size-base:16px;--foreground:#e4eef0;--background:#142831;--border:#49626a;--muted:#2c444b;--viz-series-1:#90e0cf;font-family:system-ui,sans-serif;line-height:1.6;background:#0c1b23;color:var(--foreground)}*{box-sizing:border-box}body{margin:0;padding:clamp(20px,4vw,48px)}main{max-width:1000px;margin:auto}nav{display:flex;flex-wrap:wrap;gap:24px;margin-bottom:32px}a{color:#a8eee0;text-underline-offset:4px}h1{font-size:clamp(30px,5vw,52px);letter-spacing:-.035em;line-height:1.1;margin:0 0 16px}h3{font-size:20px;margin:0}p{max-width:780px}.lead{font-size:18px;color:#bdd1d7;margin-bottom:32px}.eyebrow{font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:#90e0cf}.panel{border:1px solid var(--border);border-radius:12px;padding:clamp(16px,3vw,32px);background:#11252d}.viz-controls{display:flex;gap:10px;flex-wrap:wrap}.btn{font:inherit;color:var(--foreground);background:transparent;border:1px solid var(--border);padding:8px 20px;border-radius:6px;cursor:pointer}.btn[aria-pressed=true]{background:#90e0cf;color:#10252b;border-color:#90e0cf}.btn:focus-visible,a:focus-visible{outline:3px solid #ffcf82;outline-offset:4px}.text-small{font-size:15px;color:#bfd0d4}.note{margin-top:24px;font-size:15px;color:#a9bfc6}footer{margin-top:32px;font-size:14px;color:#a9bfc6}
+</style></head><body><main><nav><a href="../">Play the movement demo</a><a href="https://github.com/ytubecoder/long-feud">Project repository</a></nav><p class="eyebrow">The Long Feud / Future team play</p><h1>A small battle in a larger war.</h1><p class="lead">Two outposts, a central ridge, and several ways to help your team. Select a role to explore the proposed routes and objectives.</p><div class="panel"><section id="lf-relay-valley" aria-label="Proposed relay valley battlefield">
+  <style>
+    #lf-relay-valley { display:grid; gap:calc(var(--font-size-base) * .75); color:var(--foreground); }
+    #lf-relay-valley .lf-heading { padding-inline-end:100px; min-height:50px; }
+    #lf-relay-valley .lf-map { width:100%; display:block; overflow:visible; }
+    #lf-relay-valley .lf-map text { fill:var(--foreground); font-family:inherit; font-size:var(--font-size-base); font-weight:400; }
+    #lf-relay-valley .lf-map .small { font-size:calc(var(--font-size-base) * .86); }
+    #lf-relay-valley .lf-map .base-name { font-weight:500; }
+    #lf-relay-valley .terrain { fill:none; stroke:var(--border); stroke-width:1; }
+    #lf-relay-valley .ridge-fill { fill:var(--muted); fill-opacity:.55; stroke:none; }
+    #lf-relay-valley .base { fill:var(--background); stroke:var(--border); stroke-width:1.5; }
+    #lf-relay-valley .facility { fill:var(--foreground); stroke:none; }
+    #lf-relay-valley .route { fill:none; stroke:var(--viz-series-1); stroke-width:3; stroke-linecap:round; stroke-linejoin:round; }
+    #lf-relay-valley .return { stroke-dasharray:7 6; }
+    #lf-relay-valley .fire { fill:none; stroke:var(--viz-series-1); stroke-width:1.5; stroke-dasharray:3 5; }
+    #lf-relay-valley .target { fill:var(--background); stroke:var(--viz-series-1); stroke-width:2; }
+    #lf-relay-valley .selected-mark { fill:var(--viz-series-1); stroke:none; }
+    #lf-relay-valley .lf-detail { min-height:calc(var(--font-size-base) * 2); }
+  </style>
+  <div class="lf-heading"><h3>First battlefield: relay valley</h3></div>
+  <div class="viz-controls" role="group" aria-label="Show a battlefield role">
+    <button type="button" class="btn" data-role="runner" aria-pressed="true">Runner</button>
+    <button type="button" class="btn" data-role="assault" aria-pressed="false">Assault</button>
+    <button type="button" class="btn" data-role="support" aria-pressed="false">Support</button>
+  </div>
+  <div class="lf-map-wrap"><svg class="lf-map" role="img" aria-labelledby="lf-map-title lf-map-desc"><title id="lf-map-title">Relay valley, schematic battlefield</title><desc id="lf-map-desc">Two outposts stand on opposite sides of a central ridge. Runner, assault and support selections show different routes and objectives.</desc></svg></div>
+  <p class="lf-detail text-small" aria-live="polite"></p>
+  <script>
+  (() => {
+    const root = document.getElementById('lf-relay-valley');
+    const svg = root.querySelector('.lf-map');
+    const wrap = root.querySelector('.lf-map-wrap');
+    const detail = root.querySelector('.lf-detail');
+    const buttons = [...root.querySelectorAll('button[data-role]')];
+    let role = 'runner';
+    const details = {
+      runner:'Build speed on approach, take the enemy flag, and escape around the other side.',
+      assault:'Reach the overlook and pressure the enemy generator while runners move.',
+      support:'Keep home power working and establish a forward resupply point.'
+    };
+    function draw() {
+      const w = Math.max(280, Math.round(wrap.getBoundingClientRect().width));
+      const narrow = w < 560;
+      const h = narrow ? 420 : 350;
+      const home = narrow ? [w/2,351] : [82,176];
+      const enemy = narrow ? [w/2,58] : [w-82,176];
+      const mid = [w/2,narrow ? 207 : 176];
+      const flagHome = [home[0]-25,home[1]];
+      const flagEnemy = [enemy[0]-25,enemy[1]];
+      const genHome = [home[0]+29,home[1]];
+      const genEnemy = [enemy[0]+29,enemy[1]];
+      const overlook = narrow ? [w/2-55,194] : [w/2+34,98];
+      const supply = narrow ? [w-58,283] : [w*.43,272];
+      svg.setAttribute('viewBox',`0 0 ${w} ${h}`);
+      svg.setAttribute('height',h);
+      function txt(x,y,s,cls='',anchor='middle') { return `<text x="${x}" y="${y}" text-anchor="${anchor}" class="${cls}">${s}</text>`; }
+      function path(d,cls='route') { return `<path d="${d}" class="${cls}"/>`; }
+      function target(p) { return `<circle cx="${p[0]}" cy="${p[1]}" r="12" class="target"/>`; }
+      function base(p,name) { return `<rect class="base" x="${p[0]-62}" y="${p[1]-24}" width="124" height="65" rx="3"/>${txt(p[0],p[1]-34,name,'base-name')}<circle cx="${p[0]-25}" cy="${p[1]}" r="5" class="facility"/><rect x="${p[0]+25}" y="${p[1]-4}" width="8" height="8" class="facility"/>${txt(p[0]-25,p[1]+25,'Flag','small')}${txt(p[0]+29,p[1]+25,'Gen','small')}`; }
+      let terrain = '';
+      [1,1.5,2.05].forEach(s => {
+        const rx = narrow ? 24*s : 44*s;
+        const ry = narrow ? 40*s : 27*s;
+        terrain += `<ellipse cx="${mid[0]}" cy="${mid[1]}" rx="${rx}" ry="${ry}" class="terrain" transform="rotate(${narrow ? -12 : -18} ${mid[0]} ${mid[1]})"/>`;
+      });
+      terrain = `<ellipse class="ridge-fill" cx="${mid[0]}" cy="${mid[1]}" rx="${narrow ? 36 : 66}" ry="${narrow ? 60 : 41}" transform="rotate(-18 ${mid[0]} ${mid[1]})"/>`+terrain;
+      let routes = '', marks = '', labels = '';
+      if (role === 'runner') {
+        const approach = narrow
+          ? `M ${flagHome} C 32 354, 22 295, 55 283 C 93 267, 74 320, 43 289 C 18 254, 32 128, ${flagEnemy[0]} ${flagEnemy[1]}`
+          : `M ${flagHome} C 36 111, 58 62, 126 73 C 177 81, 145 123, 119 102 C 150 27, ${w-178} 15, ${flagEnemy[0]} ${flagEnemy[1]}`;
+        const escape = narrow
+          ? `M ${flagEnemy} C ${w-31} 98, ${w-24} 180, ${w-37} 251 C ${w-43} 305, ${w-71} 380, ${flagHome[0]} ${flagHome[1]}`
+          : `M ${flagEnemy} C ${w-26} 298, ${w*.69} 316, ${w*.47} 303 C ${w*.25} 300, 118 285, ${flagHome[0]} ${flagHome[1]}`;
+        routes = path(approach)+path(escape,'route return');
+        marks = target(flagEnemy);
+        labels = narrow
+          ? txt(10,132,'In','small','start')+txt(w-10,132,'Out','small','end')
+          : txt(w*.37,25,'Approach','small')+txt(w*.62,329,'Escape','small');
+      } else if (role === 'assault') {
+        routes = path(narrow
+          ? `M ${flagHome} C 46 319, 43 252, ${overlook[0]} ${overlook[1]}`
+          : `M ${flagHome} C 137 87, ${w*.36} 76, ${overlook[0]} ${overlook[1]}`);
+        routes += path(`M ${overlook} L ${genEnemy}`,'fire');
+        marks = target(genEnemy)+`<circle cx="${overlook[0]}" cy="${overlook[1]}" r="6" class="selected-mark"/>`;
+        labels = txt(overlook[0],overlook[1]-17,'Overlook','small');
+      } else {
+        routes = path(narrow
+          ? `M ${genHome} C ${w-42} 354, ${w-23} 309, ${supply[0]} ${supply[1]}`
+          : `M ${genHome} C 158 254, ${w*.29} 281, ${supply[0]} ${supply[1]}`);
+        marks = target(genHome)+`<rect x="${supply[0]-6}" y="${supply[1]-6}" width="12" height="12" class="selected-mark"/>`;
+        labels = txt(supply[0],supply[1]-18,'Resupply','small');
+      }
+      svg.innerHTML = `<title id="lf-map-title">Relay valley: ${role} routes</title><desc id="lf-map-desc">${details[role]} Solid lines show movement; dashed runner line shows the return route. The ridge is terrain. Circles mark flags; squares mark generators or resupply.</desc>${terrain}${routes}${base(home,'Home outpost')}${base(enemy,'Enemy outpost')}${marks}${txt(mid[0],mid[1]+5,'Ridge','small')}${labels}`;
+      detail.textContent = details[role];
+    }
+    buttons.forEach(button => button.addEventListener('click',() => {
+      role = button.dataset.role;
+      buttons.forEach(b => b.setAttribute('aria-pressed',String(b === button)));
+      draw();
+    }));
+    new ResizeObserver(draw).observe(wrap);
+    draw();
+  })();
+  </script>
+</section>
+</div><p class="note">This is a planning schematic, not the terrain model or a playable match. Runner, assault and support are flexible roles rather than armour classes. Generators and forward resupply are proposed later features; the current demo contains solo traversal, targets and a flag-return exercise.</p><footer>Original project concept. Map geometry is schematic and not to scale.</footer></main></body></html>

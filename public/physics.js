@@ -1,0 +1,161 @@
+import { HOME, WORLD_SIZE, heightAt, normalAt } from './terrain.js';
+
+export const FIXED_DT = 1 / 120;
+export const GRAVITY = 20;
+export const ARMOURS = Object.freeze({
+  light: Object.freeze({ name: 'Light', eyeHeight: 1.7, walkSpeed: 11, walkAcceleration: 54, jumpImpulse: 8.5, jetUp: 33, jetSide: 14, drain: 22, recharge: 21, skiSteer: 10, skiPush: 12 }),
+  medium: Object.freeze({ name: 'Medium', eyeHeight: 1.85, walkSpeed: 9, walkAcceleration: 43, jumpImpulse: 7.8, jetUp: 30, jetSide: 11, drain: 25, recharge: 20, skiSteer: 8, skiPush: 10 }),
+  heavy: Object.freeze({ name: 'Heavy', eyeHeight: 2.05, walkSpeed: 7, walkAcceleration: 32, jumpImpulse: 7, jetUp: 27, jetSide: 8, drain: 29, recharge: 19, skiSteer: 5, skiPush: 8 }),
+});
+
+const SKIN = 0.035;
+const SKI_DRAG = 0.028;
+const LIMIT = WORLD_SIZE / 2 - 5;
+const MAX_SPEED = 220; // Numerical safety guard, far above expected route speed (m/s).
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const length = v => Math.hypot(v.x, v.y, v.z);
+const dot = (a, b) => a.x * b.x + a.y * b.y + a.z * b.z;
+const tangent = (v, n) => { const d = dot(v, n); return { x: v.x - n.x * d, y: v.y - n.y * d, z: v.z - n.z * d }; };
+
+/** Position is the player's feet, in metres. All gameplay state is plain data. */
+export function createPlayer(armourId = 'light', spawn = HOME) {
+  const id = ARMOURS[armourId] ? armourId : 'light';
+  const x = clamp(Number.isFinite(spawn?.x) ? spawn.x : HOME.x, -LIMIT, LIMIT);
+  const z = clamp(Number.isFinite(spawn?.z) ? spawn.z : HOME.z, -LIMIT, LIMIT);
+  return {
+    position: { x, y: heightAt(x, z) + SKIN, z },
+    velocity: { x: 0, y: 0, z: 0 },
+    energy: 100, grounded: true, armourId: id, jetting: false,
+    recovering: false, resetCount: 0,
+  };
+}
+
+function recover(state) {
+  const count = (Number.isFinite(state.resetCount) ? state.resetCount : 0) + 1;
+  Object.assign(state, createPlayer(state.armourId));
+  state.recovering = true;
+  state.resetCount = count;
+}
+
+function invalid(state) {
+  return !state.position || !state.velocity ||
+    ![state.position.x, state.position.y, state.position.z, state.velocity.x, state.velocity.y, state.velocity.z, state.energy].every(Number.isFinite) ||
+    state.position.y < -300 || state.position.y > 1400;
+}
+
+/** Advance player state; the caller supplies edge-triggered jumpPressed once only. */
+export function stepPlayer(state, input = {}, dt = FIXED_DT) {
+  if (invalid(state)) { recover(state); return state; }
+  if (!(dt > 0) || !Number.isFinite(dt)) return state;
+  dt = Math.min(dt, 0.1);
+  if (!ARMOURS[state.armourId]) state.armourId = 'light';
+  const armour = ARMOURS[state.armourId];
+  state.energy = clamp(state.energy, 0, 100);
+  state.recovering = false;
+  let forward = clamp(Number.isFinite(input.forward) ? input.forward : 0, -1, 1);
+  let right = clamp(Number.isFinite(input.right) ? input.right : 0, -1, 1);
+  const axisMagnitude = Math.hypot(forward, right);
+  if (axisMagnitude > 1) { forward /= axisMagnitude; right /= axisMagnitude; }
+  const yaw = Number.isFinite(input.yaw) ? input.yaw : 0;
+  const direction = { x: -Math.sin(yaw) * forward + Math.cos(yaw) * right, y: 0, z: -Math.cos(yaw) * forward - Math.sin(yaw) * right };
+  const ski = Boolean(input.ski);
+  const jetHeld = Boolean(input.jet);
+  if (input.jumpPressed && state.grounded) {
+    state.velocity.y += armour.jumpImpulse;
+    state.grounded = false;
+  }
+  // Time and distance limits jointly prevent tunnelling across terrain ridges.
+  const substeps = Math.max(1, Math.ceil(dt / FIXED_DT), Math.ceil((length(state.velocity) + 65 * dt) * dt / 0.65));
+  const h = dt / Math.min(substeps, 128);
+  for (let i = 0; i < Math.min(substeps, 128); i++) integrate(state, direction, ski, jetHeld, armour, h);
+  if (invalid(state)) recover(state);
+  return state;
+}
+
+function integrate(state, direction, ski, jetHeld, armour, dt) {
+  const p = state.position, v = state.velocity;
+  const ground = heightAt(p.x, p.z), n = normalAt(p.x, p.z);
+  const separation = dot(v, n);
+  const onGround = p.y - ground <= SKIN + 0.025 && separation <= 0.02;
+  state.grounded = onGround;
+  let ax = 0, ay = -GRAVITY, az = 0;
+
+  if (onGround) {
+    const current = tangent(v, n);
+    const desired = tangent(direction, n);
+    const inputLength = length(desired);
+    if (!ski) {
+      // Walking traction can resist slope gravity, so releasing keys holds a position.
+      const gravityTangent = tangent({ x: 0, y: -GRAVITY, z: 0 }, n);
+      ax -= gravityTangent.x; ay -= gravityTangent.y; az -= gravityTangent.z;
+      const desiredScale = inputLength > 0 ? armour.walkSpeed * Math.min(1, Math.hypot(direction.x, direction.z)) / inputLength : 0;
+      let cx = desired.x * desiredScale - current.x;
+      let cy = desired.y * desiredScale - current.y;
+      let cz = desired.z * desiredScale - current.z;
+      const delta = Math.hypot(cx, cy, cz);
+      const gain = delta > 0 ? Math.min(10, armour.walkAcceleration / delta) : 0;
+      ax += cx * gain; ay += cy * gain; az += cz * gain;
+    } else {
+      const speed = length(current);
+      if (inputLength > 0 && speed < armour.walkSpeed) {
+        // A bounded foot push helps leave the flat pad. Holding ski alone adds no thrust.
+        const gain = Math.min(armour.skiPush, (armour.walkSpeed - speed) / dt) / inputLength;
+        ax += desired.x * gain; ay += desired.y * gain; az += desired.z * gain;
+      }
+      if (inputLength > 0 && speed > 0.1) {
+        // Carve with bounded lateral force; normalise to preserve speed before friction.
+        const desiredUnit = { x: desired.x / inputLength, y: desired.y / inputLength, z: desired.z / inputLength };
+        const along = dot(desiredUnit, current) / speed;
+        const sx = desiredUnit.x - along * current.x / speed;
+        const sy = desiredUnit.y - along * current.y / speed;
+        const sz = desiredUnit.z - along * current.z / speed;
+        const tx = current.x + sx * armour.skiSteer * dt;
+        const ty = current.y + sy * armour.skiSteer * dt;
+        const tz = current.z + sz * armour.skiSteer * dt;
+        const preserve = speed / Math.hypot(tx, ty, tz);
+        const vn = Math.max(0, separation);
+        v.x = tx * preserve + n.x * vn;
+        v.y = ty * preserve + n.y * vn;
+        v.z = tz * preserve + n.z * vn;
+      }
+      const friction = Math.exp(-SKI_DRAG * dt);
+      v.x *= friction; v.y *= friction; v.z *= friction;
+    }
+  }
+
+  // Energy only recharges when the pilot releases the jet input, including at zero.
+  state.jetting = jetHeld && state.energy > 0;
+  if (jetHeld) {
+    const consumed = Math.min(state.energy, armour.drain * dt);
+    const fraction = consumed / (armour.drain * dt);
+    ax += direction.x * armour.jetSide * fraction;
+    ay += armour.jetUp * fraction;
+    az += direction.z * armour.jetSide * fraction;
+    state.energy = Math.max(0, state.energy - consumed);
+  } else {
+    state.energy = Math.min(100, state.energy + armour.recharge * dt);
+  }
+
+  v.x += ax * dt; v.y += ay * dt; v.z += az * dt;
+  const speed = length(v);
+  if (speed > MAX_SPEED) {
+    const scale = MAX_SPEED / speed;
+    v.x *= scale; v.y *= scale; v.z *= scale;
+  }
+  p.x += v.x * dt; p.y += v.y * dt; p.z += v.z * dt;
+  if (p.x < -LIMIT || p.x > LIMIT) { p.x = clamp(p.x, -LIMIT, LIMIT); v.x = 0; }
+  if (p.z < -LIMIT || p.z > LIMIT) { p.z = clamp(p.z, -LIMIT, LIMIT); v.z = 0; }
+
+  const floor = heightAt(p.x, p.z) + SKIN;
+  state.grounded = false;
+  if (p.y <= floor) {
+    p.y = floor;
+    const contact = normalAt(p.x, p.z);
+    const inward = dot(v, contact);
+    if (inward < 0) { v.x -= contact.x * inward; v.y -= contact.y * inward; v.z -= contact.z * inward; }
+    state.grounded = dot(v, contact) <= 0.02;
+    if (!ski && !jetHeld && Math.hypot(direction.x, direction.z) < 0.001 && length(v) < 0.15) {
+      v.x = 0; v.y = 0; v.z = 0;
+    }
+  }
+}

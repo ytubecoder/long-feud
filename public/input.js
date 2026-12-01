@@ -1,0 +1,96 @@
+/** Browser input layer. Physics consumes immutable samples at fixed ticks. */
+export function createInput(canvas, callbacks = {}) {
+  const keys = new Set();
+  const state = { active: false, yaw: -Math.PI / 2, pitch: -0.035, forward: 0, right: 0, ski: false, jet: false, fire: false };
+  let jumpPending = false, rightMouse = false, leftMouse = false, wasLocked = false;
+  let movePointer=null;
+  let drag = null, touchMove = { forward: 0, right: 0 }, touchJet = false, touchSki = false, touchFire = false;
+  const coarse = matchMedia('(pointer: coarse)').matches;
+  const knob = document.querySelector('#move-knob');
+  const skiButton = document.querySelector('#touch-ski');
+  function orient(dx, dy) {
+    state.yaw -= dx * .0022;
+    state.pitch = Math.max(-1.45, Math.min(1.45, state.pitch - dy * .0022));
+  }
+  function clear() {
+    keys.clear(); rightMouse = leftMouse = touchJet = touchFire = touchSki = false; jumpPending = false; drag = null; movePointer = null;
+    touchMove = {forward: 0, right: 0}; state.forward = state.right = 0; state.ski = state.jet = state.fire = false;
+    knob.style.transform = ''; skiButton.setAttribute('aria-pressed', 'false');
+  }
+  function pause() {
+    state.active = false; clear();
+    if (document.pointerLockElement === canvas) document.exitPointerLock();
+  }
+  async function start() {
+    clear(); state.active = true;
+    if (!coarse && canvas.requestPointerLock) {
+      try { await canvas.requestPointerLock(); }
+      catch { callbacks.onNotice?.('Mouse capture unavailable. Drag the scene to look; use E for jets.'); }
+    }
+  }
+  document.addEventListener('pointerlockchange', () => {
+    const locked = document.pointerLockElement === canvas;
+    if (wasLocked && !locked && state.active) { pause(); callbacks.onPause?.(); }
+    wasLocked = locked;
+  });
+  document.addEventListener('pointerlockerror', () => callbacks.onNotice?.('Mouse capture unavailable. Drag the scene to look; use E for jets.'));
+  document.addEventListener('mousemove', e => {
+    if (state.active && document.pointerLockElement === canvas) orient(e.movementX, e.movementY);
+  });
+  canvas.addEventListener('pointerdown', e => {
+    if (!state.active) return;
+    if (e.pointerType === 'touch' || document.pointerLockElement !== canvas) {
+      drag = {id:e.pointerId,x:e.clientX,y:e.clientY}; canvas.setPointerCapture?.(e.pointerId);
+    }
+    if (e.pointerType !== 'touch') {
+      if(e.button === 0) leftMouse = true;
+      if(e.button === 2) rightMouse = true;
+    }
+  });
+  canvas.addEventListener('pointermove', e => {
+    if(!state.active || !drag || drag.id !== e.pointerId || document.pointerLockElement === canvas) return;
+    orient(e.clientX-drag.x,e.clientY-drag.y); drag.x=e.clientX;drag.y=e.clientY;
+  });
+  function releasePointer(e) {
+    if(e.button===0) leftMouse=false;
+    if(e.button===2) rightMouse=false;
+    if(drag?.id===e.pointerId) drag=null;
+  }
+  window.addEventListener('pointerup',releasePointer);
+  window.addEventListener('pointercancel',()=>clear());
+  canvas.addEventListener('contextmenu',e=>e.preventDefault());
+  window.addEventListener('keydown',e=>{
+    if(!state.active) return;
+    if(['KeyW','KeyA','KeyS','KeyD','Space','KeyE','KeyR','Digit1','Digit2','Digit3','Escape'].includes(e.code)) e.preventDefault();
+    if(e.code==='Escape'){pause();callbacks.onPause?.();return;}
+    if(e.code==='KeyR'&&!e.repeat){clear();callbacks.onReset?.();return;}
+    if(['Digit1','Digit2','Digit3'].includes(e.code)&&!e.repeat){clear();callbacks.onSuit?.(['light','medium','heavy'][Number(e.code.slice(-1))-1]);return;}
+    if(e.code==='Space'&&!keys.has('Space')) jumpPending=true;
+    keys.add(e.code);
+  });
+  window.addEventListener('keyup',e=>keys.delete(e.code));
+  function loseFocus(){if(state.active){pause();callbacks.onPause?.();}else clear();}
+  window.addEventListener('blur',loseFocus);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)loseFocus();});
+  const pad=document.querySelector('#move-pad');
+  function movePad(e){
+    const r=pad.getBoundingClientRect();let x=(e.clientX-r.left-r.width/2)/38,y=(e.clientY-r.top-r.height/2)/38;
+    const m=Math.hypot(x,y);if(m>1){x/=m;y/=m;}
+    touchMove={forward:-y,right:x};knob.style.transform=`translate(${x*30}px,${y*30}px)`;
+  }
+  pad.addEventListener('pointerdown',e=>{if(!state.active)return;e.preventDefault();movePointer=e.pointerId;pad.setPointerCapture(e.pointerId);movePad(e);});
+  pad.addEventListener('pointermove',e=>{if(e.pointerId===movePointer)movePad(e);});
+  function releasePad(){movePointer=null;touchMove={forward:0,right:0};knob.style.transform='';}
+  pad.addEventListener('pointerup',releasePad);pad.addEventListener('pointercancel',releasePad);pad.addEventListener('lostpointercapture',releasePad);
+  skiButton.addEventListener('click',()=>{if(!state.active)return;touchSki=!touchSki;if(touchSki)jumpPending=true;skiButton.setAttribute('aria-pressed',String(touchSki));});
+  function holdButton(id,set){const b=document.getElementById(id);b.addEventListener('pointerdown',e=>{if(!state.active)return;e.preventDefault();b.setPointerCapture(e.pointerId);set(true);});for(const event of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(event,()=>set(false));}
+  holdButton('touch-jet',v=>touchJet=v);holdButton('touch-fire',v=>touchFire=v);
+  function sample(){
+    state.forward=(keys.has('KeyW')?1:0)-(keys.has('KeyS')?1:0)+touchMove.forward;
+    state.right=(keys.has('KeyD')?1:0)-(keys.has('KeyA')?1:0)+touchMove.right;
+    state.ski=keys.has('Space')||touchSki;state.jet=keys.has('KeyE')||rightMouse||touchJet;state.fire=leftMouse||touchFire;
+    const s={forward:state.forward,right:state.right,yaw:state.yaw,ski:state.ski,jet:state.jet,jumpPressed:jumpPending,fire:state.fire,pitch:state.pitch};
+    jumpPending=false;return s;
+  }
+  return {state,sample,start,pause,clear,coarse,setOrientation(yaw,pitch=-.035){state.yaw=yaw;state.pitch=pitch;}};
+}
