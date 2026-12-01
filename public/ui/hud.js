@@ -77,9 +77,29 @@ export const HUD_METRICS = Object.freeze({
   shortHeight: 430,
   clockShortHeight: 30,
   clockShortWidth: 148,
-  /* Name row 20 + gap 2 + slot key/name/underline 27, used when the side column is under 300px. */
-  cornerSplitHeight: 52,
-  cornerSplitMinWidth: 196,
+  /* Touch landscape keeps every HUD group outside this fraction of the height. */
+  aimBandTop: 0.35,
+  aimBandBottom: 0.65,
+  /* Suit line 22 + HP 18 + track 8 + energy 18 + track 8. */
+  landscapeResourceHeight: 74,
+  /* HP 18 + track 8 + energy 18 + track 8, used when the full block would enter the aim band. */
+  landscapeResourceTight: 52,
+  /* Name line 18 + gap 2 + slot key 10 + name 12 + underline 3. */
+  landscapeEquipmentHeight: 45,
+  landscapeObjectiveLine: 20,
+  landscapeObjectiveLines: 2,
+  /* Centred instruction. 120px wraps "Leave the home pad to start" to two 16px lines. */
+  instructionMinWidth: 120,
+  instructionPreferWidth: 280,
+  /* Semibold system font. Advance is the five medium labels' measured ink divided by their 22 characters. */
+  slotAdvance16: 9.53,
+  slotAdvance12: 7.38,
+  slotAdvance10: 6.27,
+  slotGap: 4,
+  /* Stacked one-line grid: name cap 5.5rem, an ammo count, and the two 8px column gaps. */
+  slotNameCap: 88,
+  slotCountCap: 24,
+  slotColumnGap: 8,
   /* Playing top bar. Widths are measured SF text plus a few pixels. */
   menuWidth: 124,
   menuHeight: 41,
@@ -98,6 +118,9 @@ const ABBR = Object.freeze({
   medical: 'MED',
   mortar: 'MORTAR',
 });
+
+/** Medium suit, five occupied slots. The slot-row test uses this list. */
+export const MEDIUM_SLOT_LABELS = Object.freeze(['DISC', 'CHAIN', 'G.L.', 'REPAIR', 'MED']);
 
 const TOOL_REASON_TEXT = Object.freeze({
   no_target: 'No target',
@@ -234,6 +257,15 @@ function causeText(cause) {
 export function rectsOverlap(a, b) {
   if (!a || !b) return false;
   return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
+}
+
+/** Label row width: each label is `characters × advance`, plus the gap between cells. */
+export function slotRowWidth(labels, advance, gap) {
+  const list = Array.isArray(labels) ? labels : [];
+  if (!list.length) return 0;
+  let width = 0;
+  for (const label of list) width += String(label).length * advance;
+  return width + (list.length - 1) * gap;
 }
 
 function rem(value) {
@@ -475,127 +507,128 @@ function placeNoticeRect(width, height, clock, objective, groups, controls, cros
     groups.equipment.y + groups.equipment.height,
   );
   const controlTop = controls ? Math.min(controls.joystick.y, controls.actions.y) : null;
-  const candidates = [fallback, objective.y + objective.height + 8];
-  if (controlTop != null) candidates.push(controlTop - size.height);
-  candidates.push(groupBottom + 8);
   const required = [clock, objective];
-  const preferred = required.concat([
-    groups.resource, groups.equipment,
-    controls && controls.joystick, controls && controls.actions, crosshair,
-  ]);
-  for (const y of candidates) {
-    const rect = at(y);
-    if (onScreen(rect) && misses(rect, preferred)) return rect;
-  }
-  for (const y of candidates) {
-    const rect = at(y);
-    if (onScreen(rect) && misses(rect, required.concat([groups.resource, groups.equipment]))) return rect;
-  }
-  for (const y of candidates) {
-    const rect = at(y);
-    if (onScreen(rect) && misses(rect, required)) return rect;
+  const groupList = required.concat([groups.resource, groups.equipment]);
+  // Touch prefers the slot just under the groups, so the centred marker can sit below the toast.
+  // Desktop keeps the old order: the 22% / 24% top wins when it already misses the clock and objective.
+  const candidates = controls
+    ? [groupBottom + 8, groupBottom, objective.y + objective.height + 8, controlTop - size.height, fallback]
+    : [fallback, objective.y + objective.height + 8, groupBottom + 8];
+  const tiers = controls
+    ? [
+      groupList.concat([controls.joystick, controls.actions, crosshair]),
+      groupList.concat([controls.joystick, controls.actions]),
+      groupList,
+      required,
+    ]
+    : [
+      groupList.concat([crosshair]),
+      required,
+    ];
+  for (const tier of tiers) {
+    for (const y of candidates) {
+      const rect = at(y);
+      if (onScreen(rect) && misses(rect, tier)) return rect;
+    }
   }
   return at(objective.y + objective.height + 8);
 }
 
+function slotMetrics(equipWidth) {
+  const m = HUD_METRICS;
+  const wide = slotRowWidth(MEDIUM_SLOT_LABELS, m.slotAdvance12, m.slotGap);
+  if (wide <= equipWidth + 0.01) return { font: 12, advance: m.slotAdvance12 };
+  return { font: 10, advance: m.slotAdvance10 };
+}
+
 /**
- * Short landscape: readouts in the side columns, beside the crosshair and
- * under a one-line clock and objective. The subtitle stays hidden.
+ * Touch landscape. Resources sit under the wordmark, equipment under the Menu
+ * button, and the clock and instruction stay centred between them. Every HUD
+ * group ends at or above 35% of the height, clear of the aiming band.
  */
-function placeCorner(width, height, crosshair, controls) {
+function placeLandscape(width, height, crosshair, controls) {
   const m = HUD_METRICS;
   const chrome = topChrome(width, { hideSubtitle: true });
   const gap = 8;
-  let clock = null;
-  for (let clockW = m.clockShortWidth; clockW >= 108; clockW -= 2) {
-    const rect = {
-      x: (width - clockW) / 2,
-      y: chrome.wordmark.y,
-      width: clockW,
-      height: m.clockShortHeight,
-    };
-    if (!rectsOverlap(rect, chrome.wordmark) && !rectsOverlap(rect, chrome.menu) && !rectsOverlap(rect, crosshair)) {
-      clock = rect;
-      break;
-    }
-  }
-  if (!clock) return null;
-  const available = Math.max(0, width - m.safe * 2);
-  const oneLine = m.carrierTextWidth <= available;
-  const objectiveWidth = oneLine ? m.carrierTextWidth : available;
-  const objectiveHeight = (oneLine ? 1 : 2) * m.objectiveLine;
+  const bandTop = height * m.aimBandTop;
   const inset = chrome.wordmark.x;
   const rightEdge = width - inset;
-  const resourceW = Math.min(m.resourceWidth, crosshair.x - gap - inset);
-  const equipW = Math.min(m.equipmentWidth, rightEdge - (crosshair.x + crosshair.width + gap));
-  const equipX = rightEdge - equipW;
-  const bottomLimit = Math.min(controls.joystick.y, controls.actions.y) - gap;
-  const noticeH = noticeSize(width).height;
-  const heights = [
-    { resourceH: m.compactResourceHeight, equipH: m.compactEquipmentHeight, tight: false, slim: false, split: false, minW: m.equipmentWidth },
-    { resourceH: m.compactResourceHeight, equipH: m.tightEquipmentHeight, tight: false, slim: true, split: false, minW: m.equipmentWidth },
-    { resourceH: m.compactResourceHeight, equipH: m.cornerSplitHeight, tight: false, slim: true, split: true, minW: m.cornerSplitMinWidth },
-    { resourceH: m.tightResourceHeight, equipH: m.cornerSplitHeight, tight: true, slim: true, split: true, minW: m.cornerSplitMinWidth },
-  ];
-  const origins = [
-    {
-      x: (width - objectiveWidth) / 2,
-      y: Math.max(clock.y + clock.height, chrome.wordmark.y + chrome.wordmark.height, chrome.menu.y + chrome.menu.height) + gap,
-    },
-    { x: inset, y: clock.y + clock.height + gap },
-  ];
-  let best = null;
-  let bestScore = -1;
-  for (const origin of origins) {
-    const objective = { x: origin.x, y: origin.y, width: objectiveWidth, height: objectiveHeight };
-    if (objective.x < 0 || objective.x + objective.width > width + 0.5) continue;
-    if ([chrome.wordmark, chrome.menu, clock, crosshair].some((blocker) => rectsOverlap(objective, blocker))) continue;
-    const groupObstacles = [chrome.wordmark, chrome.menu, clock, objective, crosshair, controls.joystick, controls.actions];
-    for (const lane of [noticeH + gap, 0]) {
-      const topLimit = objective.y + objective.height + gap + lane;
-      for (const size of heights) {
-        if (resourceW < 160 || equipW < size.minW) continue;
-        if (topLimit + Math.max(size.resourceH, size.equipH) > bottomLimit) continue;
-        const resource = { x: inset, y: topLimit, width: resourceW, height: size.resourceH };
-        const equipment = { x: equipX, y: topLimit, width: equipW, height: size.equipH };
-        if (groupObstacles.some((obstacle) => rectsOverlap(resource, obstacle) || rectsOverlap(equipment, obstacle))) continue;
-        if (rectsOverlap(resource, equipment)) continue;
-        const placed = {
-          resource,
-          equipment,
-          hint: null,
-          bottomReserve: 0,
-          tight: size.tight,
-          slim: size.slim,
-          hintOff: true,
-          stackGap: gap,
-          sideBySide: false,
-          corner: true,
-          clockShort: true,
-          cornerSplit: size.split,
-        };
-        const notice = placeNoticeRect(width, height, clock, objective, placed, controls, crosshair, true);
-        if (rectsOverlap(notice, clock) || rectsOverlap(notice, objective)) continue;
-        if (rectsOverlap(notice, resource) || rectsOverlap(notice, equipment)) continue;
-        let score = 0;
-        if (!rectsOverlap(notice, controls.joystick) && !rectsOverlap(notice, controls.actions)) score += 4;
-        if (!rectsOverlap(notice, crosshair)) score += 2;
-        if (!placed.tight) score += 1;
-        if (Math.abs((objective.x + objective.width / 2) - (width / 2)) < 2) score += 0.5;
-        if (score > bestScore) {
-          bestScore = score;
-          best = { chrome, clock, objective, placed, notice };
-        }
-      }
-    }
+  const centre = width / 2;
+  const equipFloor = Math.ceil(slotRowWidth(MEDIUM_SLOT_LABELS, m.slotAdvance10, m.slotGap));
+  const half = m.instructionMinWidth / 2 + gap;
+  const maxRes = centre - half - inset;
+  const maxEquip = rightEdge - (centre + half);
+  const resourceW = Math.min(m.resourceWidth, Math.max(equipFloor, maxRes));
+  const equipW = Math.min(m.equipmentWidth, Math.max(equipFloor, maxEquip));
+  const leftLimit = chrome.wordmark.x + chrome.wordmark.width + gap;
+  const rightLimit = chrome.menu.x - gap;
+  // The stylesheet centres the short clock. Shrink it so that centred box stays between the wordmark and the Menu button.
+  const centreRoom = Math.max(0, 2 * Math.min(centre - leftLimit, rightLimit - centre));
+  const clockW = Math.min(m.clockShortWidth, centreRoom);
+  const clock = {
+    x: (width - clockW) / 2,
+    y: chrome.wordmark.y,
+    width: clockW,
+    height: m.clockShortHeight,
+  };
+  const resRight = inset + resourceW;
+  const equipLeft = rightEdge - equipW;
+  const room = Math.max(0, Math.min(centre - gap - resRight, equipLeft - centre - gap));
+  const objectiveWidth = Math.min(m.instructionPreferWidth, room * 2);
+  let objectiveHeight = m.landscapeObjectiveLines * m.landscapeObjectiveLine;
+  let objectiveY = clock.y + clock.height + gap;
+  if (objectiveY + objectiveHeight > bandTop) objectiveHeight = m.landscapeObjectiveLine;
+  if (objectiveY + objectiveHeight > bandTop) objectiveY = Math.max(0, bandTop - objectiveHeight);
+  const objective = {
+    x: (width - objectiveWidth) / 2,
+    y: objectiveY,
+    width: objectiveWidth,
+    height: objectiveHeight,
+  };
+  const wordmarkBottom = chrome.wordmark.y + chrome.wordmark.height;
+  const menuBottom = chrome.menu.y + chrome.menu.height;
+  // 56px clears the 30px clock, which hangs below the shorter wordmark. Drop only when that top cannot fit.
+  let resourceTop = Math.max(wordmarkBottom + 4, 56);
+  let resourceH = m.landscapeResourceHeight;
+  let tight = false;
+  if (resourceTop + resourceH > bandTop) {
+    resourceH = m.landscapeResourceTight;
+    tight = true;
   }
-  return best;
+  if (resourceTop + resourceH > bandTop) resourceTop = wordmarkBottom + 4;
+  if (resourceTop + resourceH > bandTop) resourceTop = wordmarkBottom;
+  if (resourceTop + resourceH > bandTop) resourceH = Math.max(0, bandTop - resourceTop);
+  let equipTop = menuBottom + 4;
+  let equipH = m.landscapeEquipmentHeight;
+  if (equipTop + equipH > bandTop) equipTop = menuBottom;
+  if (equipTop + equipH > bandTop) equipH = Math.max(0, bandTop - equipTop);
+  const resource = { x: inset, y: resourceTop, width: resourceW, height: resourceH };
+  const equipment = { x: equipLeft, y: equipTop, width: equipW, height: equipH };
+  const slots = slotMetrics(equipW);
+  const placed = {
+    resource,
+    equipment,
+    hint: null,
+    bottomReserve: 0,
+    tight,
+    slim: true,
+    hintOff: true,
+    stackGap: gap,
+    sideBySide: false,
+    corner: true,
+    clockShort: true,
+    cornerSplit: true,
+    slotFontSize: slots.font,
+    slotAdvance: slots.advance,
+  };
+  const notice = placeNoticeRect(width, height, clock, objective, placed, controls, crosshair, height <= m.shortHeight);
+  return { chrome, clock, objective, placed, notice };
 }
 
 /**
  * Reserved rectangles for the live groups. Marker labels stay outside them.
- * Stacked groups sit on the bottom. A short coarse viewport uses the corner
- * arrangement when the bottom groups would meet the top bar or the crosshair.
+ * Desktop and phone portrait keep the bottom stack. Touch landscape
+ * (`pointer: coarse` and width > height) anchors both groups under the top bar.
  */
 export function layoutBands(viewport, options = {}) {
   const width = Math.max(0, viewport.width || 0);
@@ -615,7 +648,18 @@ export function layoutBands(viewport, options = {}) {
   const attempts = wide ? sideAttempt() : stackAttempts();
   let chosen = null;
   let clear = false;
+  let notice = null;
+  if (coarse && width > height && controls) {
+    const landscape = placeLandscape(width, height, crosshair, controls);
+    chosen = landscape.placed;
+    clock = landscape.clock;
+    objective = landscape.objective;
+    chrome = landscape.chrome;
+    notice = landscape.notice;
+    clear = true;
+  }
   for (const attempt of attempts) {
+    if (clear) break;
     const hintShown = !coarse && !attempt.hintOff;
     const reserve = coarse ? HUD_METRICS.touchReserve : hintReserveFor(width, hintShown);
     chosen = placeBottom(width, height, wide, attempt, reserve, hintShown);
@@ -636,18 +680,6 @@ export function layoutBands(viewport, options = {}) {
         clear = true;
         break;
       }
-    }
-  }
-  let notice = null;
-  if (!clear && coarse && controls) {
-    const corner = placeCorner(width, height, crosshair, controls);
-    if (corner) {
-      chosen = corner.placed;
-      clock = corner.clock;
-      objective = corner.objective;
-      chrome = corner.chrome;
-      notice = corner.notice;
-      clear = true;
     }
   }
   if (!notice) {
@@ -685,6 +717,8 @@ export function layoutBands(viewport, options = {}) {
     corner: chosen.corner,
     clockShort: chosen.clockShort,
     cornerSplit: chosen.cornerSplit,
+    slotFontSize: chosen.slotFontSize || (chosen.sideBySide ? 16 : 12),
+    slotAdvance: chosen.slotAdvance || (chosen.sideBySide ? HUD_METRICS.slotAdvance16 : HUD_METRICS.slotAdvance12),
     titleCompact: !chrome.showSubtitle,
     stackGap: chosen.stackGap,
     safe,
@@ -715,6 +749,7 @@ export function placeMarker(desired, viewport, options = {}) {
     bands.menu,
     bands.joystick,
     bands.actions,
+    bands.notice,
   ].filter(Boolean);
   const margin = 8;
   const minX = margin;
@@ -738,6 +773,8 @@ export function placeMarker(desired, viewport, options = {}) {
       boxAt(bands.resource.x + bands.resource.width + 8, anchorY),
       boxAt(bands.equipment.x - labelW - 8, anchorY),
       boxAt((viewport.width - labelW) / 2, bands.objective.y + bands.objective.height + 12),
+      boxAt(margin, viewport.height * 0.5 - stackH / 2),
+      boxAt(viewport.width - labelW - margin, viewport.height * 0.5 - stackH / 2),
     ];
     let best = null;
     let bestDist = Infinity;
@@ -757,6 +794,23 @@ export function placeMarker(desired, viewport, options = {}) {
     const above = boxAt(box.x, bands.resource.y - stackH - 8);
     if (!rectsOverlap(above, bands.resource)) box = above;
     else box = boxAt(bands.resource.x + bands.resource.width + 8, bands.resource.y);
+  }
+  if (bands.notice && rectsOverlap(box, bands.notice)) {
+    const notice = bands.notice;
+    const options = [
+      boxAt(box.x, notice.y + notice.height + 8),
+      boxAt(box.x, notice.y - stackH - 8),
+      boxAt((viewport.width - labelW) / 2, notice.y + notice.height + 8),
+      boxAt((viewport.width - labelW) / 2, notice.y - stackH - 8),
+      boxAt(margin, notice.y + notice.height + 8),
+      boxAt(viewport.width - labelW - margin, notice.y + notice.height + 8),
+    ];
+    for (const option of options) {
+      if (!hits(option)) {
+        box = option;
+        break;
+      }
+    }
   }
   return {
     left: box.x,
@@ -871,6 +925,8 @@ export function projectHud(view, frame = {}) {
     equipmentLeft: bands.equipment.x,
     equipmentWidth: bands.equipment.width,
     equipmentBlock: bands.equipment.height,
+    slotFontSize: bands.slotFontSize,
+    slotAdvance: bands.slotAdvance,
   };
 }
 
@@ -981,7 +1037,7 @@ function buildSlot(doc) {
   return cell;
 }
 
-function syncSlots(container, doc, slots) {
+function syncSlots(container, doc, slots, advance) {
   const signature = slots.map((slot) => `${slot.slot}:${slot.id}`).join('|');
   if (container.dataset.signature !== signature) {
     container.dataset.signature = signature;
@@ -994,6 +1050,8 @@ function syncSlots(container, doc, slots) {
     if (!cell) continue;
     writeText(cell._key, String(slot.slot));
     writeText(cell._name, slot.abbr);
+    const minWidth = advance ? `${String(slot.abbr).length * advance}px` : '';
+    writeStyle(cell, 'minWidth', minWidth);
     writeClass(cell, 'is-selected', slot.selected);
     writeClass(cell, 'is-empty', slot.empty);
     writeAttr(cell, 'aria-current', slot.selected ? 'true' : null);
@@ -1194,6 +1252,24 @@ export function createHud(doc, options = {}) {
     writeCssVar(doc, '--hud-corner-equipment-left', `${projected.equipmentLeft}px`);
     writeCssVar(doc, '--hud-corner-equipment-width', `${projected.equipmentWidth}px`);
     writeCssVar(doc, '--hud-corner-equipment-height', `${projected.equipmentBlock}px`);
+    writeCssVar(doc, '--hud-slot-size', `${projected.slotFontSize}px`);
+    const pin = projected.corner;
+    writeStyle(nodes.resources, 'top', pin ? `${projected.resourceTop}px` : '');
+    writeStyle(nodes.resources, 'left', pin ? `${projected.resourceLeft}px` : '');
+    writeStyle(nodes.resources, 'width', pin ? `${projected.resourceWidth}px` : '');
+    writeStyle(nodes.resources, 'height', pin ? `${projected.compactResource}px` : '');
+    writeStyle(nodes.resources, 'right', pin ? 'auto' : '');
+    writeStyle(nodes.resources, 'bottom', pin ? 'auto' : '');
+    writeStyle(equipment.root, 'top', pin ? `${projected.equipmentTop}px` : '');
+    writeStyle(equipment.root, 'left', pin ? `${projected.equipmentLeft}px` : '');
+    writeStyle(equipment.root, 'width', pin ? `${projected.equipmentWidth}px` : '');
+    writeStyle(equipment.root, 'height', pin ? `${projected.equipmentBlock}px` : '');
+    writeStyle(equipment.root, 'right', pin ? 'auto' : '');
+    writeStyle(equipment.root, 'bottom', pin ? 'auto' : '');
+    writeStyle(objective.root, 'top', pin ? `${projected.objectiveTop}px` : '');
+    writeStyle(objective.root, 'left', pin ? `${projected.objectiveLeft}px` : '');
+    writeStyle(objective.root, 'width', pin ? `${projected.objectiveWidth}px` : '');
+    writeStyle(objective.root, 'transform', pin ? 'none' : '');
     writeClass(doc.body, 'hud-stacked', !projected.sideBySide && !projected.corner);
     writeClass(doc.body, 'hud-stack-slim', projected.slim);
     writeClass(doc.body, 'hud-tight', projected.tight);
@@ -1236,7 +1312,7 @@ export function createHud(doc, options = {}) {
     writeHidden(nodes.readiness, projected.movementHidden || !projected.readiness);
     writeText(nodes.resourceValue, projected.resourceValue);
     writeText(nodes.resourceKind, projected.resourceKind === projected.resourceValue ? '' : projected.resourceKind);
-    syncSlots(nodes.slots, doc, projected.slots);
+    syncSlots(nodes.slots, doc, projected.slots, pin ? projected.slotAdvance : 0);
     writeText(nodes.medkit, projected.medkitText);
     writeHidden(nodes.marker, projected.markerHidden);
     writeText(nodes.markerText, projected.markerText);

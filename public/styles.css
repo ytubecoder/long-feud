@@ -165,39 +165,32 @@ body.hud-stacked .hud-medkit{grid-area:2/1/auto/-1;margin:0;font-size:16px;line-
 #hud-restart:focus-visible{outline:3px solid var(--hud-cyan);outline-offset:4px}
 .suit-note{font-size:.875rem;line-height:1.5;color:#d5d9da;margin:0 0 .8rem}
 @media(max-width:800px){#hud-hits{display:none}body.playing .wordmark span,body.result-open .wordmark span{display:none}}
-@media(max-width:667px){#hud-resources,#hud-equipment{left:max(var(--hud-safe),calc((100vw - var(--hud-core-max)) / 2));right:auto;width:min(var(--hud-core-max),calc(100vw - (2 * var(--hud-safe))))}#hud-equipment{bottom:calc(var(--hud-safe) + var(--hud-bottom-reserve) + var(--hud-compact-resource) + var(--hud-stack-gap))}}
+@media(max-width:667px){body:not(.hud-corner) #hud-resources,body:not(.hud-corner) #hud-equipment{left:max(var(--hud-safe),calc((100vw - var(--hud-core-max)) / 2));right:auto;width:min(var(--hud-core-max),calc(100vw - (2 * var(--hud-safe))))}body:not(.hud-corner) #hud-equipment{bottom:calc(var(--hud-safe) + var(--hud-bottom-reserve) + var(--hud-compact-resource) + var(--hud-stack-gap))}}
 .wordmark{line-height:1.2}#pause-button{line-height:1.2}
 #desktop-hint{line-height:28px}#desktop-hint kbd{display:inline-block;vertical-align:baseline;line-height:1;padding:0 .35rem;border-width:1px}
 body.playing.hud-title-compact .wordmark span,body.result-open.hud-title-compact .wordmark span{display:none}
 body.hud-clock-short #hud-mode,body.hud-clock-short #hud-clock .hud-label,body.hud-clock-short #hud-hits{display:none}
-body.hud-corner .hud-objective{left:var(--hud-corner-objective-left);transform:none}
+body.hud-corner .hud-objective{left:var(--hud-corner-objective-left);transform:none;max-width:var(--hud-objective-width)}
+body.hud-corner .hud-objective .hud-foreground{max-height:40px;overflow:hidden}
+body.hud-corner .hud-carrier,body.hud-corner .hud-instruction{font-size:16px;line-height:20px;max-width:100%}
 body.hud-corner #hud-resources{top:var(--hud-corner-resource-top);left:var(--hud-corner-resource-left);bottom:auto;right:auto;width:var(--hud-corner-resource-width);height:var(--hud-compact-resource)}
 body.hud-corner #hud-equipment{top:var(--hud-corner-equipment-top);left:var(--hud-corner-equipment-left);bottom:auto;right:auto;width:var(--hud-corner-equipment-width);height:var(--hud-corner-equipment-height)}
-body.hud-corner .hud-motion,body.hud-corner .hud-pack{display:none}
-body.hud-corner .hud-speed,body.hud-corner .hud-suit,body.hud-corner .hud-unit{line-height:28px}
-body.hud-corner #hud-resources .hud-label,body.hud-corner #hud-hp-value,body.hud-corner #hud-energy-value{font-size:18px;line-height:20px}
-body.hud-corner .hud-track{height:6px;margin:2px 0}
+body.hud-corner .hud-motion,body.hud-corner .hud-pack,body.hud-corner .hud-medkit{display:none}
+body.hud-corner .hud-speed,body.hud-corner .hud-suit,body.hud-corner .hud-unit{font-size:16px;line-height:22px}
+body.hud-corner #hud-resources .hud-label,body.hud-corner #hud-hp-value,body.hud-corner #hud-energy-value{font-size:16px;line-height:18px}
+body.hud-corner .hud-track{height:6px;margin:1px 0}
 body.hud-corner #hud-resources .hud-row{flex-wrap:nowrap}
 body.hud-corner #hud-resources .hud-suit{min-width:0;overflow:hidden;text-overflow:ellipsis}
 body.hud-corner .hud-speed,body.hud-corner .hud-unit{flex:0 0 auto}
 body.hud-corner .hud-readiness,body.hud-corner .hud-resource-kind{display:none}
-body.hud-corner:not(.hud-corner-split) #hud-equipment .hud-foreground{display:grid;grid-template-columns:minmax(0,max-content) auto minmax(0,1fr);align-items:center;column-gap:8px;row-gap:2px}
-body.hud-corner:not(.hud-corner-split) #hud-equipment .hud-row{display:contents}
-body.hud-corner:not(.hud-corner-split) .hud-selected-name{grid-area:1/1;max-width:5.5rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-body.hud-corner:not(.hud-corner-split) .hud-resource-value{grid-area:1/2}
-body.hud-corner:not(.hud-corner-split) .hud-slots{grid-area:1/3;min-width:0;margin-top:0;justify-content:flex-end}
-body.hud-corner:not(.hud-corner-split) .hud-slot{min-width:0;min-height:0;flex:1 1 0;padding:0 1px}
-body.hud-corner:not(.hud-corner-split) .hud-slot-key{font-size:12px;line-height:14px}
-body.hud-corner:not(.hud-corner-split) .hud-slot-name{font-size:12px;line-height:15px;letter-spacing:0}
-body.hud-corner:not(.hud-corner-split) .hud-slot-underline{margin-top:1px}
-body.hud-corner:not(.hud-corner-split) .hud-medkit{grid-area:2/1/auto/-1;margin:0;font-size:16px;line-height:20px;white-space:nowrap}
-body.hud-corner-split #hud-equipment .hud-foreground{display:flex;flex-direction:column;align-items:stretch;gap:2px}
-body.hud-corner-split #hud-equipment .hud-row{display:flex}
-body.hud-corner-split .hud-selected-name,body.hud-corner-split .hud-resource-value{font-size:18px;line-height:20px;max-width:none}
-body.hud-corner-split .hud-slots{display:flex;flex-wrap:nowrap;gap:2px;margin:0;min-width:0}
-body.hud-corner-split .hud-slot{min-width:0;min-height:0;flex:1 1 0;padding:0}
-body.hud-corner-split .hud-slot-key,body.hud-corner-split .hud-slot-name{font-size:10px;line-height:12px;letter-spacing:0}
-body.hud-corner-split .hud-slot-underline{margin-top:1px}
-body.hud-corner-split .hud-medkit{display:none}
+body.hud-corner #hud-equipment .hud-foreground{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:8px;row-gap:2px}
+body.hud-corner #hud-equipment .hud-row{display:contents}
+body.hud-corner .hud-selected-name{flex:1 1 auto;min-width:0;max-width:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:16px;line-height:18px}
+body.hud-corner .hud-resource-value{flex:0 0 auto;font-size:16px;line-height:18px}
+body.hud-corner .hud-slots{flex:1 0 100%;display:flex;flex-wrap:nowrap;gap:4px;margin:0;min-width:0}
+body.hud-corner .hud-slot{min-width:max-content;min-height:0;flex:0 0 auto;padding:0}
+body.hud-corner .hud-slot-key{font-size:10px;line-height:10px;letter-spacing:0}
+body.hud-corner .hud-slot-name{font-size:var(--hud-slot-size,12px);line-height:12px;letter-spacing:0;white-space:nowrap}
+body.hud-corner .hud-slot-underline{margin-top:1px;height:2px}
 body.hud-hint-off #desktop-hint{display:none!important}
 

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createHud, crosshairExclusion, hintRows, HUD_METRICS, layoutBands, placeMarker, projectHud, rectsOverlap } from '../public/ui/hud.js';
+import { createHud, crosshairExclusion, hintRows, HUD_METRICS, layoutBands, MEDIUM_SLOT_LABELS, placeMarker, projectHud, rectsOverlap, slotRowWidth } from '../public/ui/hud.js';
 import { adaptState } from '../public/ui/state.js';
 import { fresh, leavePad, step, still } from './fixtures/ui-fixtures.mjs';
 
@@ -337,7 +337,59 @@ function assertGroupsClear(viewport, coarse, label) {
     assert.equal(rectsOverlap(bands.notice, bands.clock), false, `${label} notice overlaps the clock`);
     assert.equal(rectsOverlap(bands.notice, bands.objective), false, `${label} notice overlaps the objective`);
   }
+  assertSlotRowFits(bands, label);
+  if (coarse && viewport.width > viewport.height) assertLandscapeAim(viewport, bands, label);
   return bands;
+}
+
+/** Slot column the stylesheet actually gives the five labels. */
+function slotContainerWidth(bands) {
+  if (bands.corner || bands.sideBySide) return bands.equipment.width;
+  return bands.equipment.width
+    - HUD_METRICS.slotNameCap
+    - HUD_METRICS.slotCountCap
+    - (2 * HUD_METRICS.slotColumnGap);
+}
+
+function assertSlotRowFits(bands, label) {
+  const row = slotRowWidth(MEDIUM_SLOT_LABELS, bands.slotAdvance, HUD_METRICS.slotGap);
+  const limit = slotContainerWidth(bands);
+  assert.ok(row <= limit + 0.01, `${label} slot row ${row} exceeds ${limit} at ${bands.slotFontSize}px`);
+  assert.equal(bands.slotAdvance > 0, true);
+}
+
+/**
+ * Touch landscape. HUD groups stay above 35% of the height.
+ * The notice may sit in the band. The marker must not.
+ */
+function assertLandscapeAim(viewport, bands, label) {
+  const top = viewport.height * HUD_METRICS.aimBandTop;
+  const band = {
+    x: 0,
+    y: top,
+    width: viewport.width,
+    height: viewport.height * (HUD_METRICS.aimBandBottom - HUD_METRICS.aimBandTop),
+  };
+  for (const key of ['wordmark', 'menu', 'clock', 'objective', 'resource', 'equipment']) {
+    assert.equal(rectsOverlap(bands[key], band), false, `${label} ${key} sits in the aiming band`);
+    assert.ok(bands[key].y + bands[key].height <= top + 0.05, `${label} ${key} crosses 35%`);
+  }
+  const centre = viewport.width / 2;
+  assert.ok(Math.abs(bands.objective.x + bands.objective.width / 2 - centre) < 0.6, `${label} instruction is off centre`);
+  assert.ok(Math.abs(bands.clock.x + bands.clock.width / 2 - centre) < 0.6, `${label} clock is off centre`);
+  assert.equal(bands.resource.y, 56, `${label} resources are not under the wordmark`);
+  const points = [
+    { x: centre, y: viewport.height / 2 },
+    { x: 48, y: viewport.height * 0.45 },
+    { x: viewport.width - 48, y: viewport.height * 0.45 },
+  ];
+  for (const point of points) {
+    const placed = placeMarker(point, viewport, { coarse: true });
+    assert.equal(rectsOverlap(placed.rect, bands.notice), false, `${label} notice overprints the marker`);
+    for (const key of ['wordmark', 'menu', 'clock', 'objective', 'resource', 'equipment', 'joystick', 'actions']) {
+      assert.equal(rectsOverlap(placed.rect, bands[key]), false, `${label} marker overlaps ${key}`);
+    }
+  }
 }
 
 test('layout metrics stay on the same numbers as styles.css', () => {
@@ -360,7 +412,15 @@ test('layout metrics stay on the same numbers as styles.css', () => {
     'top:var(--hud-notice-top,24%)',
     'body.hud-corner #hud-resources{top:var(--hud-corner-resource-top)',
     'body.hud-corner #hud-equipment{top:var(--hud-corner-equipment-top)',
-    'body.hud-corner .hud-objective{left:var(--hud-corner-objective-left);transform:none}',
+    'body.hud-corner .hud-objective{left:var(--hud-corner-objective-left);transform:none',
+    'body:not(.hud-corner) #hud-resources,body:not(.hud-corner) #hud-equipment{left:',
+    'body.hud-corner .hud-slot{min-width:max-content;min-height:0;flex:0 0 auto;padding:0}',
+    'font-size:var(--hud-slot-size,12px);line-height:12px',
+    'body.hud-corner .hud-carrier,body.hud-corner .hud-instruction{font-size:16px;line-height:20px;max-width:100%}',
+    'body.hud-corner .hud-speed,body.hud-corner .hud-suit,body.hud-corner .hud-unit{font-size:16px;line-height:22px}',
+    'body.hud-corner .hud-track{height:6px;margin:1px 0}',
+    'body.hud-corner .hud-slot-key{font-size:10px;line-height:10px',
+    'body.hud-corner .hud-slot-underline{margin-top:1px;height:2px}',
   ];
   for (const needle of needles) assert.ok(css.includes(needle), needle);
   assert.equal(HUD_METRICS.rootFont, 16);
@@ -414,6 +474,75 @@ test('touch landscapes and the narrow desktop hint stay apart', () => {
   assert.ok(narrow.hint);
   assert.equal(narrow.hint.height, 3 * HUD_METRICS.hintRowHeight);
   assert.equal(narrow.corner, false);
+});
+
+test('medium slot labels fit their container at every tested viewport', () => {
+  assert.deepEqual(MEDIUM_SLOT_LABELS, ['DISC', 'CHAIN', 'G.L.', 'REPAIR', 'MED']);
+  const characters = MEDIUM_SLOT_LABELS.reduce((sum, label) => sum + label.length, 0);
+  assert.equal(characters, 22);
+  for (const advance of [HUD_METRICS.slotAdvance16, HUD_METRICS.slotAdvance12, HUD_METRICS.slotAdvance10]) {
+    const modeled = characters * advance + (MEDIUM_SLOT_LABELS.length - 1) * HUD_METRICS.slotGap;
+    const summed = slotRowWidth(MEDIUM_SLOT_LABELS, advance, HUD_METRICS.slotGap);
+    assert.ok(Math.abs(summed - modeled) < 0.05, `${summed} vs ${modeled}`);
+  }
+  const viewports = [
+    [{ width: 1280, height: 720 }, false],
+    [{ width: 1920, height: 1080 }, false],
+    [{ width: 1024, height: 768 }, false],
+    [{ width: 667, height: 375 }, false],
+    [{ width: 390, height: 780 }, false],
+    [{ width: 390, height: 720 }, false],
+    [{ width: 844, height: 390 }, true],
+    [{ width: 932, height: 430 }, true],
+    [{ width: 667, height: 375 }, true],
+    [{ width: 568, height: 320 }, true],
+    [{ width: 390, height: 780 }, true],
+    [{ width: 360, height: 640 }, true],
+  ];
+  for (const [viewport, coarse] of viewports) {
+    const bands = layoutBands(viewport, { coarse });
+    assertSlotRowFits(bands, `${coarse ? 'touch' : 'desktop'} ${viewport.width}x${viewport.height}`);
+  }
+  for (let width = 568; width <= 932; width += 32) {
+    for (let height = 320; height <= 430; height += 20) {
+      const bands = layoutBands({ width, height }, { coarse: true });
+      assertSlotRowFits(bands, `touch sweep ${width}x${height}`);
+    }
+  }
+});
+
+test('touch landscape keeps HUD groups out of the aiming band', () => {
+  const viewports = [
+    { width: 844, height: 390 },
+    { width: 932, height: 430 },
+    { width: 667, height: 375 },
+    { width: 568, height: 320 },
+  ];
+  for (const viewport of viewports) {
+    const bands = assertGroupsClear(viewport, true, `aim ${viewport.width}x${viewport.height}`);
+    assert.equal(bands.resource.y, 56);
+    assert.equal(bands.corner, true);
+    assert.equal(bands.sideBySide, false);
+  }
+  const wide = layoutBands({ width: 844, height: 390 }, { coarse: true });
+  assert.equal(wide.resource.width, 304);
+  assert.equal(wide.resource.height, HUD_METRICS.landscapeResourceHeight);
+  assert.equal(wide.equipment.width, 300);
+  assert.equal(wide.equipment.height, HUD_METRICS.landscapeEquipmentHeight);
+  assert.equal(wide.equipment.y, 69);
+  assert.equal(wide.slotFontSize, 12);
+  const phone = layoutBands({ width: 568, height: 320 }, { coarse: true });
+  assert.equal(phone.tight, true);
+  assert.equal(phone.resource.width, 192);
+  assert.equal(phone.resource.height, HUD_METRICS.landscapeResourceTight);
+  assert.equal(phone.equipment.width, 192);
+  assert.equal(phone.equipment.height, HUD_METRICS.landscapeEquipmentHeight);
+  assert.ok(phone.equipment.y >= phone.menu.y + phone.menu.height);
+  assert.equal(phone.objective.width, HUD_METRICS.instructionMinWidth);
+  assert.equal(phone.slotFontSize, 12);
+  assert.equal(phone.cornerSplit, true);
+  assert.equal(rectsOverlap(phone.resource, phone.joystick), false);
+  assert.equal(rectsOverlap(phone.equipment, phone.joystick), false);
 });
 
 test('accepted round-1 desktop and portrait rectangles stay put', () => {

@@ -282,7 +282,7 @@ function frame(timeMs){
     markerScreen:projectMarker(presentationView),
     exclusive:!input.state.active||document.body.classList.contains('result-open'),
     viewport:{width:innerWidth,height:innerHeight},
-    coarse:Boolean(input.coarse),
+    coarse:matchMedia('(pointer: coarse)').matches,
   });
   renderer.render(scene,camera);
 }

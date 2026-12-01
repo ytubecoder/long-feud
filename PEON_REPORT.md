@@ -1,880 +1,882 @@
-# PEON REPORT — UI-1 revision, round 2
+# PEON REPORT — UI-1 revision, round 3
 
-Branch `peon/lf-ui1`. Worktree `/Users/llm/.peon/worktrees/longfeud-lf-ui1`. Base for this revision is `9ef8c63` (foreman adopt of the round-1 HUD). No push. No branch switch. `public/audio.js`, `public/ui/events.js`, `public/ui/state.js` and `public/main.js` were not edited. No new dependencies. `public/standalone.html` was not regenerated (`esbuild` is still absent) and was not hand-edited.
+Branch `peon/lf-ui1`. Worktree `/Users/llm/.peon/worktrees/longfeud-lf-ui1`. Base for this revision is `0e9f61e` (foreman adopt of round 2). No push. No branch switch. `public/audio.js`, `public/ui/events.js`, `public/ui/state.js`, `public/input.js` and `public/standalone.html` were not edited. No new dependencies. `esbuild` is still absent, so `public/standalone.html` was not regenerated.
 
-Round 1 items 1, 3, 4 and 5 stay as accepted. The locked rectangles are desktop 1280×720, desktop 1920×1080, desktop 667×375 groups, and touch 390×780. This round changes two layouts the review still saw broken, plus the notice top on viewports at or under 430px tall. That notice move is the exception the review allowed. The toast itself is not restyled.
+Round 1 items 1, 3, 4 and 5 stay as accepted. Desktop layouts and phone portrait stay as accepted. Locked rectangles still hold: desktop 1280×720 (reserve 40, clock y 24 height 90, resource y 408 height 248, equipment y 420 height 236), desktop 1920×1080 (resource y 768), desktop 667×375 groups (tight, reserve 0, resource y 291, equipment y 247), touch portrait 390×780 (reserve 176, resource y 492 height 88, equipment y 448 height 40). The 390px desktop hint is still three rows, height 84, reserve 92.
 
-This round was not opened in a browser. Overlap is `layoutBands` rectangle math, including joystick and touch-button boxes read from the same stylesheet numbers the page paints.
+This round was not opened in a browser. The checks are rectangle math in `layoutBands`. The foreman does the Chrome pass.
 
-## A. Phone landscape with touch
+## 1. Slot labels
 
-A coarse pointer hides `#desktop-hint` and shows `#touch-controls`. The old 176px bottom reserve lifted the full resource and equipment groups into the top bar on a 390px-tall screen. `layoutBands` now tries that reserve only when the bottom groups still clear the top cluster, the 96×96 crosshair box and the controls. Phone portrait 390×780 still uses it (resource `24,492` 342×88, equipment `24,448` 342×40). A shorter coarse portrait that cannot, including 360×640, reserves the real control height plus 8px and uses the tight bottom stack (resource `24,431` 312×60).
+Medium loadout labels are DISC, CHAIN, G.L., REPAIR, MED (22 characters). Row width is characters times the measured semibold advance, plus a 4px gap. The advance is that ink divided by 22: 9.53 at 16px, 7.38 at 12px, 6.27 at 10px. The 12px row is 178.36px. The 10px row is 153.94px. The 16px row is 225.66px.
 
-Landscape touch from 568×320 through 932×430 cannot fit a bottom stack under the crosshair, so `hud-corner` places the groups in the side columns:
+Landscape cells are `min-width: max-content` and `flex: 0 0 auto`. A cell sizes to its glyphs and does not shrink into the next cell. 12px is used when that row fits the equipment width. 10px is the fallback. Desktop side-by-side still uses the 16px names inside the 300px block. Stacked portrait still uses the 12px names in the leftover column (5.5rem name cap, a short count, two 8px gaps). Those rules were not restyled.
 
-- Wordmark subtitle hidden (`hud-title-compact`, only while playing or on a result).
-- Clock is the run time only (`hud-clock-short`, 30px tall, 148px wide).
-- Objective is one instruction line. Its painted `left` is `--hud-corner-objective-left`, with `transform: none`, so a left-aligned box is not re-centred over the Menu button.
-- Resources are suit, speed, HP and energy. Pack and motion are hidden.
-- Equipment is one line (selected name, count, slots, medkit) when the column is at least 300px. A narrower column uses `hud-corner-split`: name and count on one line, five slots under them at 10px. The medkit line is hidden in that split.
-- Both groups sit beside the crosshair (8px gap) and above the joystick and the action row. They do not sit on the vertical centre band.
+`medium slot labels fit their container at every tested viewport` asserts the row against that container for desktop 1280×720, 1920×1080, 1024×768, 667×375, 390×780 and 390×720, for touch 844×390, 932×430, 667×375, 568×320, 390×780 and 360×640, and for the 568–932 by 320–430 sweep.
 
-Measured this run, coarse:
+## 2. Aiming band
 
-| Viewport | Placement | Resource | Equipment | Objective |
-|---|---|---|---|---|
-| 844×390 | corner, one-line equipment | 32,153 304×88 | 512,153 300×56 | 238,73 369×24, centred |
-| 932×430 | corner, one-line equipment | 32,153 304×88 | 600,153 300×56 | 282,73 369×24, centred |
-| 667×375 | corner, split | 24,137 254×88 | 390,137 254×52 | 24,57 369×24, left-aligned |
-| 568×320 | corner, split, tight (HP and energy) | 24,89 204×60 | 340,89 204×52 | 24,57 369×24, left-aligned |
+Touch landscape (`pointer: coarse`, width greater than height) anchors resources to the top left and equipment to the top right. Both end at or above 35% of the height. The band from 35% to 65% contains no HUD group. The crosshair, the marker and the transient notice may sit there. The short clock and the instruction stay top-centre between the blocks. The instruction box is the free gap, at least 120px, with `max-width: 100%` on the line, and it wraps inside two 16px lines (line-height 20px, foreground clipped at 40px).
 
-Joystick is 112×112 at left 24px and bottom 1.1rem (17.6px). Six action buttons are 60×55 (52 wide at or under 440px), gap 0.55rem, right 1rem, bottom 1.4rem, wrapping inside `100vw - 9.5rem`. At 568 and wider they stay one row (404×55). Pairwise hits among wordmark, menu, clock, objective, resources, equipment, joystick, actions and the crosshair box were none at the six required touch sizes and across the 568–932 by 320–430 sweep.
+Resource top is 56px on every tested landscape. That clears the 30px clock, which hangs below the wordmark. Content height matches the CSS line stack: suit 22 + HP 18 + track 8 + energy 18 + track 8 = 74. Tight, with the suit row hidden, is 52. Equipment is name 18 + row gap 2 + slot key 10 + slot name 12 + underline 3 = 45.
 
-`#notice` is not redesigned. On a viewport at or under 430px tall, `--hud-notice-top` moves so the toast misses the clock and the objective. On the four landscapes above it also misses the groups and the controls. On 568×320 it sits at y 150, just above the joystick, and it does overlap the lower part of the 96×96 crosshair box. That box is an aim exclusion for the groups, not a toast ban. Taller than 430px, including touch 390×780 and touch 360×640, the toast keeps 22% (24% at or under 440px wide) and can still meet the objective. That was already true before this round.
+| Viewport | Resource | Equipment | Instruction |
+|---|---|---|---|
+| 844×390 | 32,56 304×74 | 512,69 300×45 | 344,62 156×40, centred |
+| 932×430 | 32,56 304×74 | 600,69 300×45 | 344,62 244×40, centred |
+| 667×375 | 24,56 241.5×74 | 401.5,64.2 241.5×45 | 273.5,57.2 120×40, centred |
+| 568×320 | 24,56 192×52, tight | 352,64.2 192×45 | 224,57.2 120×40, centred |
 
-## B. 390×780 with a desktop pointer
+`touch landscape keeps HUD groups out of the aiming band` asserts that wordmark, menu, clock, objective, resources and equipment miss the 35%–65% band at those four sizes. The same check runs on the sweep inside `touch landscapes and the narrow desktop hint stay apart`.
 
-`#desktop-hint kbd` inherited `line-height: 28px` plus vertical padding `.2rem` and a 1px border, so each wrapped row was taller than the 28px the model reserved. The chips are now `inline-block`, `line-height: 1`, `padding: 0 .35rem`. A row stays 28px. At 390px the 750px chip run wraps to 3 rows (84px). The bottom reserve is that height plus an 8px gap: 92px. Resource bottom is y 664 and the hint starts at y 672. The hint stays on screen. The menu still lists the controls, and the existing 390×720 test still requires `bands.hint`.
+## 3. 568×320
 
-Wider than 800px the reserve is `max(hint height + 8, 40)`. Desktop 1280×720 stays reserve 40, clock y 24 height 90, resource y 408 height 248, equipment y 420 height 236. Desktop 1920×1080 stays reserve 40, resource y 768. Desktop 667×375 stays tight, hint hidden, reserve 0, resource y 291, equipment y 247. On that 375px-tall desktop the notice top does move (y 134) so it misses the clock and the objective. The groups do not.
+Resources are 192×52 at y 56. Equipment is 192×45 at y 64.2, under the Menu button (bottom 60.2). The clock is 148×30, centred at x 210, in the top row between the wordmark and the Menu button. The instruction is 120px and centred. The 12px slot row is 178.36px inside the 192px block, so the five labels render. The joystick is 112×112 at x 24, y 190.4. The resource block ends at y 108, so the two do not meet.
+
+192 and 192, rather than 180 and 200, is the width a centred 120px instruction leaves after an 8px gap on each side and the 24px inset. 180 and 200 would move that line off centre or close the gap.
+
+The notice on this viewport is centred at y 117.2 (423.2×40.3), under the groups and off the clock and the objective. `placeMarker` moves a centre-screen label, and the behind-camera side pins, off that toast. The centre label lands at y 165.5.
+
+### Why round 2 said this viewport passed
+
+Chrome painted overlaps. The model scored a different rectangle, and it scored the wrong question.
+
+- Clearance was only against a 96×96 crosshair box. Side columns at crosshair height missed that box and still sat in the aiming band. At 844×390 the round-2 model placed resources at x 32, y 153, 304×88, level with the crosshair. The test accepted it.
+- Slot cells used `min-width: 0` and `flex: 1 1 0`. The group rectangle could fit while the glyphs overflowed and overprinted. The stacked one-line grid also gave the selected name 5.5rem and the slots `minmax(0, 1fr)`. That is the crushed row ("Disc lau…", the medkit line still up, the slot names gone). The model never measured label ink.
+- At 568×320 the model left-aligned the objective. A 369px instruction reached the side blocks.
+- The model height was the border box. The CSS line stack was taller, and `overflow: visible` keeps `getBoundingClientRect` on the border box, so the test still passed.
+- `public/input.js` samples `pointer: coarse` once at `createInput`. The stylesheet query is live. A device-mode change after load showed the joystick while the HUD still placed the desktop stack. `input.js` is outside the allowlist. `main.js` now reads `matchMedia('(pointer: coarse)')` each frame for the HUD only. Pointer lock still uses the input snapshot. The audio lines above `openResult` were not moved.
+- The round-2 568 model rectangle was x 24, y 89, 204×60. That border box misses the joystick (y about 190) on paper. The rectangle cited from Chrome (x 32–336, y 160–245) is the 844×390 corner block, not that 568 model. The `max-width: 667px` rule also set both groups to the full core width. It loses to `body.hud-corner` on specificity, and only when that class and the variables are present. This round scopes the rule to `body:not(.hud-corner)` and writes inline top, left, width and height on the groups while `hud-corner` is set, so the painted border box is the model rectangle.
+
+The safe-area inset in the model stays 0. `styles.css` still adds `env(safe-area-inset-bottom)` on the controls.
 
 ## How the CSS and the model stay in step
 
-`layoutBands` does not read the live stylesheet. `HUD_METRICS` copies the custom properties and the control rem values, and multiplies rem by the 16px root. The safe-area inset in the model is 0. `styles.css` still adds `env(safe-area-inset-bottom)` on the controls. The test `layout metrics stay on the same numbers as styles.css` reads `public/styles.css` and fails if any of these drift: root `font-size:16px`, `--hud-safe:24px`, `--hud-resource-width:304px`, `--hud-equipment-width:300px`, both `--hud-bottom-reserve` values (40px and 176px), the `#move-pad` left/bottom/size declaration, the `.touch-actions` offset, gap and `max-width: calc(100vw - 9.5rem)`, button min sizes 60×55 and 52, `#desktop-hint` line-height 28px and the kbd rule, both notice `top` fallbacks, and the corner custom properties including `--hud-corner-objective-left`. A CSS edit that changes one of those strings fails the test until `HUD_METRICS` is updated to the same number. `render` writes the live corner, objective-width and notice-top variables only when the value changes. It does not overwrite the 304px and 300px design tokens.
+`layoutBands` does not read the live stylesheet. `HUD_METRICS` copies the custom properties, the control rem values, and the landscape line stack, and multiplies rem by the 16px root. The test `layout metrics stay on the same numbers as styles.css` reads `public/styles.css` and fails if any of these drift: root `font-size:16px`, `--hud-safe:24px`, `--hud-resource-width:304px`, `--hud-equipment-width:300px`, both `--hud-bottom-reserve` values, the `#move-pad` declaration, the `.touch-actions` offsets, button min sizes, `#desktop-hint` line-height, both notice tops, the corner custom properties, `body:not(.hud-corner)` on the 667px rule, `min-width:max-content`, `--hud-slot-size`, and the landscape line-heights (22, 18, track margin 1px, instruction 20, slot key 10, slot name 12, underline 2). `render` writes `--hud-slot-size` and the corner variables when the value changes. It does not overwrite the 304px and 300px design tokens.
 
 ## Files
 
 | File | Why |
 |---|---|
-| `public/ui/hud.js` | Coarse and height-aware `layoutBands`. Corner placement. Notice top on short viewports. Joystick and action rectangles. |
-| `public/styles.css` | Hint row height. Corner columns, split slots, short clock, hidden subtitle. Objective left. Notice top variable. |
-| `tests/ui-hud.test.mjs` | Stylesheet lock. Pairwise touch and 390px desktop checks. Locked round-1 rectangles. |
-| `docs/hud-ui/IMPLEMENTATION_NOTES.md` | Corner classes, notice offset, and the stylesheet lock. |
+| `public/ui/hud.js` | Top-anchored touch landscape. Slot-row width. Notice kept off the groups. Marker kept off the notice. |
+| `public/styles.css` | Landscape line stack, `max-content` slots, instruction max-width, `body:not(.hud-corner)` on the 667px rule. |
+| `public/main.js` | HUD coarse flag read from `matchMedia` each frame. |
+| `tests/ui-hud.test.mjs` | Slot-row fit. Aiming-band clearance at the four landscapes. 568×320 widths. Stylesheet needles. |
+| `docs/hud-ui/IMPLEMENTATION_NOTES.md` | Top anchor, measured advances, and why the round-2 model disagreed with Chrome. |
 | `PEON_REPORT.md` | This revision. |
 
-## Tests kept
+## Tests
 
-- carrying snapshot without a pickup event still points home
-- completion and failure remove the carrier instruction and freeze the final time
-- lethal self-blast on the capture tick displays failure
-- zero ammo, zero energy and fractional hp stay distinct
-- repeated views do not alter run time, flags, position or inventory
-- result view carries the elapsed time and one restart action
-- a second render of an unchanged view performs zero writes
-- marker label stays off the resource group at 1280x720
-- run clock does not overlap key hints at 390px desktop width
-- the exercise result builds one restart control
-- repair tool displays energy and the real rejection
-- hud groups stay apart and clear of the crosshair
-- five occupied slots use a one-row medical abbreviation
-- a result hides movement and readiness and keeps critical health
+`npm test` — 126 pass, 0 fail, `duration_ms` 292.267083. Two tests are new: `medium slot labels fit their container at every tested viewport` and `touch landscape keeps HUD groups out of the aiming band`. The round-1 and round-2 tests still pass, including the locked rectangles and the 390px hint.
 
-## Tests added
-
-- layout metrics stay on the same numbers as styles.css
-- touch landscapes and the narrow desktop hint stay apart (touch 844×390, 667×375, 568×320, 932×430, 390×780, 360×640, a 32×20 sweep of 568–932 by 320–430, and desktop 390×780)
-- accepted round-1 desktop and portrait rectangles stay put
-
-## Not verified in a browser
-
-The painted corner columns, the 10px slot line, the three hint rows under the energy bar, and the moved notice were not opened here. `public/standalone.html` was not rebuilt.
-
-## Git
-
-One `git add` of the five paths above was attempted. It did not stage anything, and `git commit` did not run. The sandbox refused the index lock. Exact error:
+Output of that run:
 
 ```
-fatal: Unable to create '/Users/llm/projects/longfeud/.git/worktrees/longfeud-lf-ui1/index.lock': Operation not permitted
-```
 
-The worktree stays dirty on `peon/lf-ui1` at `9ef8c63`. No retry. No push. No branch switch. The foreman can commit these paths.
-
-## npm test
-
-Command: `npm test` in `/Users/llm/.peon/worktrees/longfeud-lf-ui1`. Exit code 0. 124 tests, 124 pass, 0 fail. `duration_ms` 283.292959. Output below is the run, unmodified.
-
-```
 > long-feud-movement-demo@0.1.0 test
 > node --test tests/*.test.mjs
 
-(node:21600) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(node:84019) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
 (Use `node --trace-warnings ...` to show where the warning was created)
 TAP version 13
-# (node:21601) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+# (node:84020) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
 # (Use `node --trace-warnings ...` to show where the warning was created)
 # Subtest: ski sound requires ground contact and held ski; wind remains audible in flight
 ok 1 - ski sound requires ground contact and held ski; wind remains audible in flight
   ---
-  duration_ms: 0.425333
+  duration_ms: 0.918125
   type: 'test'
   ...
 # Subtest: ground contact mix follows tangent speed, while vertical falling contributes to wind
 ok 2 - ground contact mix follows tangent speed, while vertical falling contributes to wind
   ---
-  duration_ms: 0.067459
+  duration_ms: 0.148458
   type: 'test'
   ...
 # Subtest: jet audio follows actual thrust, independent of speed or stored energy
 ok 3 - jet audio follows actual thrust, independent of speed or stored energy
   ---
-  duration_ms: 0.089083
+  duration_ms: 0.189416
   type: 'test'
   ...
 # Subtest: paused state is silent and movement layers remain bounded at exceptional speeds
 ok 4 - paused state is silent and movement layers remain bounded at exceptional speeds
   ---
-  duration_ms: 0.63325
+  duration_ms: 1.201917
   type: 'test'
   ...
 # Subtest: landing responds to incoming normal velocity and ignores tangential travel
 ok 5 - landing responds to incoming normal velocity and ignores tangential travel
   ---
-  duration_ms: 0.184792
+  duration_ms: 0.160833
   type: 'test'
   ...
-# (node:21602) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+# (node:84021) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
 # (Use `node --trace-warnings ...` to show where the warning was created)
 # Subtest: bay solid blocks walking: every suit stops at the side wall and never ends inside it
 ok 6 - bay solid blocks walking: every suit stops at the side wall and never ends inside it
   ---
-  duration_ms: 14.587959
+  duration_ms: 14.979833
   type: 'test'
   ...
 # Subtest: bay roof supports a player: landing rests at roof height and walking off falls
 ok 7 - bay roof supports a player: landing rests at roof height and walking off falls
   ---
-  duration_ms: 2.68575
+  duration_ms: 1.572334
   type: 'test'
   ...
 # Subtest: capsules fit the service volume at every corner and the centre of both bays
 ok 8 - capsules fit the service volume at every corner and the centre of both bays
   ---
-  duration_ms: 0.395125
+  duration_ms: 0.358958
   type: 'test'
   ...
 # Subtest: through lane clear: no solid intersects abs(z) <= 10 within 60 m of either base
 ok 9 - through lane clear: no solid intersects abs(z) <= 10 within 60 m of either base
   ---
-  duration_ms: 0.195
+  duration_ms: 0.1325
   type: 'test'
   ...
 # Subtest: projectile vs solid: disc, chaingun, grenade and mortar stop at a bay wall with no 425 m/s tunnel
 ok 10 - projectile vs solid: disc, chaingun, grenade and mortar stop at a bay wall with no 425 m/s tunnel
   ---
-  duration_ms: 28.026958
+  duration_ms: 37.073834
   type: 'test'
   ...
 # Subtest: wall blocks blast: a bay wall stops damage and impulse that the same offset deals in the open
 ok 11 - wall blocks blast: a bay wall stops damage and impulse that the same offset deals in the open
   ---
-  duration_ms: 2.025625
+  duration_ms: 2.611125
   type: 'test'
   ...
-# (node:21603) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+# (node:84022) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
 # (Use `node --trace-warnings ...` to show where the warning was created)
 # Subtest: disc jump spends one disc and health and leaves the ground without jump or jet
 ok 12 - disc jump spends one disc and health and leaves the ground without jump or jet
   ---
-  duration_ms: 34.915083
+  duration_ms: 43.432625
   type: 'test'
   ...
 # Subtest: closer exposed blast deals strictly more damage and impulse than a farther one
 ok 13 - closer exposed blast deals strictly more damage and impulse than a farther one
   ---
-  duration_ms: 3.723875
+  duration_ms: 3.390375
   type: 'test'
   ...
 # Subtest: medium and heavy blast impulse is the light impulse divided by suit mass
 ok 14 - medium and heavy blast impulse is the light impulse divided by suit mass
   ---
-  duration_ms: 1.568625
+  duration_ms: 0.976875
   type: 'test'
   ...
 # Subtest: blast launch survives ski-off walking and landing still stops
 ok 15 - blast launch survives ski-off walking and landing still stops
   ---
-  duration_ms: 1.031917
+  duration_ms: 0.664375
   type: 'test'
   ...
 # Subtest: terrain between a blast and the player blocks damage and impulse
 ok 16 - terrain between a blast and the player blocks damage and impulse
   ---
-  duration_ms: 2.303
+  duration_ms: 0.691917
   type: 'test'
   ...
 # Subtest: one explosion applies one damage event per target
 ok 17 - one explosion applies one damage event per target
   ---
-  duration_ms: 4.592
+  duration_ms: 4.093084
   type: 'test'
   ...
 # Subtest: disc speed, inheritance, expiry, cooldown and empty ammo follow the launcher
 ok 18 - disc speed, inheritance, expiry, cooldown and empty ammo follow the launcher
   ---
-  duration_ms: 33.896708
+  duration_ms: 40.492291
   type: 'test'
   ...
 # Subtest: a disc cannot pass through terrain or a practice target between ticks
 ok 19 - a disc cannot pass through terrain or a practice target between ticks
   ---
-  duration_ms: 0.409834
+  duration_ms: 0.792
   type: 'test'
   ...
 # Subtest: default jet drain, recharge and trajectory match the normalised energy pool
 ok 20 - default jet drain, recharge and trajectory match the normalised energy pool
   ---
-  duration_ms: 7.839208
+  duration_ms: 7.541375
   type: 'test'
   ...
 # Subtest: medkit heals once, stops on damage, and does not overheal
 ok 21 - medkit heals once, stops on damage, and does not overheal
   ---
-  duration_ms: 5.272667
+  duration_ms: 6.847084
   type: 'test'
   ...
 # Subtest: a lethal self-blast fails the attempt once and reset clears combat state
 ok 22 - a lethal self-blast fails the attempt once and reset clears combat state
   ---
-  duration_ms: 0.6235
+  duration_ms: 0.965875
   type: 'test'
   ...
 # Subtest: render cadence does not change the combat simulation
 ok 23 - render cadence does not change the combat simulation
   ---
-  duration_ms: 26.344958
+  duration_ms: 30.144833
   type: 'test'
   ...
-# (node:21604) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+# (node:84023) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
 # (Use `node --trace-warnings ...` to show where the warning was created)
 # Subtest: exercise remains ready on the home pad and starts on departure
 ok 24 - exercise remains ready on the home pad and starts on departure
   ---
-  duration_ms: 1.285333
+  duration_ms: 2.508667
   type: 'test'
   ...
 # Subtest: passing high above the enemy or home standard does not collect or capture
 ok 25 - passing high above the enemy or home standard does not collect or capture
   ---
-  duration_ms: 0.156084
+  duration_ms: 0.322541
   type: 'test'
   ...
 # Subtest: swept proximity collects the enemy standard even with endpoints outside its radius
 ok 26 - swept proximity collects the enemy standard even with endpoints outside its radius
   ---
-  duration_ms: 0.139958
+  duration_ms: 0.306625
   type: 'test'
   ...
 # Subtest: swept return captures once and freezes the completion timer
 ok 27 - swept return captures once and freezes the completion timer
   ---
-  duration_ms: 0.134334
+  duration_ms: 0.283458
   type: 'test'
   ...
 # Subtest: reset clears a completed attempt, projectiles, hits, and target cooldowns
 ok 28 - reset clears a completed attempt, projectiles, hits, and target cooldowns
   ---
-  duration_ms: 0.447166
+  duration_ms: 0.938292
   type: 'test'
   ...
 # Subtest: a fired projectile hits a visible nearby target and starts its respawn timer
 ok 29 - a fired projectile hits a visible nearby target and starts its respawn timer
   ---
-  duration_ms: 30.600958
+  duration_ms: 27.332917
   type: 'test'
   ...
 # Subtest: projectiles expire after their maximum lifetime
 ok 30 - projectiles expire after their maximum lifetime
   ---
-  duration_ms: 1.110416
+  duration_ms: 0.911583
   type: 'test'
   ...
-# (node:21605) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+# (node:84024) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
 # (Use `node --trace-warnings ...` to show where the warning was created)
 # Subtest: loadout capacities: each suit accepts exactly 3/5/4 held items and rejects one more
 ok 31 - loadout capacities: each suit accepts exactly 3/5/4 held items and rejects one more
   ---
-  duration_ms: 0.877417
+  duration_ms: 0.433042
   type: 'test'
   ...
 # Subtest: loadout legality: mortar, shield, duplicates and the default presets
 ok 32 - loadout legality: mortar, shield, duplicates and the default presets
   ---
-  duration_ms: 0.961708
+  duration_ms: 0.966458
   type: 'test'
   ...
 # Subtest: ammo pools exist only for equipped items and match suit capacities
 ok 33 - ammo pools exist only for equipped items and match suit capacities
   ---
-  duration_ms: 0.422375
+  duration_ms: 0.373167
   type: 'test'
   ...
-# (node:21606) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+# (node:84025) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
 # (Use `node --trace-warnings ...` to show where the warning was created)
 # Subtest: mesh triangles and collision samples agree at barycentric interior points
 ok 34 - mesh triangles and collision samples agree at barycentric interior points
   ---
-  duration_ms: 18.517625
+  duration_ms: 18.45975
   type: 'test'
   ...
 # Subtest: flat skiing creates no motion without input and dissipates existing motion slowly
 ok 35 - flat skiing creates no motion without input and dissipates existing motion slowly
   ---
-  duration_ms: 5.4195
+  duration_ms: 6.770167
   type: 'test'
   ...
 # Subtest: downhill skiing accelerates with jets off, without a ski-button boost
 ok 36 - downhill skiing accelerates with jets off, without a ski-button boost
   ---
-  duration_ms: 3.459292
+  duration_ms: 3.112
   type: 'test'
   ...
 # Subtest: releasing ski while grounded stops high-speed travel immediately without input
 ok 37 - releasing ski while grounded stops high-speed travel immediately without input
   ---
-  duration_ms: 3.166166
+  duration_ms: 2.661584
   type: 'test'
   ...
 # Subtest: grounded ski-to-walk obeys a new direction and suit speed without residual lateral drift
 ok 38 - grounded ski-to-walk obeys a new direction and suit speed without residual lateral drift
   ---
-  duration_ms: 0.451416
+  duration_ms: 0.214875
   type: 'test'
   ...
 # Subtest: grounded walking preserves analog magnitude and has no diagonal speed bonus
 ok 39 - grounded walking preserves analog magnitude and has no diagonal speed bonus
   ---
-  duration_ms: 0.4085
+  duration_ms: 0.203916
   type: 'test'
   ...
 # Subtest: releasing ski holds the boots still on an inclined surface
 ok 40 - releasing ski holds the boots still on an inclined surface
   ---
-  duration_ms: 4.812542
+  duration_ms: 4.625792
   type: 'test'
   ...
 # Subtest: high-speed landing applies walking control on the contact substep
 ok 41 - high-speed landing applies walking control on the contact substep
   ---
-  duration_ms: 0.171334
+  duration_ms: 0.361125
   type: 'test'
   ...
 # Subtest: releasing ski in flight preserves momentum until genuine ground contact
 ok 42 - releasing ski in flight preserves momentum until genuine ground contact
   ---
-  duration_ms: 0.623208
+  duration_ms: 1.033833
   type: 'test'
   ...
 # Subtest: walking can jump with ski released and keeps its takeoff momentum
 ok 43 - walking can jump with ski released and keeps its takeoff momentum
   ---
-  duration_ms: 0.301125
+  duration_ms: 0.599125
   type: 'test'
   ...
 # Subtest: all armour presets can lift off and exhibit distinct lateral thrust
 ok 44 - all armour presets can lift off and exhibit distinct lateral thrust
   ---
-  duration_ms: 2.187333
+  duration_ms: 1.860334
   type: 'test'
   ...
 # Subtest: empty held jets stay empty; releasing allows bounded recharge
 ok 45 - empty held jets stay empty; releasing allows bounded recharge
   ---
-  duration_ms: 5.647291
+  duration_ms: 7.602958
   type: 'test'
   ...
 # Subtest: jump separates from ground and is not snapped down during ascent
 ok 46 - jump separates from ground and is not snapped down during ascent
   ---
-  duration_ms: 0.196416
+  duration_ms: 0.213
   type: 'test'
   ...
 # Subtest: airborne momentum persists, and axes have correct camera yaw and no diagonal bonus
 ok 47 - airborne momentum persists, and axes have correct camera yaw and no diagonal bonus
   ---
-  duration_ms: 0.32475
+  duration_ms: 0.744959
   type: 'test'
   ...
 # Subtest: render cadence does not alter a fixed-step simulation
 ok 48 - render cadence does not alter a fixed-step simulation
   ---
-  duration_ms: 2.955167
+  duration_ms: 3.024667
   type: 'test'
   ...
 # Subtest: high-speed and varied-input trajectories stay finite and above terrain
 ok 49 - high-speed and varied-input trajectories stay finite and above terrain
   ---
-  duration_ms: 7.028541
+  duration_ms: 7.625417
   type: 'test'
   ...
 # Subtest: blast-free movement is numerically identical to the pre-combat controller
 ok 50 - blast-free movement is numerically identical to the pre-combat controller
   ---
-  duration_ms: 35.616708
+  duration_ms: 40.957875
   type: 'test'
   ...
 # Subtest: invalid state recovers to a safe spawn without throwing
 ok 51 - invalid state recovers to a safe spawn without throwing
   ---
-  duration_ms: 0.203125
+  duration_ms: 0.119459
   type: 'test'
   ...
-# (node:21607) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+# (node:84026) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
 # (Use `node --trace-warnings ...` to show where the warning was created)
 # Subtest: terminal LOS: inside the service volume with a clear view is eligible; a solid between eye and terminal face denies with the LOS reason
 ok 52 - terminal LOS: inside the service volume with a clear view is eligible; a solid between eye and terminal face denies with the LOS reason
   ---
-  duration_ms: 2.437291
+  duration_ms: 3.641042
   type: 'test'
   ...
 # Subtest: denial reasons: overflight, over speed limit, enemy-owned, within 3 s of damage, and busy each deny with their own reason code and grant nothing
 ok 53 - denial reasons: overflight, over speed limit, enemy-owned, within 3 s of damage, and busy each deny with their own reason code and grant nothing
   ---
-  duration_ms: 20.173625
+  duration_ms: 16.010166
   type: 'test'
   ...
 # Subtest: HP service rate: 20/30/40 HP/s by suit over 1 s, never above max, nothing granted on entry or exit ticks beyond the rate
 ok 54 - HP service rate: 20/30/40 HP/s by suit over 1 s, never above max, nothing granted on entry or exit ticks beyond the rate
   ---
-  duration_ms: 24.332333
+  duration_ms: 18.589875
   type: 'test'
   ...
 # Subtest: ammo and medkit service: pools refill to capacity at the specified rate and stop; a used medkit is restored after 1 s of service
 ok 55 - ammo and medkit service: pools refill to capacity at the specified rate and stop; a used medkit is restored after 1 s of service
   ---
-  duration_ms: 5.643166
+  duration_ms: 6.677459
   type: 'test'
   ...
 # Subtest: refit commit timing: commits on exactly the 42nd consecutive valid tick at 30/60/144 Hz stepping; a render frame with zero ticks neither loses nor duplicates the request
 ok 56 - refit commit timing: commits on exactly the 42nd consecutive valid tick at 30/60/144 Hz stepping; a render frame with zero ticks neither loses nor duplicates the request
   ---
-  duration_ms: 1.974125
+  duration_ms: 3.68625
   type: 'test'
   ...
 # Subtest: refit cancellation: damage, death, leaving the volume, or station destruction on the completion tick leaves suit, slots, ammo, HP and energy untouched
 ok 57 - refit cancellation: damage, death, leaving the volume, or station destruction on the completion tick leaves suit, slots, ammo, HP and energy untouched
   ---
-  duration_ms: 5.063166
+  duration_ms: 3.967291
   type: 'test'
   ...
 # Subtest: refit preserves the run: position, velocity, carried flag, elapsed time and score are identical before and after a successful mid-run refit; capture still happens exactly once afterwards
 ok 58 - refit preserves the run: position, velocity, carried flag, elapsed time and score are identical before and after a successful mid-run refit; capture still happens exactly once afterwards
   ---
-  duration_ms: 1.196084
+  duration_ms: 1.133917
   type: 'test'
   ...
 # Subtest: refit creates nothing: repeated refits, re-applying the equipped preset, and swapping to and from a preset never increase HP, energy, ammunition or medkits and never clear a weapon cooldown
 ok 59 - refit creates nothing: repeated refits, re-applying the equipped preset, and swapping to and from a preset never increase HP, energy, ammunition or medkits and never clear a weapon cooldown
   ---
-  duration_ms: 1.860042
+  duration_ms: 3.972375
   type: 'test'
   ...
 # Subtest: refit rejection: an illegal preset and an obstructed new capsule both reject and preserve all live equipment
 ok 60 - refit rejection: an illegal preset and an obstructed new capsule both reject and preserve all live equipment
   ---
-  duration_ms: 2.294625
+  duration_ms: 1.139125
   type: 'test'
   ...
 # Subtest: absolute HP on refit: a medium at 78 HP refitting to heavy has 78 HP of 200; a heavy at 180 refitting to light has 100
 ok 61 - absolute HP on refit: a medium at 78 HP refitting to heavy has 78 HP of 200; a heavy at 180 refitting to light has 100
   ---
-  duration_ms: 1.908791
+  duration_ms: 1.876625
   type: 'test'
   ...
 # Subtest: automatic mode: off by default; when on, one attempt per visit, waits for validity, uses the same validation
 ok 62 - automatic mode: off by default; when on, one attempt per visit, waits for validity, uses the same validation
   ---
-  duration_ms: 8.564792
+  duration_ms: 10.358208
   type: 'test'
   ...
 # Subtest: station destruction and wreck: hostile damage to 0 emits exactly one destruction event; the wreck stays solid and gives no service
 ok 63 - station destruction and wreck: hostile damage to 0 emits exactly one destruction event; the wreck stays solid and gives no service
   ---
-  duration_ms: 0.46625
+  duration_ms: 1.729875
   type: 'test'
   ...
 # Subtest: repair and hysteresis: repairing a wreck to 150 HP re-enables it; damage to 149 keeps it functional; repair never exceeds 600
 ok 64 - repair and hysteresis: repairing a wreck to 150 HP re-enables it; damage to 149 keeps it functional; repair never exceeds 600
   ---
-  duration_ms: 0.128667
+  duration_ms: 0.287167
   type: 'test'
   ...
 # Subtest: same-tick claim: two actors entering on the same tick yield one deterministic claimant and one busy; cancelling releases the claim
 ok 65 - same-tick claim: two actors entering on the same tick yield one deterministic claimant and one busy; cancelling releases the claim
   ---
-  duration_ms: 0.2235
+  duration_ms: 0.419417
   type: 'test'
   ...
 # Subtest: repair drill: starts medium beside a disabled station, records no flag time, and completes when the station is re-enabled
 ok 66 - repair drill: starts medium beside a disabled station, records no flag time, and completes when the station is re-enabled
   ---
-  duration_ms: 23.565041
+  duration_ms: 24.006708
   type: 'test'
   ...
 # Subtest: spawn start: initial home-bay preparation keeps phase 'ready'; leaving the staging union starts the clock exactly once
 ok 67 - spawn start: initial home-bay preparation keeps phase 'ready'; leaving the staging union starts the clock exactly once
   ---
-  duration_ms: 0.806083
+  duration_ms: 1.32025
   type: 'test'
   ...
 # Subtest: render cadence: 30/60/144 Hz with a scripted visit, refit, repair and service gives identical results
 ok 68 - render cadence: 30/60/144 Hz with a scripted visit, refit, repair and service gives identical results
   ---
-  duration_ms: 6.065834
+  duration_ms: 8.362541
   type: 'test'
   ...
-# (node:21608) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+# (node:84027) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
 # (Use `node --trace-warnings ...` to show where the warning was created)
 # Subtest: repair tool rules: energy is spent only on a damaged friendly structure in range with LOS
 ok 69 - repair tool rules: energy is spent only on a damaged friendly structure in range with LOS
   ---
-  duration_ms: 6.705583
+  duration_ms: 3.504666
   type: 'test'
   ...
 # Subtest: medical tool rules: a second friendly actor is healed, never self, a wall, a corpse, or past maximum
 ok 70 - medical tool rules: a second friendly actor is healed, never self, a wall, a corpse, or past maximum
   ---
-  duration_ms: 1.155042
+  duration_ms: 1.141334
   type: 'test'
   ...
-# (node:21609) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+# (node:84028) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
 # (Use `node --trace-warnings ...` to show where the warning was created)
 # Subtest: event ids are stable, unique and assigned once
 ok 71 - event ids are stable, unique and assigned once
   ---
-  duration_ms: 8.068
+  duration_ms: 7.79775
   type: 'test'
   ...
 # Subtest: two same-type events in one tick get distinct ids
 ok 72 - two same-type events in one tick get distinct ids
   ---
-  duration_ms: 0.612708
+  duration_ms: 0.270833
   type: 'test'
   ...
 # Subtest: ingesting the same batch twice yields no second cue
 ok 73 - ingesting the same batch twice yields no second cue
   ---
-  duration_ms: 0.5035
+  duration_ms: 0.392625
   type: 'test'
   ...
 # Subtest: multiple ticks in one frame are consumed in order
 ok 74 - multiple ticks in one frame are consumed in order
   ---
-  duration_ms: 0.337084
+  duration_ms: 0.290708
   type: 'test'
   ...
 # Subtest: a render frame with zero ticks mints no events
 ok 75 - a render frame with zero ticks mints no events
   ---
-  duration_ms: 0.471542
+  duration_ms: 0.450333
   type: 'test'
   ...
 # Subtest: restart with reused tick numbers does not collide or resurrect events
 ok 76 - restart with reused tick numbers does not collide or resurrect events
   ---
-  duration_ms: 0.249084
+  duration_ms: 0.236791
   type: 'test'
   ...
 # Subtest: target destruction is emitted once for the real transition
 ok 77 - target destruction is emitted once for the real transition
   ---
-  duration_ms: 29.900792
+  duration_ms: 31.634458
   type: 'test'
   ...
 # Subtest: the event queue keeps only the newest events up to its bound
 ok 78 - the event queue keeps only the newest events up to its bound
   ---
-  duration_ms: 5.638833
+  duration_ms: 6.266791
   type: 'test'
   ...
-# (node:21610) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+# (node:84029) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
 # (Use `node --trace-warnings ...` to show where the warning was created)
 # Subtest: a second render of an unchanged view performs zero writes
 ok 79 - a second render of an unchanged view performs zero writes
   ---
-  duration_ms: 5.181084
+  duration_ms: 9.471958
   type: 'test'
   ...
 # Subtest: the exercise result builds one restart control
 ok 80 - the exercise result builds one restart control
   ---
-  duration_ms: 0.241916
+  duration_ms: 0.255667
   type: 'test'
   ...
 # Subtest: marker label stays off the resource group at 1280x720
 ok 81 - marker label stays off the resource group at 1280x720
   ---
-  duration_ms: 0.133208
+  duration_ms: 0.142167
   type: 'test'
   ...
 # Subtest: hud groups stay apart and clear of the crosshair
 ok 82 - hud groups stay apart and clear of the crosshair
   ---
-  duration_ms: 0.81375
+  duration_ms: 0.266333
   type: 'test'
   ...
 # Subtest: five occupied slots use a one-row medical abbreviation
 ok 83 - five occupied slots use a one-row medical abbreviation
   ---
-  duration_ms: 1.075375
+  duration_ms: 0.443792
   type: 'test'
   ...
 # Subtest: a result hides movement and readiness and keeps critical health
 ok 84 - a result hides movement and readiness and keeps critical health
   ---
-  duration_ms: 1.347375
+  duration_ms: 1.80325
   type: 'test'
   ...
 # Subtest: layout metrics stay on the same numbers as styles.css
 ok 85 - layout metrics stay on the same numbers as styles.css
   ---
-  duration_ms: 0.776333
+  duration_ms: 0.870625
   type: 'test'
   ...
 # Subtest: touch landscapes and the narrow desktop hint stay apart
 ok 86 - touch landscapes and the narrow desktop hint stay apart
   ---
-  duration_ms: 8.897208
+  duration_ms: 9.30775
+  type: 'test'
+  ...
+# Subtest: medium slot labels fit their container at every tested viewport
+ok 87 - medium slot labels fit their container at every tested viewport
+  ---
+  duration_ms: 1.868833
+  type: 'test'
+  ...
+# Subtest: touch landscape keeps HUD groups out of the aiming band
+ok 88 - touch landscape keeps HUD groups out of the aiming band
+  ---
+  duration_ms: 2.029125
   type: 'test'
   ...
 # Subtest: accepted round-1 desktop and portrait rectangles stay put
-ok 87 - accepted round-1 desktop and portrait rectangles stay put
+ok 89 - accepted round-1 desktop and portrait rectangles stay put
   ---
-  duration_ms: 0.543
+  duration_ms: 0.290292
   type: 'test'
   ...
 # Subtest: run clock does not overlap key hints at 390px desktop width
-ok 88 - run clock does not overlap key hints at 390px desktop width
+ok 90 - run clock does not overlap key hints at 390px desktop width
   ---
-  duration_ms: 0.705625
+  duration_ms: 0.130334
   type: 'test'
   ...
-# (node:21611) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+# (node:84030) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
 # (Use `node --trace-warnings ...` to show where the warning was created)
 # Subtest: adapter and event ingestion do not mutate a real run
-ok 89 - adapter and event ingestion do not mutate a real run
+ok 91 - adapter and event ingestion do not mutate a real run
   ---
-  duration_ms: 55.588083
+  duration_ms: 54.174125
   type: 'test'
   ...
 # Subtest: depart, pickup and complete set objective and carrier state
-ok 90 - depart, pickup and complete set objective and carrier state
+ok 92 - depart, pickup and complete set objective and carrier state
   ---
-  duration_ms: 0.365042
+  duration_ms: 0.371
   type: 'test'
   ...
 # Subtest: lethal failure clears carrier and instruction immediately
-ok 91 - lethal failure clears carrier and instruction immediately
+ok 93 - lethal failure clears carrier and instruction immediately
   ---
-  duration_ms: 1.307
+  duration_ms: 3.447292
   type: 'test'
   ...
 # Subtest: fractional positive hp is not dead or zero
-ok 92 - fractional positive hp is not dead or zero
+ok 94 - fractional positive hp is not dead or zero
   ---
-  duration_ms: 0.153667
+  duration_ms: 0.157667
   type: 'test'
   ...
 # Subtest: unknown values stay unknown
-ok 93 - unknown values stay unknown
+ok 95 - unknown values stay unknown
   ---
-  duration_ms: 0.163834
+  duration_ms: 0.161916
   type: 'test'
   ...
 # Subtest: equipment view matches each default loadout
-ok 94 - equipment view matches each default loadout
+ok 96 - equipment view matches each default loadout
   ---
-  duration_ms: 0.292375
+  duration_ms: 0.295959
   type: 'test'
   ...
 # Subtest: repair and medical report selection, energy funding and rejection
-ok 95 - repair and medical report selection, energy funding and rejection
+ok 97 - repair and medical report selection, energy funding and rejection
   ---
-  duration_ms: 1.021792
+  duration_ms: 0.962542
   type: 'test'
   ...
 # Subtest: held jet at empty energy does not report thrust
-ok 96 - held jet at empty energy does not report thrust
+ok 98 - held jet at empty energy does not report thrust
   ---
-  duration_ms: 0.202416
+  duration_ms: 0.187541
   type: 'test'
   ...
 # Subtest: online, roster, chat and station presentation stay disabled
-ok 97 - online, roster, chat and station presentation stay disabled
+ok 99 - online, roster, chat and station presentation stay disabled
   ---
-  duration_ms: 0.264959
+  duration_ms: 0.243208
   type: 'test'
   ...
 # Subtest: carrying snapshot without a pickup event still points home
-ok 98 - carrying snapshot without a pickup event still points home
+ok 100 - carrying snapshot without a pickup event still points home
   ---
-  duration_ms: 1.227542
+  duration_ms: 1.313333
   type: 'test'
   ...
 # Subtest: completion and failure remove the carrier instruction and freeze the final time
-ok 99 - completion and failure remove the carrier instruction and freeze the final time
+ok 101 - completion and failure remove the carrier instruction and freeze the final time
   ---
-  duration_ms: 0.533875
+  duration_ms: 0.802833
   type: 'test'
   ...
 # Subtest: lethal self-blast on the capture tick displays failure
-ok 100 - lethal self-blast on the capture tick displays failure
+ok 102 - lethal self-blast on the capture tick displays failure
   ---
-  duration_ms: 1.038833
+  duration_ms: 0.375208
   type: 'test'
   ...
 # Subtest: zero ammo, zero energy and fractional hp stay distinct
-ok 101 - zero ammo, zero energy and fractional hp stay distinct
+ok 103 - zero ammo, zero energy and fractional hp stay distinct
   ---
-  duration_ms: 0.671958
+  duration_ms: 0.582084
   type: 'test'
   ...
 # Subtest: repeated views do not alter run time, flags, position or inventory
-ok 102 - repeated views do not alter run time, flags, position or inventory
+ok 104 - repeated views do not alter run time, flags, position or inventory
   ---
-  duration_ms: 0.156834
+  duration_ms: 0.141208
   type: 'test'
   ...
 # Subtest: result view carries the elapsed time and one restart action
-ok 103 - result view carries the elapsed time and one restart action
+ok 105 - result view carries the elapsed time and one restart action
   ---
-  duration_ms: 0.264584
+  duration_ms: 0.633875
   type: 'test'
   ...
 # Subtest: repair tool displays energy and the real rejection
-ok 104 - repair tool displays energy and the real rejection
+ok 106 - repair tool displays energy and the real rejection
   ---
-  duration_ms: 0.182292
+  duration_ms: 0.506542
   type: 'test'
   ...
-# (node:21612) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+# (node:84031) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
 # (Use `node --trace-warnings ...` to show where the warning was created)
 # Subtest: slot selection: keys 1-5 select filled slots and never change suit, position, HP, energy or ammo
-ok 105 - slot selection: keys 1-5 select filled slots and never change suit, position, HP, energy or ammo
+ok 107 - slot selection: keys 1-5 select filled slots and never change suit, position, HP, energy or ammo
   ---
-  duration_ms: 3.480542
+  duration_ms: 2.755375
   type: 'test'
   ...
 # Subtest: switching cannot bypass cadence: cooldown and shot index persist across holster
-ok 106 - switching cannot bypass cadence: cooldown and shot index persist across holster
+ok 108 - switching cannot bypass cadence: cooldown and shot index persist across holster
   ---
-  duration_ms: 35.992875
+  duration_ms: 51.934584
   type: 'test'
   ...
 # Subtest: chaingun spin-up: no round before 0.30 s and then one round every 12 ticks
-ok 107 - chaingun spin-up: no round before 0.30 s and then one round every 12 ticks
+ok 109 - chaingun spin-up: no round before 0.30 s and then one round every 12 ticks
   ---
-  duration_ms: 2.195208
+  duration_ms: 2.281833
   type: 'test'
   ...
 # Subtest: chaingun spread determinism: indices 0..31 match the section 6 formula and repeat every 16
-ok 108 - chaingun spread determinism: indices 0..31 match the section 6 formula and repeat every 16
+ok 110 - chaingun spread determinism: indices 0..31 match the section 6 formula and repeat every 16
   ---
-  duration_ms: 0.721875
+  duration_ms: 0.713042
   type: 'test'
   ...
 # Subtest: chaingun no tunnelling: a 425 m/s round cannot pass through a target or terrain
-ok 109 - chaingun no tunnelling: a 425 m/s round cannot pass through a target or terrain
+ok 111 - chaingun no tunnelling: a 425 m/s round cannot pass through a target or terrain
   ---
-  duration_ms: 0.57175
+  duration_ms: 0.606084
   type: 'test'
   ...
 # Subtest: chaingun inheritance: round velocity is aim direction times 425 plus shooter velocity
-ok 110 - chaingun inheritance: round velocity is aim direction times 425 plus shooter velocity
+ok 112 - chaingun inheritance: round velocity is aim direction times 425 plus shooter velocity
   ---
-  duration_ms: 0.191084
+  duration_ms: 0.195458
   type: 'test'
   ...
 # Subtest: grenade pre-arm bounce uses the section 6 velocity and deals no damage
-ok 111 - grenade pre-arm bounce uses the section 6 velocity and deals no damage
+ok 113 - grenade pre-arm bounce uses the section 6 velocity and deals no damage
   ---
-  duration_ms: 0.409792
+  duration_ms: 0.543375
   type: 'test'
   ...
 # Subtest: grenade post-arm detonation: the first collision at or after 1.0 s detonates once
-ok 112 - grenade post-arm detonation: the first collision at or after 1.0 s detonates once
+ok 114 - grenade post-arm detonation: the first collision at or after 1.0 s detonates once
   ---
-  duration_ms: 0.431167
+  duration_ms: 0.386541
   type: 'test'
   ...
 # Subtest: mortar timing and size: arms at 2.0 s with a 20 m 160 HP blast
-ok 113 - mortar timing and size: arms at 2.0 s with a 20 m 160 HP blast
+ok 115 - mortar timing and size: arms at 2.0 s with a 20 m 160 HP blast
   ---
-  duration_ms: 5.152333
+  duration_ms: 5.072833
   type: 'test'
   ...
 # Subtest: resting arm: a shell at rest detonates on the tick its arming time arrives
-ok 114 - resting arm: a shell at rest detonates on the tick its arming time arrives
+ok 116 - resting arm: a shell at rest detonates on the tick its arming time arrives
   ---
-  duration_ms: 0.461084
+  duration_ms: 0.481959
   type: 'test'
   ...
 # Subtest: lifetime detonation: an airborne shell detonates once at 10 s
-ok 115 - lifetime detonation: an airborne shell detonates once at 10 s
+ok 117 - lifetime detonation: an airborne shell detonates once at 10 s
   ---
-  duration_ms: 0.177542
+  duration_ms: 0.178542
   type: 'test'
   ...
 # Subtest: grenade jump and mortar jump: self-blast damage and impulse follow suit mass
-ok 116 - grenade jump and mortar jump: self-blast damage and impulse follow suit mass
+ok 118 - grenade jump and mortar jump: self-blast damage and impulse follow suit mass
   ---
-  duration_ms: 0.657125
+  duration_ms: 1.077125
   type: 'test'
   ...
 # Subtest: owner grace: a young shell misses its owner but its blast still hurts
-ok 117 - owner grace: a young shell misses its owner but its blast still hurts
+ok 119 - owner grace: a young shell misses its owner but its blast still hurts
   ---
-  duration_ms: 0.545625
+  duration_ms: 0.84
   type: 'test'
   ...
 # Subtest: nominal range: 45-degree grenade and mortar land within 2% of the flat-ground figures
-ok 118 - nominal range: 45-degree grenade and mortar land within 2% of the flat-ground figures
+ok 120 - nominal range: 45-degree grenade and mortar land within 2% of the flat-ground figures
   ---
-  duration_ms: 26.593459
+  duration_ms: 26.622166
   type: 'test'
   ...
 # Subtest: shield diversion: hostile damage spends energy first and overflow reaches HP
-ok 119 - shield diversion: hostile damage spends energy first and overflow reaches HP
+ok 121 - shield diversion: hostile damage spends energy first and overflow reaches HP
   ---
-  duration_ms: 0.192459
+  duration_ms: 0.190666
   type: 'test'
   ...
 # Subtest: shield upkeep contention: shield and jets share one pool and do not oscillate at empty
-ok 120 - shield upkeep contention: shield and jets share one pool and do not oscillate at empty
+ok 122 - shield upkeep contention: shield and jets share one pool and do not oscillate at empty
   ---
-  duration_ms: 2.774
+  duration_ms: 2.784125
   type: 'test'
   ...
 # Subtest: shield self-blast bypass and lockout: own blast ignores shield and depletion locks reactivation
-ok 121 - shield self-blast bypass and lockout: own blast ignores shield and depletion locks reactivation
+ok 123 - shield self-blast bypass and lockout: own blast ignores shield and depletion locks reactivation
   ---
-  duration_ms: 1.053
+  duration_ms: 0.889375
   type: 'test'
   ...
 # Subtest: shield legality: a light suit cannot toggle the shield
-ok 122 - shield legality: a light suit cannot toggle the shield
+ok 124 - shield legality: a light suit cannot toggle the shield
   ---
-  duration_ms: 0.134583
+  duration_ms: 0.081834
   type: 'test'
   ...
 # Subtest: repair and medical fire with no target spends nothing
-ok 123 - repair and medical fire with no target spends nothing
+ok 125 - repair and medical fire with no target spends nothing
   ---
-  duration_ms: 0.642291
+  duration_ms: 0.736417
   type: 'test'
   ...
 # Subtest: render cadence: 30/60/144 Hz with all four weapons and shield match
-ok 124 - render cadence: 30/60/144 Hz with all four weapons and shield match
+ok 126 - render cadence: 30/60/144 Hz with all four weapons and shield match
   ---
-  duration_ms: 27.056291
+  duration_ms: 27.359125
   type: 'test'
   ...
-1..124
-# tests 124
+1..126
+# tests 126
 # suites 0
-# pass 124
+# pass 126
 # fail 0
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 283.292959
+# duration_ms 292.267083
+
 ```
+
+## Git
+
+The commit was not created. `git add` of the six paths failed before anything was staged, and it was not retried:
+
+```
+fatal: Unable to create '/Users/llm/projects/longfeud/.git/worktrees/longfeud-lf-ui1/index.lock': Operation not permitted
+```
+
+Working tree still holds this revision on `peon/lf-ui1`, on top of `0e9f61e`. No push. No branch switch.
