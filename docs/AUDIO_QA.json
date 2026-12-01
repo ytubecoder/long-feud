@@ -50,9 +50,60 @@
     "subjective_listening": false,
     "complete_game_mix_playtest": false
   },
+  "equipment_v1": {
+    "date": "2026-12-02",
+    "directory": "public/audio/equipment-v1",
+    "wav_count": 22,
+    "total_bytes": 827528,
+    "duration_seconds": 8.61,
+    "sample_rate": 48000,
+    "channels": 1,
+    "bits_per_sample": 16,
+    "numpy_version": "2.4.6",
+    "seed": 20261202,
+    "generator": "tools/generate-equipment-audio.py",
+    "reproduced_hashes_match": true,
+    "signal_checks": "format, finite signal, sample headroom, DC, one-shot endpoints and loop boundary checks passed",
+    "loop_seams_dbfs": {
+      "drain-loop": -90.309
+    },
+    "loop_seams_exact_zero": {
+      "drain-loop": false
+    },
+    "licensed_song_slot": {
+      "id": "laser-finder-haddaway-cue",
+      "status": "missing",
+      "path": null,
+      "licence": null,
+      "placeholder": "laser-finder-sting"
+    },
+    "reused_existing_cues": [
+      {"event": "pack_deployed", "cue": "flag-pickup", "pack": "audio/v1"},
+      {"event": "pack_deploy_rejected", "cue": "impact", "pack": "audio/v1"}
+    ],
+    "events_with_no_cue": ["energy_disrupted", "ray_fired", "mine_triggered", "laser_finder_activated"],
+    "subjective_listening": "Not performed. A human must still listen on headphones and speakers.",
+    "browser_mix_playtest": false,
+    "human_listening_checks": [
+      "On headphones and on speakers, blaster, plasma, rifle, grenade and mine cues stay distinct over ski and jet layers.",
+      "Ten seconds of blaster fire does not pile up.",
+      "The lance hum starts, dulls when starved, and stops cleanly. Pause, mute, reset and tab hide stop it with no stop flourish.",
+      "The finder sting plays once, stays silent for 15 seconds, respects mute, and is not the licensed song.",
+      "Veil on, off and depleted are distinct. Beacon place and remove are distinct. Patch and crate are distinct.",
+      "Pack deploy uses the existing flag-pickup cue. Pack reject uses the existing short impact cue."
+    ]
+  },
   "standalone": {
-    "embedded_wav_count": 11,
+    "embedded_wav_count": 33,
     "byte_for_byte_matches": true,
-    "external_wav_paths": 0
+    "external_wav_paths": 0,
+    "verified": "2026-12-02",
+    "v1_embedded_wav_count": 11,
+    "equipment_v1_embedded_wav_count": 22,
+    "movement_pack_record_2026_12_01": {
+      "embedded_wav_count": 11,
+      "byte_for_byte_matches": true,
+      "external_wav_paths": 0
+    }
   }
 }

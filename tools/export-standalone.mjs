@@ -51,7 +51,7 @@ const result = await build({
     setup(builder) {
       builder.onLoad({filter: /[\\/]audio\.js$/}, async ({path: filename}) => {
         const source = await readFile(filename, 'utf8');
-        const contents = await replaceAsync(source, /(['"])(\.\/audio\/v1\/[^'"]+\.wav)\1/g, async match => JSON.stringify(await embedAsset(match[2])));
+        const contents = await replaceAsync(source, /(['"])(\.\/audio\/(?:v1|equipment-v1)\/[^'"]+\.wav)\1/g, async match => JSON.stringify(await embedAsset(match[2])));
         return {contents, loader: 'js', resolveDir: path.dirname(filename)};
       });
     },
