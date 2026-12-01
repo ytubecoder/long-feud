@@ -55,7 +55,8 @@ test('packs: catalogue lists eleven packs and excludes repair', () => {
   assert.equal(ammoCapacity('grenade', 'light', 'ammo'), 15);
   assert.equal(ammoCapacity('mortar', 'heavy', 'ammo'), 12);
   assert.equal(ammoCapacity('mortar', 'light', 'ammo'), 0);
-  assert.equal(ammoCapacity('plasma', 'light', 'ammo'), 0);
+  // Plasma exists since the arsenal merge: 30 base + 20 Ammo Pack bonus (plan section 3.3).
+  assert.equal(ammoCapacity('plasma', 'light', 'ammo'), 50);
   assert.equal(ammoCapacity('disc', 'light', 'energy'), 15);
 });
 

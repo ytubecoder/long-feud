@@ -51,8 +51,19 @@ export function clearAttempt(player, game, suit = player?.armourId || 'light') {
   grantSpawnHand(fresh);
   for (const key of Object.keys(player)) if (!(key in fresh)) delete player[key];
   Object.assign(player, fresh);
+  player.drainBeam = { state: 'idle', targetId: null, startedTick: -1 };
+  player.lastDisruptedTick = -1;
+  player.firing = false;
+  player.lanceLockTick = -1;
   resetGame(game);
   return player;
+}
+
+function lanceBusy(actor, game) {
+  if (!actor) return false;
+  const state = actor.drainBeam?.state;
+  if (state === 'active' || state === 'starved') return true;
+  return actor.lanceLockTick === game.tick;
 }
 
 function frozen(game, player) {
@@ -124,8 +135,18 @@ export function stepSimulation(game, player, input = {}, dt = FIXED_DT) {
   if (!frozen(game, player)) endCombatTick(game, player, dt, { start, end: player.position });
   const jetHeld = Boolean(input.jet);
   const shieldBusy = player.shieldActive || game.shieldAbsorbed;
-  if (!jetHeld && !shieldBusy && player.alive !== false && game.phase !== 'failed' && game.phase !== 'complete') {
+  if (!jetHeld && !shieldBusy && !lanceBusy(player, game) && player.alive !== false && game.phase !== 'failed' && game.phase !== 'complete') {
     player.energy = Math.min(1, player.energy + rechargeRate(armour, player.pack) * dt);
+  }
+  if (game.phase !== 'failed' && game.phase !== 'complete') {
+    for (const actor of game.actors || []) {
+      if (!actor || actor === player || actor.alive === false) continue;
+      const actorJet = Boolean(actor.control?.jet);
+      const actorShield = Boolean(actor.shieldActive || actor.absorbedThisTick);
+      if (actorJet || actorShield || lanceBusy(actor, game)) continue;
+      const actorArmour = ARMOURS[actor.armourId] || ARMOURS.light;
+      actor.energy = Math.min(1, (actor.energy || 0) + rechargeRate(actorArmour, actor.pack) * dt);
+    }
   }
   if (!frozen(game, player)) applyObjectives(game, player, start, dt);
   releaseChargeOnFreeze(game, player);

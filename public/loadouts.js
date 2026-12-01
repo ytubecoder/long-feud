@@ -7,8 +7,14 @@ import {
 } from './weapons.js';
 import { PACKS, createPackRegistry, isPackAvailable } from './packs.js';
 
-/** Six held-item ids. Mortar is heavy-only; the other five are universal. */
-export const HELD_ITEMS = Object.freeze(['disc', 'chaingun', 'grenade', 'repair', 'medical', 'mortar']);
+/**
+ * Held-item ids. Mortar is heavy-only. The laser rifle is light-only and needs
+ * an Energy pack. Unreleased arsenal rows are legal in code-built presets.
+ */
+export const HELD_ITEMS = Object.freeze([
+  'disc', 'chaingun', 'grenade', 'repair', 'medical', 'mortar',
+  'blaster', 'plasma', 'laserRifle', 'drainLance',
+]);
 
 function filledItems(slots) {
   if (!Array.isArray(slots)) return [];
@@ -26,18 +32,24 @@ export function validateLoadout(suitId, loadout = {}, registry = null) {
   if (items.length > suit.slots) {
     return { ok: false, reason: 'over_capacity', capacity: suit.slots, count: items.length };
   }
+  const pack = loadout.pack || loadout.packId || 'energy';
   const seen = new Set();
   for (const id of items) {
     if (seen.has(id)) return { ok: false, reason: 'duplicate', itemId: id };
     seen.add(id);
     const item = WEAPONS[id];
     if (!item) return { ok: false, reason: 'unknown_item', itemId: id };
+    if (item.requiresSuit && suitId !== item.requiresSuit) {
+      return { ok: false, reason: 'item_requires_light', itemId: id };
+    }
+    if (item.requiresPack && pack !== item.requiresPack) {
+      return { ok: false, reason: 'item_requires_energy_pack', itemId: id };
+    }
     if (!item.suits.includes(suitId)) {
       if (id === 'mortar') return { ok: false, reason: 'mortar_requires_heavy', itemId: id };
       return { ok: false, reason: 'illegal_item', itemId: id };
     }
   }
-  const pack = loadout.pack || loadout.packId || 'energy';
   const packRegistry = registry || createPackRegistry();
   if (pack === 'none') return { ok: false, reason: 'illegal_pack:none', packId: 'none' };
   const spec = PACKS[pack];
@@ -54,6 +66,34 @@ export function validateLoadout(suitId, loadout = {}, registry = null) {
   const medkits = loadout.medkits == null ? 1 : loadout.medkits;
   if (!(medkits === 0 || medkits === 1)) return { ok: false, reason: 'medkit_limit' };
   return { ok: true, reason: '', capacity: suit.slots, count: items.length };
+}
+
+/**
+ * Apply a preset only when it validates. A rejected preset leaves the live
+ * loadout untouched.
+ */
+export function equipLoadout(player, loadout = {}) {
+  const result = validateLoadout(player.armourId, loadout);
+  if (!result.ok) return { ...result, changed: false };
+  const suitId = player.armourId;
+  const items = filledItems(loadout.slots || loadout.items);
+  const slots = Array.from({ length: SUITS[suitId].slots }, (_, index) => items[index] || null);
+  player.slots = slots;
+  player.pack = loadout.pack || loadout.packId || 'energy';
+  if (loadout.medkits != null) player.medkits = loadout.medkits;
+  player.ammo = ammoPools(suitId, slots);
+  if (!player.itemState) player.itemState = {};
+  for (const itemId of slots) {
+    if (itemId && !player.itemState[itemId]) player.itemState[itemId] = { cooldown: 0, shotIndex: 0 };
+  }
+  if (!slots.includes(player.selected)) {
+    const index = slots.findIndex(Boolean);
+    player.selectedIndex = index;
+    player.selected = index >= 0 ? slots[index] : null;
+    player.equipDelay = EQUIP_DELAY;
+    player.spin = 0;
+  }
+  return { ...result, changed: true };
 }
 
 /** Ammunition exists only for equipped items whose suit capacity is positive. */
@@ -126,7 +166,9 @@ export function selectSlot(player, slotNumber) {
   const itemId = player.slots[index];
   const item = WEAPONS[itemId];
   if (!item || !item.suits.includes(player.armourId)) {
-    const reason = itemId === 'mortar' ? 'mortar_requires_heavy' : 'illegal_item';
+    let reason = 'illegal_item';
+    if (item?.requiresSuit && player.armourId !== item.requiresSuit) reason = 'item_requires_light';
+    else if (itemId === 'mortar') reason = 'mortar_requires_heavy';
     return { ok: false, reason, slot: slotNumber, itemId };
   }
   if (player.selectedIndex === index) return { ok: true, reason: '', changed: false, itemId };
