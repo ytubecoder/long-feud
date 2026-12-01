@@ -1,9 +1,9 @@
 /**
  * Pack catalogue and pack state. Pure data: no DOM and no Three.js.
- * Energy and Shield keep the milestone D rules. Ammo, Veil and deployer rows
- * are catalogued here and stay unavailable until their own increments.
+ * Energy and Shield keep the milestone D rules. Veil runs when the registry
+ * sets `sensorsAvailable`. Ammo and deployer rows stay unavailable.
  */
-import { AMMO_CAPACITY } from './weapons.js';
+import { AMMO_CAPACITY, SUITS } from './weapons.js';
 
 /** 1.0 s of lockout is 120 simulation ticks. */
 export const SIM_TICKS_PER_SECOND = 120;
@@ -52,7 +52,7 @@ export const PACKS = Object.freeze({
   veil: definePack({
     id: 'veil', displayName: 'Veil Pack', legalSuits: LIGHT_MEDIUM,
     kind: 'toggle', upkeepPerSecond: 0.08, minActivateEnergy: 0.05,
-    lockoutSeconds: 1, requires: 'sensors',
+    lockoutSeconds: 1, requires: 'sensors', fieldRadius: 18,
   }),
   field_refit: definePack({
     id: 'field_refit', displayName: 'Field Refit Pack', legalSuits: MEDIUM_HEAVY,
@@ -223,6 +223,53 @@ function requestShield(world, actor, tick) {
   return { accepted: true, reason: 'manual', events: [event] };
 }
 
+function veilLockoutTick(tick) {
+  return tick + PACKS.veil.lockoutSeconds * SIM_TICKS_PER_SECOND;
+}
+
+/** Manual and depletion lock the pack. Death and restart do not start a lockout. */
+function stopVeil(actor, tick, reason) {
+  if (actor.pack && typeof actor.pack === 'object') {
+    actor.pack.active = false;
+    if (reason === 'manual' || reason === 'depleted') {
+      actor.pack.lockoutUntilTick = veilLockoutTick(tick);
+    }
+  }
+  if (reason === 'depleted') {
+    return {
+      type: 'veil_depleted', tick, on: false, reason: 'depleted',
+      lockout: PACKS.veil.lockoutSeconds,
+    };
+  }
+  return { type: 'veil_toggled', tick, on: false, reason };
+}
+
+function startVeil(actor, tick) {
+  if (!actor.pack || typeof actor.pack !== 'object') actor.pack = createPackState('veil');
+  actor.pack.active = true;
+  return { type: 'veil_toggled', tick, on: true, reason: 'manual' };
+}
+
+function veilLocked(actor, tick) {
+  return tick < (actor.pack?.lockoutUntilTick || 0);
+}
+
+function requestVeil(world, actor, tick) {
+  if (actor.alive === false) return { accepted: false, reason: 'dead', events: [] };
+  if (isPackActive(actor)) {
+    const event = stopVeil(actor, tick, 'manual');
+    cancelActivationEffects(world, actor);
+    return { accepted: true, reason: 'manual', events: [event] };
+  }
+  if (veilLocked(actor, tick)) return { accepted: false, reason: 'veil_lockout', events: [] };
+  if (!(actor.energy >= PACKS.veil.minActivateEnergy)) {
+    return { accepted: false, reason: 'veil_energy', events: [] };
+  }
+  const event = startVeil(actor, tick);
+  cancelActivationEffects(world, actor);
+  return { accepted: true, reason: 'manual', events: [event] };
+}
+
 /**
  * Q edge for every pack kind. Passive packs, including Energy, accept nothing
  * and emit nothing. Callers that still owe the milestone D `shot_rejected`
@@ -239,7 +286,8 @@ export function requestPackUse(world, actor, tick) {
     return { accepted: false, reason, events: [] };
   }
   if (id === 'shield') return requestShield(world, actor, tick);
-  // Veil and a registered deployer wait for later increments. Consume nothing.
+  if (id === 'veil') return requestVeil(world, actor, tick);
+  // A registered deployer waits for its own increment. Consume nothing.
   return { accepted: false, reason: 'unavailable', events: [] };
 }
 
@@ -249,12 +297,46 @@ export function requestPackUse(world, actor, tick) {
  */
 export function settlePackFunding(actor, paidFraction, tick) {
   const events = [];
-  if (packIdOf(actor) !== 'shield' || !isShieldActive(actor)) return { switchedOff: false, events };
+  const id = packIdOf(actor);
+  // Veil drops only when this tick's paid fraction is short. The partial
+  // debit already happened. A full payment that lands on empty stays up
+  // until the next short tick. No automatic reactivation.
+  if (id === 'veil') {
+    if (!isPackActive(actor) || !(paidFraction < 1 - 1e-12)) return { switchedOff: false, events };
+    events.push(stopVeil(actor, tick, 'depleted'));
+    return { switchedOff: true, events };
+  }
+  if (id !== 'shield' || !isShieldActive(actor)) return { switchedOff: false, events };
   const short = paidFraction < 1 - 1e-12 || actor.energy <= 1e-12;
   if (!short) return { switchedOff: false, events };
   if (actor.energy < 1e-12) actor.energy = 0;
   events.push(stopShield(actor, tick, 'depleted'));
   return { switchedOff: true, events };
+}
+
+/**
+ * Death turns an active Veil off. One `veil_toggled` and nothing else.
+ * A Veil that is already off emits nothing. Lockout is left for restart.
+ */
+export function onPackDeath(actor, tick) {
+  if (packIdOf(actor) !== 'veil' || !isPackActive(actor)) return null;
+  return stopVeil(actor, tick, 'death');
+}
+
+/**
+ * Restart: worn effect off, lockout cleared. No event. Preset replacement
+ * is the caller's job; this only clears the record it is handed.
+ */
+export function onPackRestart(actor) {
+  if (!actor) return null;
+  if (actor.pack && typeof actor.pack === 'object') {
+    actor.pack.active = false;
+    actor.pack.lockoutUntilTick = 0;
+  }
+  if (Object.prototype.hasOwnProperty.call(actor, 'shieldActive')) actor.shieldActive = false;
+  if (Object.prototype.hasOwnProperty.call(actor, 'shieldLockout')) actor.shieldLockout = 0;
+  if (Object.prototype.hasOwnProperty.call(actor, 'shieldDepleted')) actor.shieldDepleted = false;
+  return actor;
 }
 
 /** Hostile Shield absorption. Self blasts must not call this. */
@@ -322,4 +404,87 @@ export function ammoCapacity(itemId, suitId, packId) {
   if (!(base > 0)) return 0;
   const bonus = PACKS[packId]?.ammoBonus?.[itemId] ?? 0;
   return base + bonus;
+}
+
+function actorTeam(actor) {
+  if (typeof actor?.team === 'string') return actor.team;
+  if (typeof actor?.teamId === 'string') return actor.teamId;
+  return '';
+}
+
+function actorFeet(actor) {
+  const feet = actor?.position || actor?.feet || {};
+  return {
+    x: Number.isFinite(feet.x) ? feet.x : 0,
+    y: Number.isFinite(feet.y) ? feet.y : 0,
+    z: Number.isFinite(feet.z) ? feet.z : 0,
+  };
+}
+
+/** Wearer capsule centre: feet + (0, height/2, 0). */
+export function packCapsuleCentre(actor) {
+  const suit = SUITS[actor?.armourId || actor?.suitId] || SUITS.light;
+  const feet = actorFeet(actor);
+  return { x: feet.x, y: feet.y + suit.capsuleHeight / 2, z: feet.z };
+}
+
+function actorOwnerId(actor, index) {
+  if (actor?.id != null && actor.id !== '') return String(actor.id);
+  if (actor?.actorId != null && actor.actorId !== '') return String(actor.actorId);
+  return `actor-${index}`;
+}
+
+function actorsIn(world) {
+  if (Array.isArray(world?.actors)) return world.actors.filter(Boolean);
+  if (world?.player) return [world.player];
+  return [];
+}
+
+function distanceSquared(a, b) {
+  const dx = a.x - b.x;
+  const dy = a.y - b.y;
+  const dz = a.z - b.z;
+  return dx * dx + dy * dy + dz * dz;
+}
+
+/**
+ * Active Veil fields after funding has settled. An off or depleted pack
+ * contributes nothing. Order is owner id, ascending.
+ * `sourceId` is `veil:<ownerId>` so a worn field is distinct from a mast.
+ */
+export function listVeilFields(world) {
+  const fields = [];
+  const actors = actorsIn(world);
+  for (let i = 0; i < actors.length; i++) {
+    const actor = actors[i];
+    if (packIdOf(actor) !== 'veil' || !isPackActive(actor)) continue;
+    const ownerId = actorOwnerId(actor, i);
+    const center = packCapsuleCentre(actor);
+    fields.push({
+      sourceId: `veil:${ownerId}`,
+      ownerId,
+      team: actorTeam(actor),
+      center: { x: center.x, y: center.y, z: center.z },
+      radius: PACKS.veil.fieldRadius,
+    });
+  }
+  fields.sort((a, b) => (a.ownerId < b.ownerId ? -1 : a.ownerId > b.ownerId ? 1 : 0));
+  return fields;
+}
+
+/**
+ * True when `actor` stands in a same-team Veil field and the observer is
+ * hostile. Own-team observers are never blocked. Enemy bodies inside the
+ * sphere are not veiled.
+ */
+export function isActorVeiledFrom(world, actor, observerTeam) {
+  if (!actor) return false;
+  const team = actorTeam(actor);
+  if (observerTeam === team) return false;
+  const centre = packCapsuleCentre(actor);
+  for (const field of listVeilFields(world)) {
+    if (field.team !== team) continue;
+    if (distanceSquared(centre, field.center) <= field.radius * field.radius) return true;
+  }
+  return false;
 }
