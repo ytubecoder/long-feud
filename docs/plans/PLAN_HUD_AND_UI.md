@@ -2,11 +2,15 @@
 
 **Ready for staged coding-agent dispatch — 1 December 2026.** This plan implements [HUD_AND_UI_SPEC.md](../HUD_AND_UI_SPEC.md) and its [event catalog](../hud-ui/EVENT_CATALOG.md). It contains no runtime implementation.
 
+**Presentation revision — 2 December 2026:** follow the [transparency review](../hud-ui/TRANSPARENCY_REVIEW.md) and revised HUD specification §4. Live instruments use crisp foregrounds over light feathered backing; opened surfaces have separate opacity defaults.
+
 ## 1. Authority, start point and release boundary
 
-**Start now with the merged A/B solo game.** The first UI release needs health, shared energy, disc ammunition, Medkit treatment, targets and the existing flag exercise. It does **not** wait for milestone F, the six expansion plans or multiplayer.
+**Start now with the merged solo game.** The first UI release needs health, shared energy, the actual equipped arsenal and pack, Medkit treatment, targets and the existing flag exercise. It does **not** wait for milestone F, the six expansion plans or multiplayer.
 
 [The current audit](../hud-ui/CURRENT_UI_AUDIT.md) inspected gameplay revision `3727faff3b4244391dbc18b6a57266683cd60e45`. Re-read merged code before every dispatch; documentation commits and another coding agent may have advanced the checkout. The baseline already has HP and real explosive damage. Do not reimplement those systems.
+
+**Baseline update checked at `eb058a4`, 2 December 2026:** `public/loadouts.js` now owns equipped slots/validation, the input and HUD expose 1–5 selection and cycling, and chaingun, grenade launcher, Heavy mortar and Shield behavior have merged. Preserve these in UI-0/UI-1; completed UI-6 capabilities no longer wait for the remaining D work. Repair/Medical items are selectable but their use is unsupported. Stations, refit, preset editing and their service/drill UI remain gated. The seam table below records the older audit; reconcile these subsequent additions during UI-0.
 
 Authority remains:
 
@@ -95,7 +99,7 @@ No increment changes terrain, physics, damage, resource allocation, blast impuls
 
 **Allowlist:** `public/ui/state.js`, `public/ui/events.js` (new or reconciled equivalents), `public/main.js` (ingestion/orchestration only), `tests/ui-state.test.mjs`, `tests/ui-events.test.mjs`, `tests/fixtures/ui-fixtures.mjs` (new, test-only).
 
-Build a snapshot from actual player/game data and explicit capabilities. For the baseline, enable exercise, HP, energy, disc and Medkit; keep online, roster, chat, stations, Shield and other weapons disabled. Preserve unknown values as unknown rather than inventing zeros/maxima. Include session identity independent of the resettable simulation tick.
+Build a snapshot from actual player/game data and explicit capabilities. Enable exercise, HP, energy, the merged equipped arsenal, actual pack/Shield state and Medkit. Preserve selection of equipped Repair/Medical items while reporting their unsupported use; do not fabricate readiness or target feedback. Keep online, roster, chat, stations and remaining unimplemented equipment disabled. Preserve unknown values as unknown rather than inventing zeros/maxima. Include session identity independent of the resettable simulation tick.
 
 Assign current solo event IDs once at ingestion, for example session plus committed tick plus event index, then retain those IDs. Multiple ticks in a render frame must all be consumed; render frames with no tick must not mint new events. Ingesting a batch twice must not create a second cue. Separate view state, event history and render-time animation state.
 
@@ -105,17 +109,19 @@ Assign current solo event IDs once at ingestion, for example session plus commit
 
 ### UI-1 — Replace the live exercise layout
 
-**Goal:** build the current-mode composition: grouped HP/energy/movement, selected disc/readiness, independent Medkit, durable flag instruction, run clock and honest results.
+**Goal:** build the current-mode composition: grouped HP/energy/movement, selected item/readiness, equipped slots/pack, independent Medkit, durable flag instruction, run clock and honest results.
 
 **Allowlist:** `public/ui/hud.js` (new), `public/ui/state.js`, `public/main.js` (HUD/result/marker presentation), `public/index.html`, `public/styles.css`, `tests/ui-state.test.mjs`.
 
 Use data from UI-0; cache DOM nodes and update text only when displayed values change. Keep the objective marker's current horizontal-distance convention. Hide markers when blocked by an exclusive menu or when the attempt is complete/failed. Show a persistent carrier chip while carrying; do not depend on pickup history. Build explicit complete and failed result views with actual elapsed time and Restart.
 
-Only DISC and Medkit are exposed at baseline. Do not add inactive slot buttons, fake pack choices or empty multiplayer score panels. Before C, any retained suit-selection behavior must be described as starting a fresh exercise; do not relabel the existing reset as a queued station transaction. Its migration remains milestone C's work.
+Build the live composition without near-opaque enclosing resource/equipment cards. Use full-strength text, icons and meter fills above local feathered backing with an initial 18% peak fading to 0%; small objective/marker/personal-result backing starts at 28%. Selected slots use a 12% light tint plus an underline. Use separate layers for backing and foreground; no parent opacity, backdrop blur or global combat scrim. Active chat, station, scoreboard and dialog treatments follow the specification's independent defaults.
+
+Expose actual equipped slots and supported resources from the merged build. Do not add unequipped placeholder items, fake pack choices or empty multiplayer score panels. Until station refit exists, retained suit-selection behavior must be described as starting a fresh exercise; do not relabel the existing reset as a queued station transaction. Station migration remains milestone C's work.
 
 **Meaningful checks:** carrying snapshot without a pickup event still points home; completion/failure removes the carrier instruction and freezes the actual final time. A lethal self-blast on capture contact displays failure, never success. Zero ammo, zero energy and positive sub-1 HP remain distinct. Switching views must not alter run time, flags, position or inventory.
 
-**Browser gate:** ordinary skiing and disc jump on bright terrain; low resources; pickup and return; complete/failed views; no permanent panel covers the next landing slope or aim point. Record the real browser/viewport, not just the documentation mockup.
+**Browser gate:** ordinary skiing and disc jump on bright, dark and visually busy terrain; low resources; pickup and return; complete/failed views. Confirm the world remains visible between and through the local instrument backings without losing essential text or meter contrast. No permanent panel covers the next landing slope or aim point. Record the real browser/viewport, not just the documentation mockup.
 
 ### UI-2 — Route notifications and accepted feedback
 
@@ -139,9 +145,9 @@ Use the catalog's solo pause clock policy. Clear all transient IDs, queues and s
 
 Implement current gameplay/menu/dead/error modes. Define later mode contracts without shipping nonfunctional controls. Clear held movement/fire/jet and pending jump/Medkit edges on exclusive transitions. Set the mode before releasing pointer lock so its change callback cannot reopen or double-toggle a menu. Resume through the expected user gesture; the closing click must be consumed.
 
-Ignore gameplay shortcuts when an input, select, button or editable element owns focus; this includes the current inactive-state R handler. Keep browser/system shortcuts intact. Help and prompts read the active binding map. Support existing touch controls and their pointer-cancel paths. Add scale/text/safe-area, contrast/palette, reticle, reduced-motion/flash and available audio settings with validated persistence and reset. Do not show nonexistent audio buses or implement toggle skiing as an incidental layout change.
+Ignore gameplay shortcuts when an input, select, button or editable element owns focus; this includes the current inactive-state R handler. Keep browser/system shortcuts intact. Help and prompts read the active binding map. Support existing touch controls and their pointer-cancel paths. Add scale/text/safe-area, contrast/palette, reticle, reduced-motion/flash and available audio settings with validated persistence and reset. Add a live HUD background-opacity slider from 0–60%, default 18%; small badges derive the value plus 10 percentage points, capped at 80%. Keep active chat, station, scoreboard and dialog opacity independent. High contrast overrides local backing to 95% and restores the stored slider value when disabled. Do not show nonexistent audio buses or implement toggle skiing as an incidental layout change.
 
-**Meaningful checks:** open menu while moving/firing/jetting, then close and verify an empty gameplay sample until fresh input; held keys, repeat events, lost pointer capture, blur, WebGL failure and pointer-lock denial. R typed into a future editable field cannot restart; Space on a focused button cannot jump. Test missing/denied storage, malformed/outdated preference records and safe reset without altering gameplay.
+**Meaningful checks:** open menu while moving/firing/jetting, then close and verify an empty gameplay sample until fresh input; held keys, repeat events, lost pointer capture, blur, WebGL failure and pointer-lock denial. R typed into a future editable field cannot restart; Space on a focused button cannot jump. Test missing/denied storage, malformed/outdated preference records and safe reset without altering gameplay. Check invalid opacity values are bounded, changing backing leaves foreground unchanged, modal values stay independent, and high-contrast on/off restores the prior saved live value.
 
 **Browser gate:** keyboard-only start/pause/settings/back/restart, visible focus and focus return; pointer-lock fallback; touch hold/release/cancel; no audio loop survives an exclusive transition. Run UI-10 for the first release.
 
@@ -177,7 +183,7 @@ Expose a clearly labelled drill entry that ends the current attempt and starts i
 
 **Allowlist:** `public/ui/state.js`, `public/ui/hud.js`, `public/ui/loadouts.js`, `public/ui/events.js`, `public/main.js`, `public/input.js` (existing selection/pack actions and touch only), `public/index.html`, `public/styles.css`, `tests/ui-equipment.test.mjs` (new).
 
-Render the actual ordered occupied held slots and separate Medkit/pack. Keys 1–5 select slots only after the C migration; empty/incompatible slots do not fire or switch class. Use registry names and owning readiness helpers; do not infer ammo semantics from a weapon icon. Repair/Medical use ENERGY and actual target validity. Shield reads the single shared pool, activation and lockout; Energy remains passive. Mortar/Shield legality stays in the validator.
+Render the actual ordered occupied held slots and separate Medkit/pack. Preserve the merged 1–5 slot-selection behavior; empty/incompatible slots do not fire or switch class. Use registry names and owning readiness helpers; do not infer ammo semantics from a weapon icon. Once their use is implemented, Repair/Medical show ENERGY and actual target validity. Shield reads the single shared pool, activation and lockout; Energy remains passive. Mortar/Shield legality stays in the validator.
 
 **Meaningful checks:** selection retained or changed according to a real refit; removed slots disappear; zero ammo versus cooldown versus energy starvation; self-blast bypasses Shield without a fake absorption tick; confirmed Shield diversion can leave HP unchanged while energy decreases. Medkit counts remain independent of tools. An invalid Medical target cannot imply healing occurred.
 
@@ -232,7 +238,7 @@ Implement visible TEAM/ALL/SYSTEM channels, bounded history, draft cancellation 
 
 **Allowlist:** already-created presentation modules; `public/input.js` for demonstrated input faults; `public/index.html`, `public/styles.css`, `public/main.js` presentation wiring; `public/standalone.html` by generation; `tools/export-standalone.mjs` only for a demonstrated new local-asset integration need; `README.md` controls; shared evidence paths above. No new runtime feature enters during polish.
 
-Check real gameplay at 1280×720, 1920×1080, 3440×1440 and 1024×768; test 200% text, safe-area extremes and long labels. Essential resources/objective state must remain visible; optional feed detail collapses before aim or primary controls are covered. Validate the HUD specification's text-height and contrast targets against bright slopes and dark outposts, including high-contrast mode. Do not claim compliance from CSS values alone.
+Check real gameplay at 1280×720, 1920×1080, 3440×1440 and 1024×768; test 200% text, safe-area extremes and long labels. Essential resources/objective state must remain visible; optional feed detail collapses before aim or primary controls are covered. Validate the HUD specification's text-height and contrast targets against bright slopes, dark outposts and visually busy moving scenes. Compare the default 18% feathered live backing, 0%/60% slider endpoints and 95% high-contrast override; confirm crisp unchanged foreground, visible selected-slot underlines, no blur, and restored saved opacity after leaving high contrast. Check scoreboard visibility through its local 65% panel with no outside scrim, separately from a menu/dialog's 90% surface and 12% outside scrim. Treat percentages as provisional tuning until this pass, not as evidence of readability. Do not claim compliance from CSS values alone.
 
 Exercise reduced motion, restrained flashes, muted sound, status narration, keyboard focus and touch targets of at least 44 CSS px. Announcements report consequential changes, not every speed/HP tick. Preserve non-WebGL navigation and clear recovery errors. Test actual touch hardware where available; label emulation and listening/device limitations explicitly.
 

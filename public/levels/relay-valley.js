@@ -35,6 +35,13 @@ export const bands = Object.freeze({
 const homeFlag = Object.freeze({ x: -900, z: 0 });
 const homeSpawn = Object.freeze({ x: -934, z: 20 });
 const homeBuilding = Object.freeze({ minX: -978, maxX: -906, minZ: 6, maxZ: 40 });
+/**
+ * Service bay anchor: centre of the bay's open front edge, on the flat apron
+ * pad south of the flag lane and on the enemy side of the stand, clear of the
+ * spawn-to-flag line. The bay extends 8 m behind it (away from the lane) and
+ * opens toward the lane. Read by public/world-layout.js.
+ */
+const homeBay = Object.freeze({ x: -888, z: -14 });
 
 function halfTurnPoint(point) {
   const z = -point.z;
@@ -55,19 +62,22 @@ function lookYaw(from, to) {
   return Math.atan2(-(to.x - from.x), -(to.z - from.z));
 }
 
-function baseRecord(flag, spawn, building, apronRadius) {
+function baseRecord(flag, spawn, building, apronRadius, bay) {
   return Object.freeze({
     flag: Object.freeze({ x: flag.x, z: flag.z }),
     apron: Object.freeze({ x: flag.x, z: flag.z, radius: apronRadius }),
     spawn: Object.freeze({ x: spawn.x, z: spawn.z }),
     facing: lookYaw(spawn, flag),
     building: Object.freeze({ ...building }),
+    bay: Object.freeze({ x: bay.x, z: bay.z, facing: lookYaw(bay, flag) }),
   });
 }
 
 export const bases = Object.freeze({
-  home: baseRecord(homeFlag, homeSpawn, homeBuilding, 19),
-  enemy: baseRecord(halfTurnPoint(homeFlag), halfTurnPoint(homeSpawn), halfTurnBox(homeBuilding), 19),
+  home: baseRecord(homeFlag, homeSpawn, homeBuilding, 19, homeBay),
+  enemy: baseRecord(
+    halfTurnPoint(homeFlag), halfTurnPoint(homeSpawn), halfTurnBox(homeBuilding), 19, halfTurnPoint(homeBay),
+  ),
 });
 
 /** Contested ground between the bowls and the saddle. Heights come from the heightfield. */

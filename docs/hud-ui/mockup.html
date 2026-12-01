@@ -10,7 +10,7 @@
 <body>
 <div id="long-feud-hud-review">
   <style>
-    #long-feud-hud-review{--ink:#f1f5f4;--quiet:#c4ced0;--panel:#101d26;--line:#485862;--cyan:#9ce9e4;--amber:#ffd49a;--danger:#ffb2a8;font-family:Arial,Helvetica,sans-serif;color:var(--ink);width:100%;font-size:16px;line-height:1.35;color-scheme:dark}
+    #long-feud-hud-review{--ink:#f1f5f4;--quiet:#d5dfe1;--panel:#101d26;--line:#485862;--cyan:#9ce9e4;--amber:#ffd49a;--danger:#ffb2a8;--hud-backing:.18;--hud-active:min(.8,calc(var(--hud-backing) + .1));--hud-shadow:0 1px 2px #02070c,0 0 4px #02070cd9;font-family:Arial,Helvetica,sans-serif;color:var(--ink);width:100%;font-size:16px;line-height:1.35;color-scheme:dark}
     #long-feud-hud-review *{box-sizing:border-box}
     #long-feud-hud-review [hidden]{display:none!important}
     #long-feud-hud-review button,#long-feud-hud-review select,#long-feud-hud-review input{font:inherit;color:var(--ink);background:#172934;border:1px solid #60747d;border-radius:3px;padding:9px 12px;min-height:42px}
@@ -23,11 +23,11 @@
     #long-feud-hud-review .review-toolbar label{display:flex;align-items:center;gap:9px;font-size:14px;flex-wrap:wrap}
     #long-feud-hud-review .review-toolbar select{max-width:100%;font-size:15px}
     #long-feud-hud-review .arena{height:clamp(570px,56.25vw,950px);position:relative;overflow:hidden;background:#394550 url('../../public/art/images/07-reading-the-descent-v1.png') center center/cover no-repeat}
-    #long-feud-hud-review .hud-core{position:absolute;inset:24px;max-width:1560px;margin:auto}
-    #long-feud-hud-review .mode-stamp{position:absolute;left:0;top:0;background:#101d26e8;padding:10px 13px;font-size:13px;letter-spacing:.1em}
+    #long-feud-hud-review .hud-core{position:absolute;inset:24px;max-width:1560px;margin:auto;text-shadow:var(--hud-shadow)}
+    #long-feud-hud-review .mode-stamp{position:absolute;left:0;top:0;background:linear-gradient(90deg,rgb(8 18 27 / var(--hud-backing)),transparent);padding:10px 13px;font-size:13px;letter-spacing:.1em}
     #long-feud-hud-review .mode-stamp strong{display:block;font-size:16px;letter-spacing:.035em}
-    #long-feud-hud-review .game-menu{position:absolute;top:0;right:0;font-size:14px}
-    #long-feud-hud-review .match-strip{position:absolute;top:0;left:50%;transform:translateX(-50%);display:grid;grid-template-columns:115px 104px 115px;align-items:stretch;gap:2px;background:#101d26ed;padding:10px 12px}
+    #long-feud-hud-review .game-menu{position:absolute;top:0;right:0;font-size:14px;background:rgb(8 18 27 / var(--hud-active));border-color:#d5dfe142;text-shadow:var(--hud-shadow)}
+    #long-feud-hud-review .match-strip{position:absolute;top:0;left:50%;transform:translateX(-50%);display:grid;grid-template-columns:115px 104px 115px;align-items:stretch;gap:2px;background:linear-gradient(90deg,transparent,rgb(8 18 27 / var(--hud-backing)),transparent);padding:10px 12px}
     #long-feud-hud-review .team{display:grid;grid-template-columns:1fr auto;align-items:center;gap:1px 8px;font-size:12px;letter-spacing:.04em}
     #long-feud-hud-review .team strong{font-size:30px;font-weight:500;grid-row:span 2}
     #long-feud-hud-review .team small{font-size:12px;font-weight:600}
@@ -35,31 +35,32 @@
     #long-feud-hud-review .enemy{color:var(--amber)}
     #long-feud-hud-review .clock{text-align:center;font-size:26px;font-variant-numeric:tabular-nums;align-self:center}
     #long-feud-hud-review .clock small{display:block;font-size:11px;letter-spacing:.08em;color:var(--quiet)}
-    #long-feud-hud-review .exercise-strip{position:absolute;top:0;left:50%;transform:translateX(-50%);background:#101d26ed;padding:10px 20px;text-align:center}
+    #long-feud-hud-review .exercise-strip{position:absolute;top:0;left:50%;transform:translateX(-50%);background:linear-gradient(90deg,transparent,rgb(8 18 27 / var(--hud-backing)),transparent);padding:10px 20px;text-align:center}
     #long-feud-hud-review .exercise-strip span{font-size:12px;letter-spacing:.12em;color:var(--quiet)}
     #long-feud-hud-review .exercise-strip strong{display:block;font-size:25px;font-weight:500;font-variant-numeric:tabular-nums}
-    #long-feud-hud-review .objective{position:absolute;top:94px;left:50%;transform:translateX(-50%);text-align:center;max-width:70%;width:max-content;padding:10px 17px;background:#101d26ef}
+    #long-feud-hud-review .objective{position:absolute;top:94px;left:50%;transform:translateX(-50%);text-align:center;max-width:70%;width:max-content;padding:10px 17px;background:linear-gradient(90deg,transparent,rgb(8 18 27 / var(--hud-active)) 25%,rgb(8 18 27 / var(--hud-active)) 75%,transparent)}
     #long-feud-hud-review .objective strong{display:block;font-size:17px;font-weight:600;letter-spacing:.035em;color:var(--amber)}
     #long-feud-hud-review .objective small{display:block;font-size:14px;margin-top:3px;color:var(--ink)}
     #long-feud-hud-review .world-marker{position:absolute;left:63%;top:38%;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:14px;text-shadow:0 2px 4px #071019}
     #long-feud-hud-review .marker-shape{width:19px;height:19px;border:2px solid currentColor;transform:rotate(45deg);margin-bottom:4px;background:#101d2640}
-    #long-feud-hud-review .world-marker span:last-child{padding:3px 7px;background:#101d26de}
+    #long-feud-hud-review .world-marker span:last-child{padding:3px 7px;background:rgb(8 18 27 / var(--hud-active))}
     #long-feud-hud-review .aim{position:absolute;width:24px;height:24px;left:50%;top:50%;transform:translate(-50%,-50%);filter:drop-shadow(0 1px 2px #000)}
     #long-feud-hud-review .aim::before,#long-feud-hud-review .aim::after{content:"";position:absolute;background:#f5fffb}
     #long-feud-hud-review .aim::before{width:24px;height:2px;top:11px;left:0}
     #long-feud-hud-review .aim::after{height:24px;width:2px;left:11px;top:0}
     #long-feud-hud-review .hit{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:48px;color:var(--amber);line-height:1;text-shadow:0 1px 4px #000}
-    #long-feud-hud-review .local-result{position:absolute;left:50%;top:58%;transform:translateX(-50%);background:#101d26e8;padding:7px 13px;text-align:center;font-size:18px;width:max-content;max-width:55%}
+    #long-feud-hud-review .local-result{position:absolute;left:50%;top:58%;transform:translateX(-50%);background:rgb(8 18 27 / var(--hud-active));padding:7px 13px;text-align:center;font-size:18px;width:max-content;max-width:55%}
     #long-feud-hud-review .feed{position:absolute;right:0;top:150px;width:244px;display:grid;gap:5px;font-size:13px}
-    #long-feud-hud-review .feed div{background:#101d26e8;padding:7px 9px}
+    #long-feud-hud-review .feed div{background:linear-gradient(90deg,transparent,rgb(8 18 27 / var(--hud-backing)));padding:7px 9px}
     #long-feud-hud-review .feed span{color:var(--quiet);font-size:12px}
-    #long-feud-hud-review .chat{position:absolute;left:0;bottom:238px;width:330px;background:#101d26eb;padding:9px 12px;font-size:14px}
+    #long-feud-hud-review .chat{position:absolute;left:0;bottom:238px;width:330px;background:transparent;padding:9px 12px;font-size:14px}
     #long-feud-hud-review .chat-history{display:grid;gap:5px;overflow-wrap:anywhere}
+    #long-feud-hud-review .chat-history>div{width:fit-content;max-width:100%;background:linear-gradient(90deg,rgb(8 18 27 / var(--hud-backing)),transparent);padding:3px 5px}
     #long-feud-hud-review .chat-channel{color:var(--cyan);font-size:12px;margin-right:6px}
     #long-feud-hud-review .chat form{display:flex;gap:6px;margin-top:9px}
-    #long-feud-hud-review .chat input{min-width:0;width:100%;font-size:16px}
-    #long-feud-hud-review .chat button{font-size:13px;padding:8px}
-    #long-feud-hud-review .vitals{position:absolute;left:0;bottom:0;width:304px;padding:14px 16px;background:#101d26ef}
+    #long-feud-hud-review .chat input{min-width:0;width:100%;font-size:16px;background:rgb(8 18 27 / .6)}
+    #long-feud-hud-review .chat button{font-size:13px;padding:8px;background:rgb(8 18 27 / .6)}
+    #long-feud-hud-review .vitals{position:absolute;left:0;bottom:0;width:304px;padding:14px 16px;background:radial-gradient(ellipse at 25% 65%,rgb(8 18 27 / var(--hud-backing)),transparent 80%)}
     #long-feud-hud-review .vitals-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:12px}
     #long-feud-hud-review .suit{font-size:13px;letter-spacing:.05em}
     #long-feud-hud-review .suit strong{display:block;font-size:17px;font-weight:500}
@@ -70,53 +71,58 @@
     #long-feud-hud-review .resource-row{display:flex;justify-content:space-between;align-items:baseline;margin-top:9px;margin-bottom:5px;font-size:14px}
     #long-feud-hud-review .resource-row strong{font-size:21px;font-weight:500;font-variant-numeric:tabular-nums}
     #long-feud-hud-review .resource-row small{font-size:12px;margin-left:6px;color:var(--danger)}
-    #long-feud-hud-review .track{height:7px;background:#495963;overflow:hidden}
+    #long-feud-hud-review .track{height:7px;background:rgb(8 18 27 / .5);overflow:hidden}
     #long-feud-hud-review .fill{height:100%;background:var(--ink)}
     #long-feud-hud-review .energy-fill{background:var(--cyan)}
     #long-feud-hud-review .critical{color:var(--danger)}
     #long-feud-hud-review .critical .fill{background:var(--danger)}
     #long-feud-hud-review .pack{font-size:12px;margin-top:11px;color:var(--quiet);letter-spacing:.04em}
-    #long-feud-hud-review .equipment{position:absolute;right:0;bottom:0;width:288px;background:#101d26ef;padding:14px 15px}
+    #long-feud-hud-review .equipment{position:absolute;right:0;bottom:0;width:288px;background:radial-gradient(ellipse at 75% 65%,rgb(8 18 27 / var(--hud-backing)),transparent 80%);padding:14px 15px}
     #long-feud-hud-review .selected-item{display:flex;align-items:center;justify-content:space-between;gap:12px}
     #long-feud-hud-review .selected-item strong{display:block;font-size:20px;font-weight:500}
     #long-feud-hud-review .selected-item small{font-size:11px;color:var(--cyan);letter-spacing:.08em}
     #long-feud-hud-review .ammo{font-size:34px;line-height:1;font-variant-numeric:tabular-nums}
     #long-feud-hud-review .ammo small{display:block;font-size:11px;text-align:right;color:var(--quiet)}
     #long-feud-hud-review .slots{display:flex;gap:4px;margin:13px 0 10px}
-    #long-feud-hud-review .slot{flex:1;min-width:0;background:#253844;padding:6px 3px;text-align:center;font-size:11px;color:var(--quiet)}
+    #long-feud-hud-review .slot{flex:1;min-width:0;background:transparent;border-bottom:2px solid transparent;padding:6px 3px;text-align:center;font-size:11px;color:var(--quiet)}
     #long-feud-hud-review .slot strong{display:block;font-size:16px;font-weight:500}
-    #long-feud-hud-review .slot.selected{background:#d5eae8;color:#14232b}
+    #long-feud-hud-review .slot.selected{background:rgb(182 236 231 / .12);border-bottom-color:var(--cyan);color:var(--ink)}
     #long-feud-hud-review .utilities{display:flex;flex-wrap:wrap;gap:8px 12px;font-size:12px;color:var(--quiet)}
     #long-feud-hud-review .utility strong{font-size:16px;font-weight:500;color:var(--ink)}
     #long-feud-hud-review .recovery{margin-top:9px;font-size:12px;color:var(--amber)}
-    #long-feud-hud-review .station{position:absolute;bottom:24px;left:50%;transform:translateX(-50%);background:#101d26f5;padding:15px 18px;width:340px;max-width:80%;text-align:center}
+    #long-feud-hud-review .station{position:absolute;bottom:24px;left:50%;transform:translateX(-50%);background:rgb(8 18 27 / .5);padding:15px 18px;width:340px;max-width:80%;text-align:center}
     #long-feud-hud-review .station h3{font-size:17px;font-weight:500;margin:0 0 8px}
     #long-feud-hud-review .station p{font-size:13px;margin:6px 0 12px;color:var(--quiet)}
-    #long-feud-hud-review .station button{width:100%;background:#244348;border-color:var(--cyan)}
+    #long-feud-hud-review .station button{width:100%;background:rgb(36 67 72 / .25);border-color:var(--cyan);text-shadow:var(--hud-shadow)}
     #long-feud-hud-review .refit-track{margin-top:9px}
     #long-feud-hud-review .refit-fill{width:0;background:var(--cyan)}
-    #long-feud-hud-review .run-detail{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);padding:6px 12px;background:#101d26ed;font-size:12px;color:var(--quiet);text-align:center}
-    #long-feud-hud-review .overlay{position:absolute;inset:0;z-index:5;background:#09111cd9;display:grid;place-items:center;padding:24px}
-    #long-feud-hud-review .dialog{background:#13232d;padding:28px;width:440px;max-width:100%;box-shadow:0 14px 50px #0008}
+    #long-feud-hud-review .run-detail{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);padding:6px 12px;background:linear-gradient(90deg,transparent,rgb(8 18 27 / var(--hud-backing)),transparent);font-size:12px;color:var(--quiet);text-align:center}
+    #long-feud-hud-review .overlay{position:absolute;inset:0;z-index:5;background:rgb(9 17 28 / .12);display:grid;place-items:center;padding:24px}
+    #long-feud-hud-review .overlay[data-part="score-overlay"]{background:transparent}
+    #long-feud-hud-review .dialog{background:rgb(19 35 45 / .9);padding:28px;width:440px;max-width:100%;box-shadow:0 14px 50px #0004;text-shadow:var(--hud-shadow)}
     #long-feud-hud-review .dialog h2{font-size:28px;font-weight:500;margin:5px 0 12px}
     #long-feud-hud-review .dialog p{margin:0 0 18px;color:var(--quiet);font-size:16px}
     #long-feud-hud-review .dialog .eyebrow{font-size:12px;letter-spacing:.12em;color:var(--amber)}
     #long-feud-hud-review .dialog-actions{display:flex;gap:10px;flex-wrap:wrap}
-    #long-feud-hud-review .primary-action{background:#cce8e4;color:#102029;border-color:#cce8e4}
+    #long-feud-hud-review .primary-action{background:#cce8e4;color:#102029;border-color:#cce8e4;text-shadow:none}
     #long-feud-hud-review .primary-action:hover{background:#edf9f7}
-    #long-feud-hud-review .score-dialog{width:780px}
+    #long-feud-hud-review .score-dialog{width:780px;background:rgb(8 18 27 / .65);box-shadow:none}
     #long-feud-hud-review .score-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
     #long-feud-hud-review .score-dialog table{width:100%;border-collapse:collapse;font-size:15px;table-layout:fixed;margin-top:16px}
     #long-feud-hud-review .score-dialog th,#long-feud-hud-review .score-dialog td{text-align:right;padding:9px 4px;border-bottom:1px solid #3a4c56;font-variant-numeric:tabular-nums}
     #long-feud-hud-review .score-dialog th:first-child,#long-feud-hud-review .score-dialog td:first-child{text-align:left;width:40%;overflow-wrap:anywhere}
     #long-feud-hud-review .score-dialog th{font-size:12px;color:var(--quiet);font-weight:500}
     #long-feud-hud-review .score-dialog td small{display:block;font-size:12px;color:var(--quiet)}
-    #long-feud-hud-review .score-dialog .you{background:#224047}
+    #long-feud-hud-review .score-dialog .you{background:rgb(156 233 228 / .12)}
     #long-feud-hud-review .score-team td{color:var(--cyan);font-size:13px;font-weight:600}
     #long-feud-hud-review .score-team.away td{color:var(--amber)}
     #long-feud-hud-review .review-footer{background:#101a22;padding:10px 18px;color:var(--quiet);font-size:12px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+    #long-feud-hud-review .backing-setting{margin:0 0 20px}
+    #long-feud-hud-review .backing-setting label{display:flex;justify-content:space-between;gap:12px;font-size:15px}
+    #long-feud-hud-review .backing-setting input{display:block;width:100%;min-height:32px;padding:0;margin:8px 0;background:transparent;border:0;accent-color:var(--cyan)}
+    #long-feud-hud-review .backing-setting small{display:block;color:var(--quiet);font-size:13px}
     #long-feud-hud-review .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-    #long-feud-hud-review[data-contrast="high"] .vitals,#long-feud-hud-review[data-contrast="high"] .equipment,#long-feud-hud-review[data-contrast="high"] .objective,#long-feud-hud-review[data-contrast="high"] .chat,#long-feud-hud-review[data-contrast="high"] .match-strip,#long-feud-hud-review[data-contrast="high"] .station{background:#050b10}
+    #long-feud-hud-review[data-contrast="high"] :is(.mode-stamp,.game-menu,.match-strip,.exercise-strip,.objective,.world-marker span:last-child,.local-result,.feed>div,.chat-history>div,.chat input,.chat button,.vitals,.equipment,.station,.run-detail,.dialog){background:rgb(5 11 16 / .95)}
     @media(max-width:850px){
       #long-feud-hud-review .hud-core{inset:18px}
       #long-feud-hud-review .mode-stamp{font-size:11px;padding:8px}
@@ -242,6 +248,11 @@
       <section class="dialog" aria-label="Example pause menu">
         <div class="eyebrow" data-part="pause-label">MATCH CONTINUES</div><h2>Field menu</h2>
         <p data-part="menu-detail">HUD review · controls are local to this preview.</p>
+        <div class="backing-setting">
+          <label for="lf-hud-backing">HUD background strength <output for="lf-hud-backing" data-part="backing-value">18%</output></label>
+          <input id="lf-hud-backing" type="range" min="0" max="60" step="1" value="18" aria-describedby="lf-backing-hint">
+          <small id="lf-backing-hint" data-part="backing-hint">Adjust the live HUD backing. Text and meters stay crisp.</small>
+        </div>
         <div class="dialog-actions"><button type="button" class="primary-action" data-action="resume">Resume</button><button type="button" data-action="contrast" aria-pressed="false">High contrast</button></div>
       </section>
     </div>
@@ -255,6 +266,7 @@
       const part=name=>root.querySelector('[data-part="'+name+'"]');
       const picker=root.querySelector('#lf-scenario');
       const input=root.querySelector('#lf-chat-message');
+      const backing=root.querySelector('#lf-hud-backing');
       const base={hp:78,max:100,energy:64,speed:142,motion:'SKIING',suit:'LIGHT',ammo:12,medkit:1,objective:'YOU HAVE THE ENEMY FLAG',instruction:'Return to the home outpost',marker:'HOME',distance:'312 m',home:'FLAG HOME',enemy:'WITH YOU',match:true,slots:['DISC','CHAIN','G.L.'],utilities:true,chat:true};
       const scenarios={
         ski:{match:false,ammo:10,objective:'RECOVER THE ENEMY FLAG',instruction:'Enemy outpost · follow the amber marker',marker:'ENEMY FLAG',enemy:'FLAG HOME',slots:['DISC'],utilities:false,chat:false},
@@ -333,8 +345,12 @@
       });
       root.querySelector('[data-action="resume"]').addEventListener('click',()=>{show('menu-overlay',false);if(returnFocus)returnFocus.focus();});
       root.querySelector('[data-action="contrast"]').addEventListener('click',event=>{
-        const on=root.dataset.contrast!=='high';root.dataset.contrast=on?'high':'default';event.currentTarget.setAttribute('aria-pressed',String(on));announce(on?'High contrast backplates enabled.':'Default backplates restored.');
+        const on=root.dataset.contrast!=='high';root.dataset.contrast=on?'high':'default';event.currentTarget.setAttribute('aria-pressed',String(on));backing.disabled=on;
+        text('backing-hint',on?'High contrast uses 95% backing. Your preferred strength is kept.':'Adjust the live HUD backing. Text and meters stay crisp.');
+        announce(on?'High contrast backplates enabled.':'Preferred HUD background strength restored.');
       });
+      backing.addEventListener('input',()=>{root.style.setProperty('--hud-backing',Number(backing.value)/100);text('backing-value',backing.value+'%');});
+      backing.addEventListener('change',()=>announce('HUD background strength '+backing.value+' percent.'));
       root.querySelector('[data-action="close-score"]').addEventListener('click',()=>{render('carry');picker.focus();});
       root.querySelector('[data-action="restart"]').addEventListener('click',()=>{render('ski');picker.focus();});
       root.querySelector('[data-action="refit"]').addEventListener('click',event=>{
