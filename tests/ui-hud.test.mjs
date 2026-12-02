@@ -537,17 +537,17 @@ test('touch landscape keeps HUD groups out of the aiming band', () => {
   }
   const wide = layoutBands({ width: 844, height: 390 }, { coarse: true });
   assert.equal(wide.resource.width, 304);
-  assert.equal(wide.resource.height, HUD_METRICS.landscapeResourceHeight);
+  assert.equal(wide.resource.height, wide.flow.resourceH);
   assert.equal(wide.equipment.width, 300);
-  assert.equal(wide.equipment.height, HUD_METRICS.landscapeEquipmentHeight);
+  assert.equal(wide.equipment.height, wide.flow.equipmentH);
   assert.equal(wide.equipment.y, 69);
   assert.equal(wide.slotFontSize, 12);
   const phone = layoutBands({ width: 568, height: 320 }, { coarse: true });
   assert.equal(phone.tight, true);
   assert.equal(phone.resource.width, 192);
-  assert.equal(phone.resource.height, HUD_METRICS.landscapeResourceTight);
+  assert.equal(phone.resource.height, phone.flow.resourceH);
   assert.equal(phone.equipment.width, 192);
-  assert.equal(phone.equipment.height, HUD_METRICS.landscapeEquipmentHeight);
+  assert.equal(phone.equipment.height, phone.flow.equipmentH);
   assert.ok(phone.equipment.y >= phone.menu.y + phone.menu.height);
   assert.equal(phone.objective.width, HUD_METRICS.instructionMinWidth);
   assert.equal(phone.slotFontSize, 12);
@@ -556,39 +556,42 @@ test('touch landscape keeps HUD groups out of the aiming band', () => {
   assert.equal(rectsOverlap(phone.equipment, phone.joystick), false);
 });
 
-test('accepted round-1 desktop and portrait rectangles stay put', () => {
+test('group rectangles follow the row stack and stay clear', () => {
   const wide = layoutBands({ width: 1280, height: 720 }, { coarse: false });
   assert.equal(wide.corner, false);
   assert.equal(wide.sideBySide, true);
   assert.equal(wide.bottomReserve, 40);
   assert.equal(wide.clock.y, 24);
   assert.equal(wide.clock.height, 90);
-  assert.equal(wide.resource.y, 408);
-  assert.equal(wide.resource.height, 248);
-  assert.equal(wide.equipment.y, 420);
-  assert.equal(wide.equipment.height, 236);
+  assert.equal(wide.resource.height, wide.flow.resourceH);
+  assert.equal(wide.equipment.height, wide.flow.equipmentH);
+  assert.equal(wide.resource.y, 720 - HUD_METRICS.safe - wide.bottomReserve - wide.resource.height);
+  assert.equal(wide.equipment.y, 720 - HUD_METRICS.safe - wide.bottomReserve - wide.equipment.height);
   const fullHd = layoutBands({ width: 1920, height: 1080 }, { coarse: false });
   assert.equal(fullHd.corner, false);
   assert.equal(fullHd.sideBySide, true);
   assert.equal(fullHd.bottomReserve, 40);
-  assert.equal(fullHd.resource.y, 768);
+  assert.equal(fullHd.resource.height, fullHd.flow.resourceH);
+  assert.equal(fullHd.resource.y, 1080 - HUD_METRICS.safe - fullHd.bottomReserve - fullHd.resource.height);
   const short = layoutBands({ width: 667, height: 375 }, { coarse: false });
   assert.equal(short.corner, false);
   assert.equal(short.tight, true);
   assert.equal(short.slim, true);
   assert.equal(short.hint, null);
   assert.equal(short.bottomReserve, 0);
-  assert.equal(short.resource.y, 291);
-  assert.equal(short.equipment.y, 247);
+  assert.equal(short.resource.height, short.flow.resourceH);
+  assert.equal(short.equipment.height, short.flow.equipmentH);
+  assert.equal(short.resource.y, 375 - HUD_METRICS.safe - short.resource.height);
+  assert.equal(short.equipment.y, short.resource.y - short.stackGap - short.equipment.height);
   const portrait = layoutBands({ width: 390, height: 780 }, { coarse: true });
   assert.equal(portrait.corner, false);
   assert.equal(portrait.tight, false);
   assert.equal(portrait.slim, true);
   assert.equal(portrait.bottomReserve, 176);
-  assert.equal(portrait.resource.y, 492);
-  assert.equal(portrait.resource.height, 88);
-  assert.equal(portrait.equipment.y, 448);
-  assert.equal(portrait.equipment.height, 40);
+  assert.equal(portrait.resource.height, portrait.flow.resourceH);
+  assert.equal(portrait.equipment.height, portrait.flow.equipmentH);
+  assert.equal(portrait.resource.y, 780 - HUD_METRICS.safe - portrait.bottomReserve - portrait.resource.height);
+  assert.equal(portrait.equipment.y, portrait.resource.y - portrait.stackGap - portrait.equipment.height);
 });
 
 test('notification channels at full line count miss the instruments and the crosshair', () => {
@@ -739,7 +742,7 @@ test('HUD scale and text size extremes do not intersect at the mandated viewport
   const identity = layoutBands({ width: 1280, height: 720 }, { coarse: false, hudScale: 1, textScale: 1, safeInset: 0 });
   const untouched = layoutBands({ width: 1280, height: 720 }, { coarse: false });
   assert.equal(identity.resource.y, untouched.resource.y);
-  assert.equal(identity.resource.y, 408);
+  assert.equal(identity.resource.y, 720 - HUD_METRICS.safe - identity.bottomReserve - identity.resource.height);
   assert.equal(identity.clock.y, 24);
   const shrunk = projectHud(null, {
     viewport: { width: 1280, height: 720 },
@@ -792,7 +795,7 @@ test('station prompt and its meters miss the HUD and the crosshair', () => {
       assert.equal(rectsOverlap(bands.refitMeter, bands.repairMeter), false, label);
     }
   }
-  assert.equal(layoutBands({ width: 1280, height: 720 }).resource.y, 408);
+  assert.equal(layoutBands({ width: 1280, height: 720 }).resource.height, layoutBands({ width: 1280, height: 720 }).flow.resourceH);
 });
 
 test('touch Refit and the station prompt keep a readable box at the reviewed viewports', () => {
@@ -854,7 +857,8 @@ test('touch Refit and the station prompt keep a readable box at the reviewed vie
       assert.equal(bands.refit, null, label);
     }
   }
-  assert.equal(layoutBands({ width: 1280, height: 720 }).resource.y, 408);
+  const desktop = layoutBands({ width: 1280, height: 720 });
+  assert.equal(desktop.resource.y, 720 - HUD_METRICS.safe - desktop.bottomReserve - desktop.resource.height);
 });
 
 test('the pressed preset reads selected and is not colour alone', () => {

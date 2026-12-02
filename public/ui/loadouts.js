@@ -94,6 +94,17 @@ function suitName(armourId) {
   return SUITS[armourId] ? SUITS[armourId].name : String(armourId || '');
 }
 
+/** Options the validator accepts on this suit. The current illegal value stays in the draft, not in the list. */
+function legalHeldItems(suitId) {
+  return HELD_ITEMS.filter((id) => validateLoadout(suitId, { items: [id], pack: 'energy', medkits: 1 }).ok)
+    .map((id) => ({ id, name: WEAPONS[id].name }));
+}
+
+function legalPacks(suitId) {
+  return Object.keys(PACKS).filter((id) => validateLoadout(suitId, { items: [], pack: id, medkits: 1 }).ok)
+    .map((id) => ({ id, name: PACKS[id].name }));
+}
+
 function itemName(id) {
   if (!id) return 'Empty';
   return WEAPONS[id] ? WEAPONS[id].name : String(id);
@@ -357,8 +368,8 @@ export function editorView(player, book, draft = null) {
       items: showing.items.slice(),
     },
     suits: ['light', 'medium', 'heavy'].map((id) => ({ id, name: SUITS[id].name, slots: SUITS[id].slots })),
-    items: HELD_ITEMS.map((id) => ({ id, name: WEAPONS[id].name })),
-    packs: Object.keys(PACKS).map((id) => ({ id, name: PACKS[id].name })),
+    items: legalHeldItems(showing.armourId),
+    packs: legalPacks(showing.armourId),
     presets: book.list().map((preset) => ({
       id: preset.id,
       name: preset.name,

@@ -335,6 +335,7 @@ function describeItem(id, index, player, snapshot) {
     kind: tool ? 'tool' : (weapon ? 'weapon' : null),
     selected,
     cooldown,
+    equipDelay: selected && equipDelay != null ? equipDelay : 0,
     ready,
     resource,
   };
