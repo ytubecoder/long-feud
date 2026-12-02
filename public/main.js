@@ -181,13 +181,20 @@ function syncReturnButton(){
   const menuOpen=!document.body.classList.contains('playing')&&!document.body.classList.contains('result-open');
   node.hidden=!(menuOpen&&game.mode==='repair-drill');
 }
-function showPauseMenu(){pauseStations(game,[player]);document.body.classList.remove('playing');$('menu-title').innerHTML='Hold your<br><em>ground.</em>';$('start-button').textContent='Resume exercise';$('restart-button').hidden=false;accumulator=0;syncReturnButton();}
+function syncPauseLabels(){
+  const drill=game.mode==='repair-drill';
+  const restart=$('restart-button');
+  if(restart)restart.textContent=drill?'Restart drill':'Restart exercise';
+  return drill;
+}
+function showPauseMenu(){pauseStations(game,[player]);document.body.classList.remove('playing');$('menu-title').innerHTML='Hold your<br><em>ground.</em>';$('start-button').textContent=syncPauseLabels()?'Resume drill':'Resume exercise';$('restart-button').hidden=false;accumulator=0;syncReturnButton();}
 function pause(){input.pause();}
 function restoreBriefing(){
   document.body.classList.remove('result-open');
   $('menu-title').innerHTML='Own the<br><em>momentum.</em>';
   $('menu-description').textContent='Ski the slopes. Pulse your jets over the ridges. Keep enough energy for the journey back.';
   $('start-button').textContent='Enter the valley';
+  $('restart-button').textContent='Restart exercise';
   $('restart-button').hidden=true;
   syncReturnButton();
 }
@@ -255,6 +262,7 @@ function returnToExercise(){
   document.body.classList.remove('result-open');
   $('menu-title').innerHTML='Own the<br><em>momentum.</em>';
   $('start-button').textContent='Enter the valley';
+  $('restart-button').textContent='Restart exercise';
   $('restart-button').hidden=true;
   syncReturnButton();
 }
@@ -424,7 +432,7 @@ window.addEventListener('keydown',(event)=>{
 },true);
 $('start-button').addEventListener('click',(event)=>{closeSettings({focus:false});if(!started||game.phase==='failed'||player.alive===false)restart();resumeStations(game);void sound.start();started=true;document.body.classList.add('playing');input.start(event);accumulator=0;lastTime=performance.now();syncReturnButton();});
 $('pause-button').addEventListener('click',pause);
-$('restart-button').addEventListener('click',()=>{restart();$('menu-title').innerHTML='Own the<br><em>momentum.</em>';$('start-button').textContent='Enter the valley';syncReturnButton();});
+$('restart-button').addEventListener('click',()=>{restart();$('menu-title').innerHTML='Own the<br><em>momentum.</em>';$('start-button').textContent='Enter the valley';syncPauseLabels();syncReturnButton();});
 if($('open-loadout'))$('open-loadout').addEventListener('click',()=>openLoadout());
 if($('open-repair-drill'))$('open-repair-drill').addEventListener('click',(event)=>beginDrill(event));
 if($('return-exercise'))$('return-exercise').addEventListener('click',()=>returnToExercise());

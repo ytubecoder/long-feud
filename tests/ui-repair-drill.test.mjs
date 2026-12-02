@@ -6,13 +6,14 @@ import { createGame, queueDamage, stepSimulation } from '../public/game.js';
 import { createPresetBook } from '../public/presets.js';
 import { queuePreset, restartExercise, startRepairDrill } from '../public/stations.js';
 import { STATION_MAX_HP, STATION_REENABLE_HP } from '../public/world-layout.js';
-import { adaptState } from '../public/ui/state.js';
+import { adaptSnapshot, adaptState } from '../public/ui/state.js';
 import {
   createEventLog, eventChannels, ingestSimulationTick, presentNotice, startSession, visibleNotifications,
 } from '../public/ui/events.js';
 import { stationPrompt } from '../public/ui/loadouts.js';
 import {
-  HUD_METRICS, createHud, layoutBands, projectHud, rectsOverlap, touchControlRects,
+  HUD_METRICS, MEDIUM_SLOT_LABELS, createHud, drillLineWidth, drillObjectiveLine, drillStationInk,
+  drillWrappedLines, layoutBands, projectHud, rectsOverlap, slotRowWidth, touchControlRects,
 } from '../public/ui/hud.js';
 
 const RELEASE = 'Release to recharge';
@@ -82,16 +83,41 @@ function onlineCues(cues) {
   return cues.filter((cue) => cue && (cue.type === 'drill.online' || cue.text === ONLINE));
 }
 
+/** Display rule, written out here so the assertion is not the implementation calling itself. */
+function shownStationHp(hp, maxHp, operational) {
+  if (hp == null) return null;
+  if (maxHp != null && hp >= maxHp - 1e-6) return maxHp;
+  let shown = Math.floor(hp);
+  if (shown < 0) shown = 0;
+  if (operational !== true && shown >= STATION_REENABLE_HP) shown = STATION_REENABLE_HP - 1;
+  return shown;
+}
+
+function stationLine(station, shown) {
+  const max = station.maxHp == null ? '—' : String(station.maxHp);
+  const hp = shown == null ? '—' : String(shown);
+  return `Station ${hp} / ${max} · Online at ${STATION_REENABLE_HP}`;
+}
+
+function compactLine(station, shown) {
+  const max = station.maxHp == null ? '—' : String(station.maxHp);
+  const hp = shown == null ? '—' : String(shown);
+  return `${hp} / ${max} · online ${STATION_REENABLE_HP}`;
+}
+
 function stepHeld(game, player, log, extra = {}) {
   const input = still({ fire: true, yaw: 0, pitch: 0, ...extra });
   stepSimulation(game, player, input, DT);
   const accepted = log ? ingestSimulationTick(log, game, player) : [];
   const station = home(game);
   const view = adaptState(game, player, input);
+  const shown = shownStationHp(station.hp, station.maxHp, station.operational);
   assert.equal(view.stations.drill.hp, station.hp);
   assert.equal(view.stations.drill.maxHp, station.maxHp);
   assert.equal(view.stations.drill.operational, station.operational);
-  assert.equal(view.stations.drill.text, `Station ${String(station.hp)} / ${String(station.maxHp)} · Online at ${STATION_REENABLE_HP}`);
+  assert.equal(view.stations.drill.text, stationLine(station, shown));
+  assert.equal(view.stations.drill.compactText, compactLine(station, shown));
+  assert.equal(view.stations.drill.text.includes('.'), false);
   return { input, view, station, accepted };
 }
 
@@ -291,6 +317,47 @@ test('held repair on the home station raises real hp and the view copies that hp
   assert.equal(game.mode, 'repair-drill');
 });
 
+test('a fractional station hp prints as a whole number and does not show the online threshold early', () => {
+  const { game, player, log } = freshDrill();
+  let fractional = null;
+  for (let i = 0; i < 80 && !fractional; i += 1) {
+    const sample = stepHeld(game, player, log);
+    const hp = sample.station.hp;
+    if (hp > 0 && Math.abs(hp - Math.round(hp)) > 1e-6) fractional = sample;
+  }
+  assert.ok(fractional, 'held repair never produced a fractional hp');
+  const hp = fractional.station.hp;
+  const shown = shownStationHp(hp, fractional.station.maxHp, fractional.station.operational);
+  assert.equal(fractional.view.stations.drill.hp, hp);
+  assert.equal(Number.isInteger(shown), true);
+  assert.ok(shown < STATION_REENABLE_HP);
+  assert.ok(shown <= Math.floor(hp));
+  assert.notEqual(fractional.view.stations.drill.text, `Station ${String(hp)} / ${STATION_MAX_HP} · Online at ${STATION_REENABLE_HP}`);
+  assert.equal(fractional.view.stations.drill.text.includes('.'), false);
+  assert.equal(fractional.view.stations.drill.compactText.includes('.'), false);
+  assert.equal(fractional.view.stations.drill.text, stationLine(fractional.station, shown));
+
+  function reading(hpValue, operational) {
+    return adaptSnapshot({
+      mode: 'repair-drill',
+      phase: 'ready',
+      drillComplete: operational === true && hpValue >= STATION_REENABLE_HP,
+      player: { slots: [] },
+      stations: [{ id: 'home', hp: hpValue, maxHp: STATION_MAX_HP, operational }],
+    }).stations.drill;
+  }
+  const under = reading(150.9, false);
+  assert.equal(under.hp, 150.9);
+  assert.equal(under.operational, false);
+  assert.equal(under.text, `Station ${STATION_REENABLE_HP - 1} / ${STATION_MAX_HP} · Online at ${STATION_REENABLE_HP}`);
+  assert.equal(under.compactText, `${STATION_REENABLE_HP - 1} / ${STATION_MAX_HP} · online ${STATION_REENABLE_HP}`);
+  const dust = reading(STATION_MAX_HP - 1e-7, true);
+  assert.equal(dust.text, `Station ${STATION_MAX_HP} / ${STATION_MAX_HP} · Online at ${STATION_REENABLE_HP}`);
+  assert.equal(dust.compactText, `${STATION_MAX_HP} / ${STATION_MAX_HP} · online ${STATION_REENABLE_HP}`);
+  const hysteresis = reading(40.8, true);
+  assert.equal(hysteresis.text, `Station 40 / ${STATION_MAX_HP} · Online at ${STATION_REENABLE_HP}`);
+});
+
 test('energy at zero while the repair beam is held shows Release to recharge once, and partial repair survives release', () => {
   const { game, player, log } = freshDrill();
   let empty = null;
@@ -434,6 +501,9 @@ test('drill completion and full repair never produce a flag time or a stored res
   const view = adaptState(game, player, still());
   assert.equal(view.objective.instruction, 'STATION FULLY REPAIRED');
   assert.equal(view.objective.instructionKey, 'drill.full');
+  assert.equal(view.stations.drill.text, `Station ${STATION_MAX_HP} / ${STATION_MAX_HP} · Online at ${STATION_REENABLE_HP}`);
+  assert.equal(view.stations.drill.compactText, `${STATION_MAX_HP} / ${STATION_MAX_HP} · online ${STATION_REENABLE_HP}`);
+  assert.equal(view.stations.drill.hp, station.hp);
   assert.equal(view.objective.result, null);
   assert.equal(view.objective.clock, null);
   assert.equal(game.elapsed, 0);
@@ -609,6 +679,55 @@ test('the drill HUD misses other groups, touch controls and the aiming band at e
         assert.equal(already, true, `${label} ${name} gained an overlap with ${other.name}`);
       }
     }
+    assert.equal(bands.equipment.height, ordinary.equipment.height, `${label} equipment height`);
+    assert.deepEqual(bands.labelRow, ordinary.labelRow, `${label} label row`);
+    assert.ok(bands.labelRow.width + 0.01 >= slotRowWidth(MEDIUM_SLOT_LABELS, bands.slotAdvance, HUD_METRICS.slotGap), `${label} label row is narrower than the slot labels`);
+    for (const piece of [bands.clock, bands.objective, bands.drillStation, bands.drillStation.line, bands.drillStation.bar]) {
+      assert.equal(rectsOverlap(piece, bands.labelRow), false, `${label} drill piece overlaps the slot labels`);
+    }
+    const copy = bands.drillCopy;
+    assert.ok(copy && copy.fits === true, `${label} drill copy does not fit`);
+    const sentences = [
+      'RESTORE HOME STATION',
+      'STATION ONLINE · CONTINUE TO FULL REPAIR OR RESTART',
+      'STATION FULLY REPAIRED',
+    ];
+    const objectiveLine = drillObjectiveLine(copy.objectiveFont);
+    assert.equal(copy.objectiveLine, objectiveLine, `${label} objective line height`);
+    for (const sentence of sentences) {
+      const lines = drillWrappedLines(sentence, bands.objective.width, copy.objectiveFont);
+      for (const line of lines) {
+        assert.ok(drillLineWidth(line, copy.objectiveFont) <= bands.objective.width + 0.01, `${label} clips "${line}"`);
+      }
+      assert.ok(lines.length * objectiveLine <= bands.objective.height + 0.01, `${label} objective box clips ${sentence}`);
+    }
+    const ink = drillStationInk(copy.stationForm, copy.stationFont);
+    assert.equal(copy.stationTextWidth, ink, `${label} station ink`);
+    assert.ok(ink <= bands.drillStation.line.width + 0.01, `${label} station line clips ${copy.stationForm} ${ink}px`);
+    assert.ok(copy.stationLine <= bands.drillStation.line.height + 0.01, `${label} station line height`);
+    assert.ok(copy.modeTextWidth <= bands.clock.width + 0.01, `${label} mode line clips`);
+    assert.ok(copy.modeLine <= bands.clock.height + 0.01, `${label} mode box`);
+    const sample = {
+      objective: {
+        mode: 'repair-drill',
+        kicker: 'REPAIR DRILL',
+        instruction: sentences[1],
+      },
+      stations: {
+        drill: {
+          text: `Station ${STATION_MAX_HP} / ${STATION_MAX_HP} · Online at ${STATION_REENABLE_HP}`,
+          compactText: `${STATION_MAX_HP} / ${STATION_MAX_HP} · online ${STATION_REENABLE_HP}`,
+          fraction: 1,
+          hp: STATION_MAX_HP,
+          maxHp: STATION_MAX_HP,
+        },
+      },
+    };
+    const projected = projectHud(sample, { coarse, viewport: { width, height } });
+    const expectedLine = copy.stationForm === 'compact' ? sample.stations.drill.compactText : sample.stations.drill.text;
+    assert.equal(projected.drillText, expectedLine, `${label} paints the wrong station reading`);
+    assert.equal(projected.drillText.includes('Online at') || projected.drillText.includes('online'), true, `${label} drops the online threshold`);
+    assert.equal(projected.instructionText, sentences[1]);
   }
 });
 
@@ -643,4 +762,18 @@ test('menu markup, the 44px targets and the drill wiring stay on the existing pa
   assert.match(main, /open-repair-drill/);
   assert.match(main, /return-exercise/);
   assert.equal(main.includes("syncSuitButtons('medium')"), false);
+  assert.match(main, /function syncPauseLabels\(\)/);
+  assert.match(main, /restart\.textContent=drill\?'Restart drill':'Restart exercise'/);
+  assert.match(main, /syncPauseLabels\(\)\?'Resume drill':'Resume exercise'/);
+  const returnSource = main.slice(main.indexOf('function returnToExercise'), main.indexOf('const input=createInput'));
+  assert.match(returnSource, /\$\('restart-button'\)\.textContent='Restart exercise'/);
+  assert.match(returnSource, /\$\('start-button'\)\.textContent='Enter the valley'/);
+  const briefing = main.slice(main.indexOf('function restoreBriefing'), main.indexOf('function openResult'));
+  assert.match(briefing, /\$\('restart-button'\)\.textContent='Restart exercise'/);
+  assert.equal(/#hud-drill-line\{[^}]*text-overflow:ellipsis/.test(css), false);
+  assert.equal(/body\.hud-drill\.hud-corner #hud-instruction\{[^}]*text-overflow:ellipsis/.test(css), false);
+  assert.match(css, /body\.hud-drill\.hud-corner \.hud-slots\{[^}]*height:25px/);
+  assert.match(css, /--hud-drill-objective-size/);
+  assert.match(css, /--hud-drill-line-track/);
+  assert.match(main, /syncPauseLabels\(\);syncReturnButton\(\)/);
 });

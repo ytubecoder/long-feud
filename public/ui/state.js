@@ -430,21 +430,38 @@ export function drillStationRecord(snapshot) {
   if (!home) return null;
   const hp = home.hp;
   const maxHp = home.maxHp;
+  const operational = home.operational === true;
   const threshold = STATION_REENABLE_HP;
   const fraction = hp != null && maxHp != null && maxHp > 0 ? Math.max(0, Math.min(1, hp / maxHp)) : 0;
   const tick = maxHp != null && maxHp > 0 ? threshold / maxHp : null;
-  const hpText = hp == null ? '—' : String(hp);
+  const hpText = shownStationHp(hp, maxHp, operational);
   const maxText = maxHp == null ? '—' : String(maxHp);
+  const shown = hpText == null ? '—' : String(hpText);
   return {
     id: 'home',
     hp,
     maxHp,
-    operational: home.operational === true,
+    operational,
     threshold,
-    text: `Station ${hpText} / ${maxText} · Online at ${threshold}`,
+    text: `Station ${shown} / ${maxText} · Online at ${threshold}`,
+    compactText: `${shown} / ${maxText} · online ${threshold}`,
     fraction,
     tick,
   };
+}
+
+/**
+ * Whole hit points for the station line. Floor, so a value under the
+ * reactivation threshold never prints as that threshold. A full station
+ * prints its maximum, not the floor of a fraction just under it.
+ */
+function shownStationHp(hp, maxHp, operational) {
+  if (hp == null) return null;
+  if (maxHp != null && hp >= maxHp - 1e-6) return maxHp;
+  let shown = Math.floor(hp);
+  if (shown < 0) shown = 0;
+  if (operational !== true && shown >= STATION_REENABLE_HP) shown = STATION_REENABLE_HP - 1;
+  return shown;
 }
 
 function drillObjective(snapshot, view) {
