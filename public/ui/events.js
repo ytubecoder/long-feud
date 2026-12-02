@@ -81,6 +81,7 @@ const LIFE = Object.freeze({
   'shield.depleted': 2.5,
   'refit.complete': 2.5,
   'refit.cancelled': 2.5,
+  'drill.online': 2.5,
 });
 
 const HP_ENTER = 0.25;
@@ -149,6 +150,7 @@ function copyFor(cue) {
     case 'medkit.rejected': return reasonSentence(payload.reason);
     case 'shield.depleted': return 'Shield off: energy depleted';
     case 'refit.complete': return 'Refit complete';
+    case 'drill.online': return 'Home station online';
     case 'refit.cancelled': return `Refit cancelled: ${refitCancelSentence(payload.reason)}`;
     case 'medkit.interrupted': return `Healing interrupted: ${reasonSentence(payload.reason)}`;
     case 'medkit.complete': {
@@ -325,6 +327,7 @@ function presentationOf(event) {
   if (type === 'shield_toggled') return { type: 'shield.toggled', channel: 'other' };
   if (type === 'selection_rejected') return { type: 'selection.rejected', channel: 'refusal' };
   if (type === 'refit_committed') return { type: 'refit.complete', channel: 'localResult' };
+  if (type === 'repair_drill_complete') return { type: 'drill.online', channel: 'localResult' };
   if (type === 'refit_cancelled') return { type: 'refit.cancelled', channel: 'localResult' };
   return { type: type || 'unknown', channel: 'other' };
 }

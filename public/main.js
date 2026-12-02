@@ -6,7 +6,7 @@ import { createBindingMap, renderControlGrid, renderDesktopHint } from './ui/con
 import { applyPreferences, createPreferences, loadPreferences } from './ui/preferences.js';
 import { createGame, stepSimulation, flagPosition } from './game.js';
 import { allLayouts } from './world-layout.js';
-import { pauseStations, queuePreset, restartExercise, resumeStations } from './stations.js';
+import { pauseStations, queuePreset, restartExercise, resumeStations, startRepairDrill } from './stations.js';
 import { createPresetBook } from './presets.js';
 import { editorView, queueMenuSuit, stationPrompt } from './ui/loadouts.js';
 import { discVelocity } from './combat.js';
@@ -175,7 +175,13 @@ for(const target of game.targets){
 const weapon=createLauncher(cyan);weapon.position.set(.27,-.26,-.5);camera.add(weapon);scene.add(camera);
 let recoil=0;
 
-function showPauseMenu(){pauseStations(game,[player]);document.body.classList.remove('playing');$('menu-title').innerHTML='Hold your<br><em>ground.</em>';$('start-button').textContent='Resume exercise';$('restart-button').hidden=false;accumulator=0;}
+function syncReturnButton(){
+  const node=$('return-exercise');
+  if(!node)return;
+  const menuOpen=!document.body.classList.contains('playing')&&!document.body.classList.contains('result-open');
+  node.hidden=!(menuOpen&&game.mode==='repair-drill');
+}
+function showPauseMenu(){pauseStations(game,[player]);document.body.classList.remove('playing');$('menu-title').innerHTML='Hold your<br><em>ground.</em>';$('start-button').textContent='Resume exercise';$('restart-button').hidden=false;accumulator=0;syncReturnButton();}
 function pause(){input.pause();}
 function restoreBriefing(){
   document.body.classList.remove('result-open');
@@ -183,6 +189,7 @@ function restoreBriefing(){
   $('menu-description').textContent='Ski the slopes. Pulse your jets over the ridges. Keep enough energy for the journey back.';
   $('start-button').textContent='Enter the valley';
   $('restart-button').hidden=true;
+  syncReturnButton();
 }
 function openResult(){
   input.enterDead();
@@ -190,24 +197,66 @@ function openResult(){
   document.body.classList.add('result-open');
   $('restart-button').hidden=true;
   accumulator=0;
+  syncReturnButton();
 }
 function failAttempt(){
   sound.reset();
-  openResult();
+  if(game.mode==='repair-drill')input.pause();
+  else openResult();
+}
+function clearRunPresentation(){
+  previous={...player.position};
+  input.clear();
+  accumulator=0;
+  for(const view of projectileMeshes.values()){scene.remove(view.mesh);scene.remove(view.trail);view.trail.geometry.dispose();}projectileMeshes.clear();
+  for(const effect of effects){scene.remove(effect.mesh);effect.mesh.material.dispose();}effects.length=0;
+  startSession(presentationLog);
 }
 function restart(){
   sound.reset();
   player.autoRefit=book.autoRefit();
-  restartExercise(player,game,book.selected());
-  previous={...player.position};
-  input.clear();
-  input.setOrientation(-Math.PI/2);
-  accumulator=0;
-  for(const view of projectileMeshes.values()){scene.remove(view.mesh);scene.remove(view.trail);view.trail.geometry.dispose();}projectileMeshes.clear();
-  for(const effect of effects){scene.remove(effect.mesh);effect.mesh.material.dispose();}effects.length=0;
+  const drill=game.mode==='repair-drill';
+  if(drill)startRepairDrill(player,game);
+  else restartExercise(player,game,book.selected());
+  clearRunPresentation();
+  if(drill)input.setOrientation(0,0);
+  else input.setOrientation(-Math.PI/2);
   syncSuitButtons(book.selected().armourId);
   $('menu-description').textContent='Ski the slopes. Pulse your jets over the ridges. Keep enough energy for the journey back.';
-  startSession(presentationLog);
+  syncReturnButton();
+}
+function beginDrill(event){
+  closeSettings({focus:false});
+  document.body.classList.remove('result-open');
+  sound.reset();
+  player.autoRefit=book.autoRefit();
+  startRepairDrill(player,game);
+  clearRunPresentation();
+  input.setOrientation(0,0);
+  syncSuitButtons(book.selected().armourId);
+  resumeStations(game);
+  void sound.start();
+  started=true;
+  document.body.classList.add('playing');
+  input.start(event);
+  accumulator=0;
+  lastTime=performance.now();
+  syncReturnButton();
+}
+function returnToExercise(){
+  sound.reset();
+  player.autoRefit=book.autoRefit();
+  restartExercise(player,game,book.selected());
+  clearRunPresentation();
+  input.setOrientation(-Math.PI/2);
+  syncSuitButtons(book.selected().armourId);
+  $('menu-description').textContent='Ski the slopes. Pulse your jets over the ridges. Keep enough energy for the journey back.';
+  document.body.classList.remove('playing');
+  document.body.classList.remove('result-open');
+  $('menu-title').innerHTML='Own the<br><em>momentum.</em>';
+  $('start-button').textContent='Enter the valley';
+  $('restart-button').hidden=true;
+  syncReturnButton();
 }
 const input=createInput(canvas,{
   onPause:showPauseMenu,
@@ -373,10 +422,12 @@ window.addEventListener('keydown',(event)=>{
   event.stopPropagation();
   closeSettings();
 },true);
-$('start-button').addEventListener('click',(event)=>{closeSettings({focus:false});if(!started||game.phase==='failed'||player.alive===false)restart();resumeStations(game);void sound.start();started=true;document.body.classList.add('playing');input.start(event);accumulator=0;lastTime=performance.now();});
+$('start-button').addEventListener('click',(event)=>{closeSettings({focus:false});if(!started||game.phase==='failed'||player.alive===false)restart();resumeStations(game);void sound.start();started=true;document.body.classList.add('playing');input.start(event);accumulator=0;lastTime=performance.now();syncReturnButton();});
 $('pause-button').addEventListener('click',pause);
-$('restart-button').addEventListener('click',()=>{restart();$('menu-title').innerHTML='Own the<br><em>momentum.</em>';$('start-button').textContent='Enter the valley';});
+$('restart-button').addEventListener('click',()=>{restart();$('menu-title').innerHTML='Own the<br><em>momentum.</em>';$('start-button').textContent='Enter the valley';syncReturnButton();});
 if($('open-loadout'))$('open-loadout').addEventListener('click',()=>openLoadout());
+if($('open-repair-drill'))$('open-repair-drill').addEventListener('click',(event)=>beginDrill(event));
+if($('return-exercise'))$('return-exercise').addEventListener('click',()=>returnToExercise());
 for(const button of document.querySelectorAll('[data-suit]'))button.addEventListener('click',()=>{queueMenuSuit(player,book,button.dataset.suit);syncSuitButtons(book.selected().armourId);});
 
 function impact(position,hit=false,blastRadius=7.5){
@@ -466,7 +517,7 @@ function frame(timeMs){
       const wasGrounded=player.grounded,incomingVelocity={...player.velocity};
       const control=input.sample();
       stepSimulation(game,player,control,FIXED_DT);
-      if(player.recovering){restart();presentNotice(presentationLog,{channel:'objective',type:'position.recovered',text:'Position recovered. A fresh exercise is ready.',life:2.5});break;}
+      if(player.recovering){const drill=game.mode==='repair-drill';restart();presentNotice(presentationLog,{channel:'objective',type:'position.recovered',text:drill?'Position recovered. The repair drill is ready.':'Position recovered. A fresh exercise is ready.',life:2.5});break;}
       if(!wasGrounded&&player.grounded)sound.landing(incomingVelocity,normalAt(player.position.x,player.position.z));
       events();
       ingestSimulationTick(presentationLog,game,player);
@@ -517,4 +568,4 @@ window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camer
 canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();input.enterError();document.body.classList.remove('playing');$('failure').hidden=false;$('failure-message').textContent='The graphics context was lost. Reload the page to restart the demo.';});
 renderer.setAnimationLoop(frame);
 // Read-only diagnostics are intentionally exposed for manual QA, without a gameplay bypass.
-window.longFeudDiagnostics=()=>({phase:game.phase,position:{...player.position},velocity:{...player.velocity},energy:player.energy,hp:player.hp,disc:player.ammo?.disc??0,ammo:{...player.ammo},selected:player.selected,slots:[...(player.slots||[])],shield:player.shieldActive,pack:player.pack,medkits:player.medkits,alive:player.alive,suit:player.armourId,hits:game.hits,elapsed:game.elapsed,mode:game.mode,inputMode:input.controller.mode(),stations:(game.stations||[]).map(station=>({id:station.id,hp:station.hp,operational:station.operational,claimantId:station.claimantId})),renderer:renderer.info.render,audio:sound.getStatus(),presentation:presentationView,preferences:preferences.get()});
+window.longFeudDiagnostics=()=>({phase:game.phase,position:{...player.position},velocity:{...player.velocity},energy:player.energy,hp:player.hp,disc:player.ammo?.disc??0,ammo:{...player.ammo},selected:player.selected,slots:[...(player.slots||[])],shield:player.shieldActive,pack:player.pack,medkits:player.medkits,alive:player.alive,suit:player.armourId,hits:game.hits,elapsed:game.elapsed,mode:game.mode,drillComplete:game.drillComplete===true,inputMode:input.controller.mode(),stations:(game.stations||[]).map(station=>({id:station.id,hp:station.hp,operational:station.operational,claimantId:station.claimantId})),renderer:renderer.info.render,audio:sound.getStatus(),presentation:presentationView,preferences:preferences.get()});

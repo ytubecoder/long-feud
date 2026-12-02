@@ -268,3 +268,15 @@ body.hud-contrast{--hud-station-backing:.95}
 .loadout-auto{display:flex;align-items:center}
 .loadout-issue{display:block;min-height:0;margin:0 0 8px;color:#ffb15e;font-size:.8rem}
 @media (max-width:420px){.loadout-columns{grid-template-columns:1fr}}
+
+/* UI-5 repair drill. The two menu buttons keep a 44px target. Other quiet buttons stay as they are. */
+#open-repair-drill,#return-exercise{min-width:44px;min-height:44px}
+#hud-drill-station{position:absolute;z-index:3;overflow:hidden;pointer-events:none;text-align:left}
+#hud-drill-station .hud-backing{inset:0}
+#hud-drill-line{display:block;margin:0;font-size:14px;line-height:16px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:.04em}
+#hud-drill-bar{position:absolute;background:rgb(8 18 27 / .35);overflow:visible}
+#hud-drill-fill{width:100%;height:100%;transform-origin:left center;background:#8fd0c8}
+#hud-drill-tick{position:absolute;top:0;width:2px;background:#e2a15a;pointer-events:none}
+body.hud-drill.hud-clock-short #hud-mode{display:block}
+body.hud-drill.hud-corner #hud-instruction{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.hud-stacked .hud-readiness.is-recharge,body.hud-corner .hud-readiness.is-recharge{display:block;position:absolute;left:0;right:0;bottom:0;z-index:2;font-size:12px;line-height:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

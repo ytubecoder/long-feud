@@ -1,3 +1,5 @@
+import { STATION_MAX_HP, STATION_REENABLE_HP } from '../world-layout.js';
+
 /**
  * Live exercise HUD. Reads a UI-0 view and writes cached DOM text.
  * It does not import the simulation and it does not change gameplay.
@@ -1247,7 +1249,7 @@ export function layoutBands(viewport, options = {}) {
       ]);
     }
   }
-  return stampStationMeters(applyLayoutTune({
+  const tuned = stampStationMeters(applyLayoutTune({
     clock,
     objective,
     wordmark: chrome.wordmark,
@@ -1285,9 +1287,78 @@ export function layoutBands(viewport, options = {}) {
       : HUD_METRICS.slotNameCap,
     safe,
   }, { width, height }, options));
+  if (options.drill !== true) return tuned;
+  return applyDrillLayout(tuned);
 }
 
 const TUNE_BOXES = ['clock', 'objective', 'resource', 'equipment', 'hint', 'notice', 'objectiveNote', 'localResults', 'refusal', 'station'];
+
+const DRILL_MODE_H = 20;
+const DRILL_LINE_H = 16;
+const DRILL_GAP = 4;
+const DRILL_BAR_H = 8;
+const DRILL_TICK_W = 2;
+
+/**
+ * Drill station inside the clock, or inside the old clock+objective union on a
+ * short landscape. Children are stamped after the tune, so a scale factor
+ * cannot pull the tick off the bar. The default layout never calls this.
+ */
+function stampDrillStation(station) {
+  if (!station || !(station.width > 0) || !(station.height > 0)) return null;
+  const lineH = Math.min(DRILL_LINE_H, station.height);
+  const gap = station.height >= DRILL_LINE_H + DRILL_GAP + 4 ? DRILL_GAP : 0;
+  const barH = Math.min(DRILL_BAR_H, Math.max(0, station.height - lineH - gap));
+  const line = { x: station.x, y: station.y, width: station.width, height: lineH };
+  const bar = {
+    x: station.x,
+    y: station.y + lineH + gap,
+    width: station.width,
+    height: barH,
+  };
+  const fraction = STATION_MAX_HP > 0 ? STATION_REENABLE_HP / STATION_MAX_HP : 0;
+  const tickW = Math.min(DRILL_TICK_W, bar.width);
+  let tickX = bar.x + fraction * bar.width - tickW / 2;
+  if (tickX < bar.x) tickX = bar.x;
+  if (tickX + tickW > bar.x + bar.width) tickX = bar.x + bar.width - tickW;
+  const tick = { x: tickX, y: bar.y, width: tickW, height: bar.height };
+  return { ...station, line, bar, tick, tickFraction: fraction };
+}
+
+function applyDrillLayout(bands) {
+  const clock = { ...bands.clock };
+  const objective = { ...bands.objective };
+  const short = bands.clockShort === true || clock.height < 52;
+  let station;
+  if (short) {
+    const oldBottom = objective.y + objective.height;
+    const objectiveHeight = Math.min(DRILL_MODE_H, Math.max(0, oldBottom - (clock.y + clock.height)));
+    objective.y = clock.y + clock.height;
+    objective.height = objectiveHeight;
+    const stationTop = objective.y + objective.height;
+    station = {
+      x: objective.x,
+      y: stationTop,
+      width: objective.width,
+      height: Math.max(0, oldBottom - stationTop),
+    };
+  } else {
+    const modeHeight = Math.min(DRILL_MODE_H, clock.height);
+    station = {
+      x: clock.x,
+      y: clock.y + modeHeight,
+      width: clock.width,
+      height: Math.max(0, clock.height - modeHeight),
+    };
+    clock.height = modeHeight;
+  }
+  return {
+    ...bands,
+    clock,
+    objective,
+    drillStation: stampDrillStation(station),
+  };
+}
 
 function scaleAboutCenter(rect, sx, sy) {
   const width = rect.width * sx;
@@ -1375,6 +1446,7 @@ export function placeMarker(desired, viewport, options = {}) {
     bands.actions,
     bands.notice,
     bands.station,
+    bands.drillStation,
   ].filter(Boolean);
   const margin = 8;
   const minX = margin;
@@ -1513,8 +1585,9 @@ export function projectHud(view, frame = {}) {
   const exclusive = frame.exclusive === true;
   const viewport = frame.viewport || { width: 1280, height: 720 };
   const coarse = frame.coarse === true;
+  const drill = objective.mode === 'repair-drill';
   const showMarker = !exclusive && objective.marker && !result;
-  const layout = { coarse };
+  const layout = { coarse, drill };
   if (Number.isFinite(frame.hudScale)) layout.hudScale = frame.hudScale;
   if (Number.isFinite(frame.textScale)) layout.textScale = frame.textScale;
   if (Number.isFinite(frame.safeInset)) layout.safeInset = frame.safeInset;
@@ -1529,10 +1602,16 @@ export function projectHud(view, frame = {}) {
   const station = frame.station || null;
   const stationVisible = Boolean(station && station.visible && !exclusive);
   const movementHidden = Boolean(result);
+  const drillStation = source.stations && source.stations.drill;
+  const exerciseHidden = objective.mode != null && objective.mode !== 'exercise' && !drill;
   return {
-    exerciseHidden: objective.mode != null && objective.mode !== 'exercise',
+    drill,
+    exerciseHidden,
+    modeText: objective.kicker || (drill ? 'REPAIR DRILL' : 'FIELD EXERCISE'),
     clockText: objective.clock || '',
     clockHidden: objective.clock == null,
+    clockGroupHidden: exerciseHidden || (!drill && objective.clock == null),
+    timerHidden: drill || objective.clock == null,
     hitsText: objective.hits == null ? '—' : String(objective.hits),
     suitText: suit.name ? String(suit.name).toUpperCase() : '',
     movementHidden,
@@ -1553,7 +1632,8 @@ export function projectHud(view, frame = {}) {
     selectedName: selected && selected.name ? selected.name : '',
     resourceValue: resourceValue(selected),
     resourceKind: resourceKindLabel(selected),
-    readiness: movementHidden ? '' : readinessText(selected),
+    readiness: movementHidden ? '' : ((equipment && equipment.rechargeText) || readinessText(selected)),
+    recharge: Boolean(equipment && equipment.rechargeText),
     slots: (equipment.slots || []).map(slotProjection),
     medkitText: medkitText(equipment.medkit),
     medkitShort: medkitShort(equipment.medkit),
@@ -1587,6 +1667,7 @@ export function projectHud(view, frame = {}) {
     clockWidth: bands.clock.width,
     objectiveTop: bands.objective.y,
     objectiveWidth: bands.objective.width,
+    objectiveHeight: bands.objective.height,
     objectiveLeft: bands.objective.x,
     compactResource: bands.resource.height,
     stackGap: bands.stackGap,
@@ -1627,6 +1708,14 @@ export function projectHud(view, frame = {}) {
     refitButton: bands.refit || null,
     joystickRect: bands.joystick || null,
     coarse,
+    drillHidden: !drill || !drillStation || !bands.drillStation,
+    drillText: drillStation ? drillStation.text : '',
+    drillFraction: drillStation && drillStation.fraction != null ? drillStation.fraction : 0,
+    drillHp: drillStation ? drillStation.hp : null,
+    drillMax: drillStation ? drillStation.maxHp : null,
+    drillStationRect: bands.drillStation || null,
+    drillBar: bands.drillStation ? bands.drillStation.bar : null,
+    drillTickRect: bands.drillStation ? bands.drillStation.tick : null,
   };
 }
 
@@ -1780,6 +1869,7 @@ export function createHud(doc, options = {}) {
   mode.id = 'hud-mode';
   mode.textContent = 'FIELD EXERCISE';
   const clockLabel = element(doc, 'span', 'hud-label');
+  clockLabel.id = 'hud-run-label';
   clockLabel.textContent = 'RUN TIME';
   const clockValue = element(doc, 'strong', 'hud-clock-value');
   clockValue.id = 'hud-run-time';
@@ -1935,8 +2025,26 @@ export function createHud(doc, options = {}) {
   stationGroup.fore.append(stationLine, stationMeters);
   stationGroup.root.hidden = true;
 
+  const drillStation = group(doc, 'hud-drill-station', 'hud-group hud-drill-station');
+  const drillLine = element(doc, 'p', 'hud-drill-line');
+  drillLine.id = 'hud-drill-line';
+  const drillBar = element(doc, 'div', 'hud-drill-bar');
+  drillBar.id = 'hud-drill-bar';
+  drillBar.setAttribute('role', 'progressbar');
+  drillBar.setAttribute('aria-label', 'Home station repair');
+  drillBar.setAttribute('aria-valuemin', '0');
+  const drillFill = element(doc, 'div', 'hud-drill-fill');
+  drillFill.id = 'hud-drill-fill';
+  const drillTick = element(doc, 'i', 'hud-drill-tick');
+  drillTick.id = 'hud-drill-tick';
+  drillTick.setAttribute('aria-hidden', 'true');
+  drillBar.append(drillFill, drillTick);
+  drillStation.fore.append(drillLine, drillBar);
+  drillStation.root.hidden = true;
+
   mount.replaceChildren(
     clockGroup.root,
+    drillStation.root,
     objective.root,
     resources.root,
     equipment.root,
@@ -2208,6 +2316,8 @@ export function createHud(doc, options = {}) {
   let resultFocused = false;
   const nodes = {
     clockGroup: clockGroup.root,
+    mode,
+    clockLabel,
     clockValue,
     hits,
     objective: objective.root,
@@ -2259,6 +2369,11 @@ export function createHud(doc, options = {}) {
     repairName: repairMeterNode.name,
     repairFill: repairMeterNode.fill,
     repairTrack: repairMeterNode.track,
+    drillStation: drillStation.root,
+    drillLine,
+    drillBar,
+    drillFill,
+    drillTick,
     editor,
     editorPanel: panel,
   };
@@ -2301,6 +2416,7 @@ export function createHud(doc, options = {}) {
     writeStyle(objective.root, 'top', pin ? `${projected.objectiveTop}px` : '');
     writeStyle(objective.root, 'left', pin ? `${projected.objectiveLeft}px` : '');
     writeStyle(objective.root, 'width', pin ? `${projected.objectiveWidth}px` : '');
+    writeStyle(objective.root, 'height', pin && projected.drill ? `${projected.objectiveHeight}px` : '');
     writeStyle(objective.root, 'transform', pin ? 'none' : '');
     writeClass(doc.body, 'hud-stacked', !projected.sideBySide && !projected.corner);
     writeClass(doc.body, 'hud-stack-slim', projected.slim);
@@ -2310,10 +2426,14 @@ export function createHud(doc, options = {}) {
     writeClass(doc.body, 'hud-clock-short', projected.clockShort);
     writeClass(doc.body, 'hud-corner-split', projected.cornerSplit);
     writeClass(doc.body, 'hud-title-compact', projected.titleCompact);
-    writeHidden(nodes.clockGroup, projected.exerciseHidden || projected.clockHidden);
+    writeClass(doc.body, 'hud-drill', projected.drill);
+    writeHidden(nodes.clockGroup, projected.clockGroupHidden);
+    writeText(nodes.mode, projected.modeText);
+    writeHidden(nodes.clockLabel, projected.timerHidden);
+    writeHidden(nodes.clockValue, projected.timerHidden);
     writeText(nodes.clockValue, projected.clockText);
     writeText(nodes.hits, projected.hitsText === '—' ? '' : `TARGETS DESTROYED ${projected.hitsText}`);
-    writeHidden(nodes.hits, projected.hitsText === '—');
+    writeHidden(nodes.hits, projected.drill || projected.hitsText === '—');
     writeHidden(nodes.objective, projected.exerciseHidden || (projected.carrierHidden && projected.instructionHidden));
     writeHidden(nodes.carrier, projected.carrierHidden);
     writeText(nodes.carrier, projected.carrierText);
@@ -2341,6 +2461,7 @@ export function createHud(doc, options = {}) {
     writeHidden(nodes.pack, !projected.packText);
     writeText(nodes.selectedName, projected.selectedName);
     writeText(nodes.readiness, projected.readiness);
+    writeClass(nodes.readiness, 'is-recharge', projected.recharge);
     writeHidden(nodes.readiness, projected.movementHidden || !projected.readiness);
     writeText(nodes.resourceValue, projected.resourceValue);
     writeText(nodes.resourceKind, projected.resourceKind === projected.resourceValue ? '' : projected.resourceKind);
@@ -2378,6 +2499,32 @@ export function createHud(doc, options = {}) {
     writeHidden(nodes.refusalText, !projected.noteRefusal[0]);
     writeText(nodes.recoveryText, projected.noteRecovery[0] || '');
     writeHidden(nodes.recoveryText, !projected.noteRecovery[0]);
+    writeHidden(nodes.drillStation, projected.drillHidden);
+    if (!projected.drillHidden && projected.drillStationRect) {
+      const stationRect = projected.drillStationRect;
+      const bar = projected.drillBar;
+      const tick = projected.drillTickRect;
+      writeStyle(nodes.drillStation, 'left', `${stationRect.x}px`);
+      writeStyle(nodes.drillStation, 'top', `${stationRect.y}px`);
+      writeStyle(nodes.drillStation, 'width', `${stationRect.width}px`);
+      writeStyle(nodes.drillStation, 'height', `${stationRect.height}px`);
+      writeText(nodes.drillLine, projected.drillText);
+      if (bar) {
+        writeStyle(nodes.drillBar, 'left', `${bar.x - stationRect.x}px`);
+        writeStyle(nodes.drillBar, 'top', `${bar.y - stationRect.y}px`);
+        writeStyle(nodes.drillBar, 'width', `${bar.width}px`);
+        writeStyle(nodes.drillBar, 'height', `${bar.height}px`);
+      }
+      if (bar && tick) {
+        writeStyle(nodes.drillTick, 'left', `${tick.x - bar.x}px`);
+        writeStyle(nodes.drillTick, 'width', `${tick.width}px`);
+        writeStyle(nodes.drillTick, 'height', `${tick.height}px`);
+      }
+      writeStyle(nodes.drillFill, 'transform', scaleOf(projected.drillFraction));
+      writeAttr(nodes.drillBar, 'aria-valuemax', projected.drillMax);
+      writeAttr(nodes.drillBar, 'aria-valuenow', projected.drillHp);
+      writeAttr(nodes.drillBar, 'aria-valuetext', projected.drillText || null);
+    }
     writeHidden(nodes.station, projected.stationHidden);
     writeClass(nodes.station, 'is-compact', projected.stationCompact);
     writeText(nodes.stationLine, projected.stationLine);
