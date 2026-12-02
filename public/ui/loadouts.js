@@ -142,8 +142,10 @@ function refusalLine(reason, preset) {
 
 function refitOffer(preset, bindingLabel) {
   const label = bindingLabel || 'F';
-  const name = preset?.name || suitName(preset?.armourId);
-  return `${label} — Refit: ${suitName(preset?.armourId)} / ${name}`;
+  const suit = suitName(preset?.armourId);
+  const name = preset?.name || suit;
+  if (!name || name === suit) return `${label} — Refit: ${suit}`;
+  return `${label} — Refit: ${name} (${suit})`;
 }
 
 function committedLine(player) {

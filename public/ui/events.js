@@ -79,6 +79,8 @@ const LIFE = Object.freeze({
   'shot.rejected': 2,
   'selection.rejected': 2,
   'shield.depleted': 2.5,
+  'refit.complete': 2.5,
+  'refit.cancelled': 2.5,
 });
 
 const HP_ENTER = 0.25;
@@ -96,6 +98,30 @@ function reasonSentence(reason) {
   if (typeof reason !== 'string' || reason.length === 0) return 'Cannot do that';
   if (REASON_TEXT[reason]) return REASON_TEXT[reason];
   return reason.replaceAll('_', ' ');
+}
+
+/** Refit cancel copy. Weapon reasons stay on reasonSentence, including dead. */
+function refitCancelSentence(reason) {
+  const sentences = {
+    destroyed: 'Station destroyed — Repair required',
+    dead: 'Suit lost',
+    enemy_station: 'Enemy station',
+    contested: 'Station contested',
+    busy: 'Station in use',
+    outside: 'Move into service bay',
+    overflight: 'Land in the service bay',
+    los: 'Terminal blocked',
+    speed: 'Slow down',
+    activity: 'Stop equipment use',
+    damage_recovery: 'Recovering from damage',
+    refit_cooldown: 'Refit cooling down',
+    paused: 'Exercise paused',
+    preset_changed: 'Preset changed',
+    obstructed: 'Armour does not fit',
+    illegal_preset: 'Loadout is illegal',
+  };
+  if (typeof reason === 'string' && sentences[reason]) return sentences[reason];
+  return reasonSentence(reason);
 }
 
 /** Never round a partial heal up to the full 35 HP grant. */
@@ -122,6 +148,8 @@ function copyFor(cue) {
     case 'selection.rejected': return reasonSentence(payload.reason);
     case 'medkit.rejected': return reasonSentence(payload.reason);
     case 'shield.depleted': return 'Shield off: energy depleted';
+    case 'refit.complete': return 'Refit complete';
+    case 'refit.cancelled': return `Refit cancelled: ${refitCancelSentence(payload.reason)}`;
     case 'medkit.interrupted': return `Healing interrupted: ${reasonSentence(payload.reason)}`;
     case 'medkit.complete': {
       const shown = formatDelivered(payload.delivered);
@@ -296,6 +324,8 @@ function presentationOf(event) {
   if (type === 'shield_depleted') return { type: 'shield.depleted', channel: 'refusal' };
   if (type === 'shield_toggled') return { type: 'shield.toggled', channel: 'other' };
   if (type === 'selection_rejected') return { type: 'selection.rejected', channel: 'refusal' };
+  if (type === 'refit_committed') return { type: 'refit.complete', channel: 'localResult' };
+  if (type === 'refit_cancelled') return { type: 'refit.cancelled', channel: 'localResult' };
   return { type: type || 'unknown', channel: 'other' };
 }
 

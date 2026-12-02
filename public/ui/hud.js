@@ -331,26 +331,65 @@ export function hintRows(width) {
   return Math.max(1, Math.ceil(HUD_METRICS.hintContentWidth / available));
 }
 
+/** Six touch actions. Width is the CSS floor, or the label ink when that is wider. */
+const TOUCH_BUTTONS = Object.freeze([
+  { id: 'touch-ski', label: 'Ski' },
+  { id: 'touch-jet', label: 'Jets' },
+  { id: 'touch-fire', label: 'Fire' },
+  { id: 'touch-cycle', label: 'Next' },
+  { id: 'touch-shield', label: 'Shield' },
+  { id: 'touch-medkit', label: 'Medkit' },
+]);
+
 /**
- * Joystick and touch action buttons while `pointer: coarse`.
- * Sizes are the rules in styles.css. The safe-area inset is 0 here.
+ * Joystick and the six touch action buttons while `pointer: coarse`.
+ * Offsets match styles.css. The safe-area inset is 0 here. Each button is
+ * its own rectangle: a wrapped row is not one box, and Refit is not one of
+ * these six. The row budget is still `100vw` minus 9.5rem, without using
+ * `100vw` in the painted layer.
  */
 export function touchControlRects(viewport) {
   const width = Math.max(0, viewport.width || 0);
   const height = Math.max(0, viewport.height || 0);
   const m = HUD_METRICS;
-  const buttonWidth = width <= m.touchButtonNarrowWidth ? m.touchButtonMinWidthNarrow : m.touchButtonMinWidth;
+  const floor = width <= m.touchButtonNarrowWidth ? m.touchButtonMinWidthNarrow : m.touchButtonMinWidth;
   const gap = rem(m.touchButtonGapRem);
-  const maxWidth = Math.max(buttonWidth, width - rem(m.touchActionsInsetRem));
-  let perRow = 1;
-  for (let count = 1; count <= m.touchButtonCount; count += 1) {
-    const rowWidth = count * buttonWidth + (count - 1) * gap;
-    if (rowWidth <= maxWidth + 0.01) perRow = count;
+  const maxWidth = Math.max(floor, width - rem(m.touchActionsInsetRem));
+  const specs = TOUCH_BUTTONS.map((spec) => ({
+    id: spec.id,
+    width: Math.max(floor, Math.ceil(spec.label.length * 8 + 16)),
+    height: m.touchButtonMinHeight,
+  }));
+  const lines = [];
+  let line = [];
+  let lineWidth = 0;
+  for (const spec of specs) {
+    const next = line.length ? lineWidth + gap + spec.width : spec.width;
+    if (line.length && next > maxWidth + 0.01) {
+      lines.push({ buttons: line, width: lineWidth });
+      line = [spec];
+      lineWidth = spec.width;
+    } else {
+      line.push(spec);
+      lineWidth = next;
+    }
   }
-  const rows = Math.ceil(m.touchButtonCount / perRow);
-  const usedWidth = perRow * buttonWidth + (perRow - 1) * gap;
-  const actionsHeight = rows * m.touchButtonMinHeight + (rows - 1) * gap;
+  if (line.length) lines.push({ buttons: line, width: lineWidth });
+  const actionsHeight = lines.length * m.touchButtonMinHeight + Math.max(0, lines.length - 1) * gap;
   const actionsBottom = rem(m.touchActionsBottomRem) + m.safeAreaBottom;
+  const actionsTop = height - actionsBottom - actionsHeight;
+  const rightEdge = width - rem(m.touchActionsRightRem);
+  const widest = lines.reduce((max, row) => Math.max(max, row.width), 0);
+  const buttons = [];
+  for (let rowIndex = 0; rowIndex < lines.length; rowIndex += 1) {
+    const row = lines[rowIndex];
+    let x = rightEdge - row.width;
+    const y = actionsTop + rowIndex * (m.touchButtonMinHeight + gap);
+    for (const spec of row.buttons) {
+      buttons.push({ id: spec.id, x, y, width: spec.width, height: spec.height });
+      x += spec.width + gap;
+    }
+  }
   const joystickBottom = rem(m.joystickBottomRem) + m.safeAreaBottom;
   return {
     joystick: {
@@ -360,11 +399,12 @@ export function touchControlRects(viewport) {
       height: m.joystickSize,
     },
     actions: {
-      x: width - rem(m.touchActionsRightRem) - usedWidth,
-      y: height - actionsBottom - actionsHeight,
-      width: usedWidth,
+      x: rightEdge - widest,
+      y: actionsTop,
+      width: widest,
       height: actionsHeight,
     },
+    buttons,
   };
 }
 
@@ -788,95 +828,223 @@ function placeLandscape(width, height, crosshair, controls) {
   return { chrome, clock, objective, placed, notice };
 }
 
-function inflateActions(actions) {
-  if (!actions) return null;
-  const extra = HUD_METRICS.touchButtonMinHeight + rem(HUD_METRICS.touchButtonGapRem);
-  return {
-    x: actions.x,
-    y: actions.y - extra,
-    width: actions.width,
-    height: actions.height + extra,
-  };
-}
+/** Short meter names. The ink minimum is what keeps "Supply" off "Repair". */
+const STATION_LABELS = Object.freeze([
+  { key: 'supply', text: 'Supply', min: 44 },
+  { key: 'refit', text: 'Refit', min: 36 },
+  { key: 'repair', text: 'Repair', min: 44 },
+]);
+
+const STATION_PAD = 4;
+const STATION_GAP = 2;
+const STATION_LINE_H = 14;
+const STATION_LABEL_H = 12;
+const STATION_BAR_H = 4;
 
 /**
- * A free rectangle for the station prompt. Larger sizes are tried first.
- * Each size prefers a lower centred slot, then a slot beside the crosshair,
- * then a full grid. The last resort is the largest box that still misses
- * every obstacle. Meters are split from the chosen box after tuning.
+ * A free rectangle. Sizes are tried in order. Each size tries the bottom
+ * centre, then the edges of every obstacle, so a one-pixel gap is found
+ * without scanning the whole viewport.
  */
-function placeStation(viewport, obstacles) {
-  const margin = 8;
-  const sizes = [
-    [260, 84], [220, 72], [180, 64], [168, 64],
-    [220, 64], [168, 56], [140, 72], [140, 56],
-    [120, 84], [120, 64], [100, 72], [88, 72],
-    [80, 72], [72, 72], [64, 72], [56, 64], [56, 48],
-  ];
-  const cross = obstacles.find((item) => item && item.width === 96 && item.height === 96) || null;
+function packRect(viewport, sizes, obstacles, margin) {
+  const blockers = obstacles.filter(Boolean);
   function fits(rect) {
-    if (rect.width < 44 || rect.height < 44) return false;
     if (rect.x < margin - 0.01 || rect.y < margin - 0.01) return false;
     if (rect.x + rect.width > viewport.width - margin + 0.01) return false;
     if (rect.y + rect.height > viewport.height - margin + 0.01) return false;
-    return !obstacles.some((obstacle) => rectsOverlap(rect, obstacle));
+    return !blockers.some((obstacle) => rectsOverlap(rect, obstacle));
   }
-  for (const [rawWidth, height] of sizes) {
-    const width = Math.min(rawWidth, Math.max(0, viewport.width - margin * 2));
-    if (width < 44 || height < 44) continue;
-    const cx = (viewport.width - width) / 2;
+  for (const spec of sizes) {
+    const width = Math.min(spec.width, Math.max(0, viewport.width - margin * 2));
+    const height = spec.height;
+    if (width + 0.01 < spec.width || height + 0.01 < spec.height) continue;
     const maxX = viewport.width - margin - width;
     const maxY = viewport.height - margin - height;
-    for (let y = maxY; y >= margin; y -= 4) {
-      if (fits({ x: cx, y, width, height })) return { x: cx, y, width, height };
+    if (maxX < margin - 0.01 || maxY < margin - 0.01) continue;
+    const xs = new Set([margin, maxX, (viewport.width - width) / 2]);
+    const ys = new Set([margin, maxY]);
+    for (const obstacle of blockers) {
+      xs.add(obstacle.x - width);
+      xs.add(obstacle.x + obstacle.width);
+      ys.add(obstacle.y - height);
+      ys.add(obstacle.y + obstacle.height);
     }
-    if (cross) {
-      const around = [
-        { x: cross.x - width - 4, y: cross.y },
-        { x: cross.x + cross.width + 4, y: cross.y },
-        { x: cross.x + (cross.width - width) / 2, y: cross.y - height - 4 },
-        { x: cross.x + (cross.width - width) / 2, y: cross.y + cross.height + 4 },
-        { x: margin, y: Math.min(maxY, cross.y) },
-        { x: maxX, y: Math.min(maxY, cross.y) },
-      ];
-      for (const candidate of around) {
-        const rect = { x: candidate.x, y: candidate.y, width, height };
+    const yList = [...ys].filter((y) => y >= margin - 0.01 && y <= maxY + 0.01).sort((a, b) => b - a);
+    const xList = [...xs].filter((x) => x >= margin - 0.01 && x <= maxX + 0.01);
+    xList.sort((a, b) => Math.abs(a - (viewport.width - width) / 2) - Math.abs(b - (viewport.width - width) / 2));
+    for (const y of yList) {
+      for (const x of xList) {
+        const rect = { x, y, width, height, compact: spec.compact === true };
         if (fits(rect)) return rect;
       }
     }
-    for (let y = maxY; y >= margin; y -= 4) {
-      for (let delta = 0; delta <= maxX + 4; delta += 4) {
-        const xs = delta === 0 ? [cx] : [cx - delta, cx + delta];
-        for (const rawX of xs) {
-          if (rawX < margin - 0.01 || rawX > maxX + 0.01) continue;
-          const x = Math.max(margin, Math.min(maxX, rawX));
-          if (fits({ x, y, width, height })) return { x, y, width, height };
-        }
-      }
-    }
   }
-  return { x: margin, y: margin, width: 44, height: 44 };
+  return null;
 }
 
-function splitMeters(station) {
-  const pad = 4;
-  const gap = 2;
-  const top = 22;
-  const inner = Math.max(0, station.width - pad * 2);
-  const meterW = (inner - gap * 2) / 3;
-  const meterH = Math.max(0, station.height - top - pad);
+/**
+ * Station prompt. Labelled sizes keep three short names on one line.
+ * When those do not fit, the prompt is one line plus thin unlabeled bars,
+ * still at least 200px wide. Nothing narrower than its content is returned.
+ */
+function placeStation(viewport, obstacles) {
+  const margin = 8;
+  const labelled = [
+    { width: 280, height: 84, compact: false },
+    { width: 260, height: 84, compact: false },
+    { width: 240, height: 76, compact: false },
+    { width: 220, height: 72, compact: false },
+  ];
+  const compact = [
+    { width: 320, height: 36, compact: true },
+    { width: 280, height: 36, compact: true },
+    { width: 240, height: 32, compact: true },
+    { width: 220, height: 32, compact: true },
+    { width: 200, height: 32, compact: true },
+  ];
+  return packRect(viewport, labelled.concat(compact), obstacles, margin);
+}
+
+/** Touch Refit. 60×44, then 44×44. It is not part of the six-button row. */
+function placeRefit(viewport, obstacles) {
+  const margin = 8;
+  return packRect(viewport, [
+    { width: 60, height: 44, compact: false },
+    { width: 44, height: 44, compact: false },
+  ], obstacles, margin);
+}
+
+/**
+ * Last slot on a short coarse landscape: the strip under the aiming band
+ * and above the touch controls. The station takes at least 200px. The three
+ * notes share what remains, narrower than their full line when they must.
+ */
+function shareStationStrip(viewport, controls, obstacles) {
+  if (!controls || !controls.joystick || !controls.actions) return null;
+  const width = viewport.width;
+  const height = viewport.height;
+  const top = height * HUD_METRICS.aimBandBottom;
+  const controlTop = controls.actions.y;
+  if (controlTop - top < 32 - 0.01) return null;
+  const left = Math.max(8, controls.joystick.x + controls.joystick.width);
+  const right = width - 8;
+  const available = right - left;
+  const gap = 4;
+  const noteGap = HUD_METRICS.noteGap;
+  const preferred = [
+    HUD_METRICS.noteObjectiveWidth,
+    HUD_METRICS.noteLocalWidth,
+    HUD_METRICS.noteRefusalWidth,
+  ];
+  const minNotes = 40 * 3 + noteGap * 2;
+  if (available < 200 + gap + minNotes) return null;
+  const maxStation = available - gap - minNotes;
+  const choices = [320, 280, 240, 220, 200].filter((value) => value <= maxStation + 0.01);
+  const stationW = choices.length ? choices[0] : maxStation;
+  if (stationW < 200 - 0.01) return null;
+  const noteRoom = available - stationW - gap;
+  const preferredSum = preferred.reduce((sum, value) => sum + value, 0) + noteGap * 2;
+  let widths = preferred.slice();
+  if (noteRoom + 0.01 < preferredSum) {
+    const scale = (noteRoom - noteGap * 2) / preferred.reduce((sum, value) => sum + value, 0);
+    widths = preferred.map((value) => value * scale);
+  }
+  const station = {
+    x: right - stationW,
+    y: top,
+    width: stationW,
+    height: 32,
+    compact: true,
+  };
+  let x = left;
+  const placed = widths.map((value) => {
+    const rect = { x, y: top, width: value, height: HUD_METRICS.noteLine };
+    x += value + noteGap;
+    return rect;
+  });
+  const blockers = obstacles.filter(Boolean);
+  const aim = {
+    x: 0,
+    y: height * HUD_METRICS.aimBandTop,
+    width,
+    height: height * (HUD_METRICS.aimBandBottom - HUD_METRICS.aimBandTop),
+  };
+  const rects = [station, ...placed];
+  if (rects.some((rect) => blockers.some((obstacle) => rectsOverlap(rect, obstacle)) || rectsOverlap(rect, aim))) {
+    return null;
+  }
+  if (rectsOverlap(station, placed[0]) || rectsOverlap(station, placed[1]) || rectsOverlap(station, placed[2])) return null;
+  if (rectsOverlap(placed[0], placed[1]) || rectsOverlap(placed[0], placed[2]) || rectsOverlap(placed[1], placed[2])) return null;
+  return {
+    station,
+    objectiveNote: placed[0],
+    localResults: placed[1],
+    refusal: placed[2],
+  };
+}
+
+function meterColumns(station) {
+  const inner = Math.max(0, station.width - STATION_PAD * 2);
+  const meterW = (inner - STATION_GAP * 2) / 3;
   return [0, 1, 2].map((index) => ({
-    x: station.x + pad + index * (meterW + gap),
-    y: station.y + top,
+    x: station.x + STATION_PAD + index * (meterW + STATION_GAP),
     width: Math.max(0, meterW),
-    height: meterH,
   }));
 }
 
+/** Line, labels and bars from the tuned station box. They stay inside it. */
 function stampStationMeters(bands) {
-  if (!bands.station) return bands;
-  const [supplyMeter, refitMeter, repairMeter] = splitMeters(bands.station);
-  return { ...bands, supplyMeter, refitMeter, repairMeter };
+  const station = bands.station;
+  if (!station) return bands;
+  const cols = meterColumns(station);
+  const innerH = Math.max(0, station.height - STATION_PAD * 2);
+  const lineH = Math.min(STATION_LINE_H, innerH);
+  const line = {
+    x: station.x + STATION_PAD,
+    y: station.y + STATION_PAD,
+    width: Math.max(0, station.width - STATION_PAD * 2),
+    height: lineH,
+  };
+  const afterLine = Math.max(0, innerH - lineH);
+  if (station.compact) {
+    const gap = afterLine >= STATION_BAR_H + STATION_GAP ? STATION_GAP : 0;
+    const barH = Math.min(STATION_BAR_H, Math.max(0, afterLine - gap));
+    const barY = line.y + lineH + gap;
+    const bars = cols.map((col) => ({ x: col.x, y: barY, width: col.width, height: barH }));
+    return {
+      ...bands,
+      stationLineBox: line,
+      stationLabels: [],
+      supplyMeter: bars[0],
+      refitMeter: bars[1],
+      repairMeter: bars[2],
+    };
+  }
+  const labelGap = afterLine >= STATION_LABEL_H + STATION_GAP ? STATION_GAP : 0;
+  const labelH = Math.min(STATION_LABEL_H, Math.max(0, afterLine - labelGap));
+  const labelY = line.y + lineH + labelGap;
+  const afterLabel = Math.max(0, afterLine - labelGap - labelH);
+  const barGap = afterLabel >= STATION_BAR_H + STATION_GAP ? STATION_GAP : 0;
+  const barH = Math.max(0, afterLabel - barGap);
+  const barY = labelY + labelH + barGap;
+  const labels = cols.map((col, index) => ({
+    key: STATION_LABELS[index].key,
+    text: STATION_LABELS[index].text,
+    min: STATION_LABELS[index].min,
+    x: col.x,
+    y: labelY,
+    width: col.width,
+    height: labelH,
+  }));
+  const bars = cols.map((col) => ({ x: col.x, y: barY, width: col.width, height: barH }));
+  return {
+    ...bands,
+    stationLineBox: line,
+    stationLabels: labels,
+    supplyMeter: bars[0],
+    refitMeter: bars[1],
+    repairMeter: bars[2],
+  };
 }
 
 /**
@@ -948,7 +1116,7 @@ export function layoutBands(viewport, options = {}) {
       height <= HUD_METRICS.shortHeight,
     );
   }
-  const notes = placeChannelNotes({
+  let notes = placeChannelNotes({
     width,
     height,
     coarse,
@@ -964,7 +1132,8 @@ export function layoutBands(viewport, options = {}) {
     actions: controls ? controls.actions : null,
   });
 
-  const station = placeStation({ width, height }, [
+  const buttonObstacles = controls && controls.buttons ? controls.buttons : [];
+  const sharedObstacles = [
     chrome.wordmark,
     chrome.menu,
     clock,
@@ -973,13 +1142,58 @@ export function layoutBands(viewport, options = {}) {
     chosen.equipment,
     chosen.hint,
     controls ? controls.joystick : null,
-    controls ? inflateActions(controls.actions) : null,
+    controls ? controls.actions : null,
+    ...buttonObstacles,
     crosshair,
     notice,
     notes.objectiveNote,
     notes.localResults,
     notes.refusal,
-  ].filter(Boolean));
+  ].filter(Boolean);
+  const aimBand = coarse ? {
+    x: 0,
+    y: height * HUD_METRICS.aimBandTop,
+    width,
+    height: height * (HUD_METRICS.aimBandBottom - HUD_METRICS.aimBandTop),
+  } : null;
+  const stationObstacles = aimBand ? sharedObstacles.concat(aimBand) : sharedObstacles;
+  let station = placeStation({ width, height }, stationObstacles);
+  let refit = null;
+  if (coarse) {
+    refit = station ? placeRefit({ width, height }, sharedObstacles.concat(station)) : null;
+    if (!refit) {
+      const parked = placeRefit({ width, height }, sharedObstacles);
+      if (parked) {
+        const again = placeStation({ width, height }, stationObstacles.concat(parked));
+        if (again) {
+          station = again;
+          refit = parked;
+        }
+      }
+    }
+  }
+  if (!station && controls) {
+    const sharedStrip = shareStationStrip({ width, height }, controls, stationObstacles.filter((obstacle) => (
+      obstacle !== notes.objectiveNote
+      && obstacle !== notes.localResults
+      && obstacle !== notes.refusal
+    )));
+    if (sharedStrip) {
+      station = sharedStrip.station;
+      notes = {
+        objectiveNote: sharedStrip.objectiveNote,
+        localResults: sharedStrip.localResults,
+        refusal: sharedStrip.refusal,
+      };
+      refit = placeRefit({ width, height }, [
+        ...sharedObstacles.filter((obstacle) => obstacle !== notes.objectiveNote),
+        station,
+        notes.objectiveNote,
+        notes.localResults,
+        notes.refusal,
+      ]);
+    }
+  }
   return stampStationMeters(applyLayoutTune({
     clock,
     objective,
@@ -991,6 +1205,8 @@ export function layoutBands(viewport, options = {}) {
     crosshair,
     joystick: controls ? controls.joystick : null,
     actions: controls ? controls.actions : null,
+    touchButtons: controls ? controls.buttons : [],
+    refit,
     notice,
     objectiveNote: notes.objectiveNote,
     localResults: notes.localResults,
@@ -1164,6 +1380,40 @@ export function placeMarker(desired, viewport, options = {}) {
       }
     }
   }
+  // A 50px label does not fit the +8 gap under the notice on a 320px landscape.
+  // Sit flush in that gap, and step aside from Refit, the notes and the buttons.
+  if (bands.notice && rectsOverlap(box, bands.notice)) {
+    const notice = bands.notice;
+    const xs = [
+      box.x,
+      (viewport.width - labelW) / 2,
+      margin,
+      viewport.width - labelW - margin,
+    ];
+    if (bands.refit) {
+      xs.push(bands.refit.x + bands.refit.width);
+      xs.push(bands.refit.x - labelW);
+    }
+    if (bands.joystick) xs.push(bands.joystick.x + bands.joystick.width);
+    if (bands.station) xs.push(bands.station.x - labelW);
+    const ys = [notice.y + notice.height];
+    if (bands.station) ys.push(bands.station.y - stackH);
+    const extras = [
+      bands.refit,
+      bands.objectiveNote,
+      bands.localResults,
+      bands.refusal,
+    ].concat(bands.touchButtons || []).filter(Boolean);
+    const flush = [];
+    for (const y of ys) {
+      for (const x of xs) flush.push(boxAt(x, y));
+    }
+    const missesExtras = (candidate) => !extras.some((item) => rectsOverlap(candidate, item));
+    const strict = flush.find((candidate) => !hits(candidate) && missesExtras(candidate));
+    const loose = flush.find((candidate) => !hits(candidate));
+    if (strict) box = strict;
+    else if (loose) box = loose;
+  }
   return {
     left: box.x,
     top: box.y,
@@ -1312,6 +1562,11 @@ export function projectHud(view, frame = {}) {
     stationLeft: bands.station ? bands.station.x : 0,
     stationWidth: bands.station ? bands.station.width : 0,
     stationHeight: bands.station ? bands.station.height : 0,
+    stationCompact: Boolean(bands.station && bands.station.compact),
+    touchButtons: bands.touchButtons || [],
+    refitButton: bands.refit || null,
+    joystickRect: bands.joystick || null,
+    coarse,
   };
 }
 
@@ -1822,7 +2077,7 @@ export function createHud(doc, options = {}) {
       for (const preset of view.presets || []) {
         const button = element(doc, 'button', '');
         button.type = 'button';
-        button.textContent = preset.name;
+        button.textContent = preset.selected ? `${preset.name} selected` : preset.name;
         button.setAttribute('aria-pressed', preset.selected ? 'true' : 'false');
         button.addEventListener('click', () => {
           if (onEditorCommand) onEditorCommand('select', { id: preset.id });
@@ -2063,29 +2318,52 @@ export function createHud(doc, options = {}) {
     writeText(nodes.recoveryText, projected.noteRecovery[0] || '');
     writeHidden(nodes.recoveryText, !projected.noteRecovery[0]);
     writeHidden(nodes.station, projected.stationHidden);
+    writeClass(nodes.station, 'is-compact', projected.stationCompact);
     writeText(nodes.stationLine, projected.stationLine);
-    writeText(nodes.supplyName, projected.supplyText);
-    writeText(nodes.refitName, projected.refitText);
-    writeText(nodes.repairName, projected.repairText);
+    const meterLabel = projected.stationCompact ? '' : null;
+    writeText(nodes.supplyName, meterLabel == null ? 'Supply' : '');
+    writeText(nodes.refitName, meterLabel == null ? 'Refit' : '');
+    writeText(nodes.repairName, meterLabel == null ? 'Repair' : '');
     writeStyle(nodes.supplyFill, 'transform', scaleOf(projected.stationHidden ? null : projected.supplyScale));
     writeStyle(nodes.refitFill, 'transform', scaleOf(projected.stationHidden ? null : projected.refitScale));
     writeStyle(nodes.repairFill, 'transform', scaleOf(projected.stationHidden ? null : projected.repairScale));
     const meterNow = (scale) => (projected.stationHidden ? null : Math.round(scale * 100));
+    const meterText = (text) => (projected.stationHidden || !text ? null : text);
     writeAttr(nodes.supplyTrack, 'aria-valuemax', projected.stationHidden ? null : 100);
     writeAttr(nodes.supplyTrack, 'aria-valuenow', meterNow(projected.supplyScale));
+    writeAttr(nodes.supplyTrack, 'aria-valuetext', meterText(projected.supplyText));
     writeAttr(nodes.refitTrack, 'aria-valuemax', projected.stationHidden ? null : 100);
     writeAttr(nodes.refitTrack, 'aria-valuenow', meterNow(projected.refitScale));
+    writeAttr(nodes.refitTrack, 'aria-valuetext', meterText(projected.refitText));
     writeAttr(nodes.repairTrack, 'aria-valuemax', projected.stationHidden ? null : 100);
     writeAttr(nodes.repairTrack, 'aria-valuenow', meterNow(projected.repairScale));
+    writeAttr(nodes.repairTrack, 'aria-valuetext', meterText(projected.repairText));
     if (!projected.stationHidden) {
       writeStyle(nodes.station, 'left', `${projected.stationLeft}px`);
       writeStyle(nodes.station, 'top', `${projected.stationTop}px`);
       writeStyle(nodes.station, 'width', `${projected.stationWidth}px`);
       writeStyle(nodes.station, 'height', `${projected.stationHeight}px`);
     }
+    if (projected.coarse) pinTouchControls(doc, projected);
     const refitButton = doc.getElementById('touch-refit');
-    writeHidden(refitButton, projected.stationHidden);
+    writeHidden(refitButton, !projected.coarse || projected.stationHidden);
     return projected;
+  }
+
+  function pinBox(node, rect) {
+    if (!node || !rect) return;
+    writeStyle(node, 'left', `${rect.x}px`);
+    writeStyle(node, 'top', `${rect.y}px`);
+    writeStyle(node, 'width', `${rect.width}px`);
+    writeStyle(node, 'height', `${rect.height}px`);
+    writeStyle(node, 'right', 'auto');
+    writeStyle(node, 'bottom', 'auto');
+  }
+
+  function pinTouchControls(doc, projected) {
+    pinBox(doc.getElementById('move-pad'), projected.joystickRect);
+    for (const button of projected.touchButtons || []) pinBox(doc.getElementById(button.id), button);
+    pinBox(doc.getElementById('touch-refit'), projected.refitButton);
   }
 
   function placeNote(node, rect, shown) {

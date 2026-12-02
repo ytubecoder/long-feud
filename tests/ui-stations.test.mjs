@@ -11,6 +11,9 @@ import { HOME, heightAt } from '../public/terrain.js';
 import { adaptState } from '../public/ui/state.js';
 import { createInput } from '../public/input.js';
 import {
+  advancePresentation, createEventLog, ingestTick, startSession,
+} from '../public/ui/events.js';
+import {
   REFUSAL_SENTENCES, editorView, queueMenuSuit, stationPrompt,
 } from '../public/ui/loadouts.js';
 
@@ -161,6 +164,65 @@ test('F pressed twice yields one transaction and one result line', () => {
   const view = prompt(game, player);
   assert.equal(view.resultCount, 1);
   assert.equal(view.reason, 'refit_committed');
+});
+
+test('the refit offer names the suit once when the preset uses that name', () => {
+  const game = createGame();
+  const player = createPlayer('light');
+  stand(player);
+  queuePreset(player, defaultPresetRecord('heavy'));
+  assert.equal(prompt(game, player).line, 'F — Refit: Heavy');
+  const book = createPresetBook(memory());
+  book.select('heavy');
+  const renamed = book.edit('heavy', { name: 'Raid' });
+  assert.equal(renamed.saved, true);
+  assert.equal(prompt(game, player, still, book).line, 'F — Refit: Raid (Heavy)');
+});
+
+test('refit complete and refit cancelled each stay on the local-result line for two seconds', () => {
+  const committed = createGame();
+  const winner = createPlayer('light');
+  stand(winner);
+  queuePreset(winner, defaultPresetRecord('heavy'));
+  step(committed, winner, { refitPressed: true });
+  step(committed, winner, {}, 41);
+  assert.equal(committed.events.filter((event) => event.type === 'refit_committed').length, 1);
+  const done = createEventLog();
+  startSession(done, 'refit-done');
+  ingestTick(done, { tick: committed.tick, events: committed.events });
+  let shown = advancePresentation(done, 1.5);
+  assert.equal(shown.localResult.length, 1);
+  assert.equal(shown.localResult[0].text, 'Refit complete');
+  shown = advancePresentation(done, 0.5);
+  assert.equal(shown.localResult.length, 1);
+  assert.equal(shown.localResult[0].text, 'Refit complete');
+  shown = advancePresentation(done, 0.5);
+  assert.equal(shown.localResult.length, 0);
+
+  const cancelled = createGame();
+  const walker = createPlayer('medium');
+  stand(walker);
+  queuePreset(walker, defaultPresetRecord('heavy'));
+  step(cancelled, walker, { refitPressed: true });
+  step(cancelled, walker, {}, 40);
+  walker.position = { x: HOME.x, y: feetY(HOME.x, HOME.z), z: HOME.z };
+  walker.velocity = { x: 0, y: 0, z: 0 };
+  step(cancelled, walker);
+  const reasons = cancelled.events.filter((event) => event.type === 'refit_cancelled');
+  assert.equal(reasons.length, 1);
+  assert.equal(reasons[0].reason, 'outside');
+  const stopped = createEventLog();
+  startSession(stopped, 'refit-stop');
+  ingestTick(stopped, {
+    tick: cancelled.tick,
+    events: cancelled.events.concat([{ type: 'station_denied', reason: 'outside' }]),
+  });
+  shown = advancePresentation(stopped, 1.5);
+  assert.equal(shown.localResult.length, 1);
+  assert.equal(shown.localResult[0].text, 'Refit cancelled: Move into service bay');
+  shown = advancePresentation(stopped, 0.5);
+  assert.equal(shown.localResult.length, 1);
+  assert.equal(shown.localResult[0].text, 'Refit cancelled: Move into service bay');
 });
 
 test('an already equipped preset shows the supply line and still receives supply', () => {

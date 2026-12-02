@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createPlayer } from '../public/physics.js';
+import { createPresetBook } from '../public/presets.js';
+import { editorView } from '../public/ui/loadouts.js';
 import { createHud, crosshairExclusion, editorLayout, hintRows, HUD_METRICS, layoutBands, MEDIUM_SLOT_LABELS, placeMarker, projectHud, rectsOverlap, slotRowWidth } from '../public/ui/hud.js';
 import { PREFERENCE_RANGES } from '../public/ui/preferences.js';
 import { adaptState } from '../public/ui/state.js';
@@ -406,7 +409,6 @@ test('layout metrics stay on the same numbers as styles.css', () => {
     '.touch-actions{position:absolute;bottom:calc(1.4rem + env(safe-area-inset-bottom));right:1rem;display:flex;gap:.55rem}',
     '.touch-actions button{min-width:60px;min-height:55px;',
     '.touch-actions button{min-width:52px}',
-    'max-width:calc(100vw - 9.5rem)',
     '#desktop-hint{line-height:28px}',
     '#desktop-hint kbd{display:inline-block;vertical-align:baseline;line-height:1;padding:0 .35rem;border-width:1px}',
     'top:var(--hud-notice-top,22%)',
@@ -424,6 +426,14 @@ test('layout metrics stay on the same numbers as styles.css', () => {
     'body.hud-corner .hud-slot-underline{margin-top:1px;height:2px}',
   ];
   for (const needle of needles) assert.ok(css.includes(needle), needle);
+  assert.equal(css.includes('max-width:calc(100vw - 9.5rem)'), false);
+  assert.ok(css.includes('body.playing #touch-controls{position:absolute;inset:0;overflow:hidden;pointer-events:none}'));
+  assert.ok(css.includes('.touch-actions{left:0;top:0;right:0;bottom:0;max-width:none}'));
+  assert.ok(css.includes('#hud{overflow:hidden}'));
+  assert.ok(css.includes('#game{overflow:hidden}'));
+  assert.ok(css.includes('#hud-loadout .loadout-presets button[aria-pressed=true]{border:2px solid var(--hud-ink)}'));
+  assert.ok(css.includes('border:2px solid var(--hud-ink)'));
+  assert.ok(css.includes('#hud-loadout input[type=checkbox]{appearance:none;width:44px;height:44px;min-height:44px;margin:0 8px 0 0;border:2px solid var(--hud-ink)'));
   assert.equal(HUD_METRICS.rootFont, 16);
   assert.equal(HUD_METRICS.safe, 24);
   assert.equal(HUD_METRICS.resourceWidth, 304);
@@ -783,6 +793,85 @@ test('station prompt and its meters miss the HUD and the crosshair', () => {
     }
   }
   assert.equal(layoutBands({ width: 1280, height: 720 }).resource.y, 408);
+});
+
+test('touch Refit and the station prompt keep a readable box at the reviewed viewports', () => {
+  const cases = [
+    [{ width: 390, height: 780 }, true],
+    [{ width: 844, height: 390 }, true],
+    [{ width: 932, height: 430 }, true],
+    [{ width: 568, height: 320 }, true],
+    [{ width: 1280, height: 720 }, false],
+    [{ width: 1920, height: 1080 }, false],
+    [{ width: 667, height: 375 }, false],
+  ];
+  const groups = ['wordmark', 'menu', 'clock', 'objective', 'resource', 'equipment', 'hint', 'joystick', 'actions', 'crosshair', 'notice', 'objectiveNote', 'localResults', 'refusal'];
+  for (const [viewport, coarse] of cases) {
+    const bands = layoutBands(viewport, { coarse });
+    const label = `${coarse ? 'touch' : 'desktop'} ${viewport.width}x${viewport.height}`;
+    assert.ok(bands.station, label);
+    assert.ok(bands.station.width >= 200, `${label} station ${bands.station.width}`);
+    for (const key of groups) {
+      if (!bands[key]) continue;
+      assert.equal(rectsOverlap(bands.station, bands[key]), false, `${label} station ${key}`);
+    }
+    if (bands.station.compact) {
+      assert.equal(bands.stationLabels.length, 0, label);
+      assert.equal(rectsOverlap(bands.stationLineBox, bands.supplyMeter), false, `${label} line`);
+      assert.equal(rectsOverlap(bands.stationLineBox, bands.refitMeter), false, `${label} line`);
+      assert.equal(rectsOverlap(bands.stationLineBox, bands.repairMeter), false, `${label} line`);
+    } else {
+      assert.equal(bands.stationLabels.length, 3, label);
+      for (const meterLabel of bands.stationLabels) {
+        assert.ok(meterLabel.width + 0.01 >= meterLabel.min, `${label} ${meterLabel.text} ${meterLabel.width}`);
+        assert.equal(rectsOverlap(meterLabel, bands.stationLineBox), false, `${label} ${meterLabel.text}`);
+      }
+      assert.equal(rectsOverlap(bands.stationLabels[0], bands.stationLabels[1]), false, label);
+      assert.equal(rectsOverlap(bands.stationLabels[0], bands.stationLabels[2]), false, label);
+      assert.equal(rectsOverlap(bands.stationLabels[1], bands.stationLabels[2]), false, label);
+    }
+    assert.equal(rectsOverlap(bands.supplyMeter, bands.refitMeter), false, label);
+    assert.equal(rectsOverlap(bands.supplyMeter, bands.repairMeter), false, label);
+    assert.equal(rectsOverlap(bands.refitMeter, bands.repairMeter), false, label);
+    if (coarse) {
+      const aim = {
+        x: 0,
+        y: viewport.height * HUD_METRICS.aimBandTop,
+        width: viewport.width,
+        height: viewport.height * (HUD_METRICS.aimBandBottom - HUD_METRICS.aimBandTop),
+      };
+      assert.equal(rectsOverlap(bands.station, aim), false, `${label} aim`);
+      assert.ok(bands.refit, `${label} refit`);
+      assert.ok(bands.refit.width >= 44 && bands.refit.height >= 44, label);
+      assert.equal(bands.touchButtons.length, 6, label);
+      const blocked = groups.map((key) => [key, bands[key]]).concat([['station', bands.station]]);
+      for (const button of bands.touchButtons) blocked.push([button.id, button]);
+      for (const [key, rect] of blocked) {
+        if (!rect) continue;
+        assert.equal(rectsOverlap(bands.refit, rect), false, `${label} refit ${key}`);
+      }
+    } else {
+      assert.equal(bands.refit, null, label);
+    }
+  }
+  assert.equal(layoutBands({ width: 1280, height: 720 }).resource.y, 408);
+});
+
+test('the pressed preset reads selected and is not colour alone', () => {
+  const counter = createCountingDocument();
+  const hud = createHud(counter.doc);
+  const book = createPresetBook({ getItem() { return null; }, setItem() {} });
+  hud.syncEditor(editorView(createPlayer('light'), book));
+  const buttons = [];
+  const walk = (node) => {
+    if (!node) return;
+    if (node.tagName === 'BUTTON' && node.getAttribute('aria-pressed') != null) buttons.push(node);
+    for (const child of node.children || []) walk(child);
+  };
+  walk(counter.doc.body);
+  const pressed = buttons.filter((button) => button.getAttribute('aria-pressed') === 'true');
+  assert.equal(pressed.length, 1);
+  assert.equal(pressed[0].textContent, 'Light selected');
 });
 
 test('loadout editor controls stay at least 44px and scroll instead of clipping', () => {
