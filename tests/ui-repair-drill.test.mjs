@@ -608,11 +608,12 @@ test('after reactivation the station prompt is offered and a refit commits on th
 
 test('the drill HUD misses other groups, touch controls and the aiming band at every mandated viewport', () => {
   const plain = layoutBands({ width: 1280, height: 720 });
-  assert.equal(plain.resource.y, 408);
+  assert.equal(plain.resource.height, plain.flow.resourceH);
+  assert.equal(plain.equipment.height, plain.flow.equipmentH);
+  assert.equal(plain.resource.y, 720 - 24 - plain.bottomReserve - plain.resource.height);
   assert.equal(plain.clock.y, 24);
   assert.equal(plain.clock.height, 90);
-  assert.equal(plain.resource.height, 248);
-  assert.equal(plain.equipment.y, 420);
+  assert.equal(plain.equipment.y, 720 - 24 - plain.bottomReserve - plain.equipment.height);
   assert.equal(plain.drillStation, undefined);
   const untouched = projectHud(null);
   assert.equal(untouched.drill, false);

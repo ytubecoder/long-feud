@@ -562,32 +562,240 @@ function placeObjective(width, clock, crosshair, chrome) {
   return { x: (width - boxW) / 2, y, width: boxW, height };
 }
 
-function stackAttempts() {
-  const m = HUD_METRICS;
-  return [
-    {
-      tight: false, slim: false, hintOff: false, resourceH: m.compactResourceHeight, equipmentH: m.compactEquipmentHeight, gap: m.stackGap,
-    },
-    {
-      tight: false, slim: true, hintOff: false, resourceH: m.compactResourceHeight, equipmentH: m.tightEquipmentHeight, gap: 4,
-    },
-    {
-      tight: false, slim: false, hintOff: true, resourceH: m.compactResourceHeight, equipmentH: m.compactEquipmentHeight, gap: m.stackGap,
-    },
-    {
-      tight: false, slim: true, hintOff: true, resourceH: m.compactResourceHeight, equipmentH: m.tightEquipmentHeight, gap: 4,
-    },
-    {
-      tight: true, slim: true, hintOff: true, resourceH: m.tightResourceHeight, equipmentH: m.tightEquipmentHeight, gap: 4,
-    },
-  ];
+const FLOW_GAP = 2;
+const HEADER_GAP = 8;
+const KEY_GAP = 4;
+
+/** Line box for one text row. Keeps 1.2 × the font size, the floor the rows use. */
+export function textLine(font) {
+  return font * 1.2;
 }
 
-function sideAttempt() {
-  const m = HUD_METRICS;
-  return [{
-    tight: false, slim: false, hintOff: false, resourceH: m.resourceHeight, equipmentH: m.equipmentHeight, gap: m.stackGap,
-  }];
+function flowFonts(mode) {
+  if (mode.sideBySide) {
+    return {
+      suit: 18, speed: 28, unit: 14, motion: 18,
+      hpLabel: 18, hpValue: 16, energyLabel: 18, energyValue: 16,
+      pack: 18, track: 8,
+      name: 18, count: 18, readiness: 14, medkit: 18,
+      key: 14, slot: 16,
+      showSuit: true, showMotion: true, showTracks: true, showPack: true,
+    };
+  }
+  if (mode.corner) {
+    const meter = mode.tight === true ? 12 : 16;
+    return {
+      suit: 16, speed: 16, unit: 16, motion: 0,
+      hpLabel: meter, hpValue: meter, energyLabel: meter, energyValue: meter,
+      pack: 12, track: 0,
+      name: 12, count: 12, readiness: 11, medkit: 11,
+      key: 11, slot: 12,
+      showSuit: mode.tight !== true, showMotion: false, showTracks: false, showPack: true,
+    };
+  }
+  const tight = mode.tight === true;
+  return {
+    suit: 18, speed: 28, unit: 14, motion: 0,
+    hpLabel: 18, hpValue: 18, energyLabel: 18, energyValue: 18,
+    pack: 12, track: tight ? 0 : 2,
+    name: 12, count: 12, readiness: 11, medkit: 11,
+    key: 11, slot: 12,
+    showSuit: !tight, showMotion: false, showTracks: !tight, showPack: true,
+  };
+}
+
+function medkitSample(mode) {
+  if (mode.sideBySide) return 'MEDKIT HEALING 100%';
+  if (mode.corner || mode.tight || mode.slim) return 'MED 100%';
+  return 'MEDKIT HEALING 100%';
+}
+
+function headerItems(fonts, texts) {
+  return [
+    { id: 'item', role: 'name', text: texts.itemName, font: fonts.name },
+    { id: 'count', role: 'count', text: texts.count, font: fonts.count },
+    { id: 'readiness', role: 'readiness', text: texts.readiness, font: fonts.readiness },
+    { id: 'medkit', role: 'medkit', text: texts.medkit, font: fonts.medkit, end: true },
+  ].filter((item) => item.text);
+}
+
+function wrapHeaderItems(items, maxWidth) {
+  const lines = [];
+  let line = [];
+  let x = 0;
+  for (const item of items) {
+    const ink = equipmentLabelInk(item.text, item.font);
+    const gap = line.length ? HEADER_GAP : 0;
+    if (line.length && x + gap + ink > maxWidth + 0.01) {
+      lines.push(line);
+      line = [];
+      x = 0;
+    }
+    const lead = line.length ? HEADER_GAP : 0;
+    line.push({
+      id: item.id,
+      role: item.role,
+      text: item.text,
+      font: item.font,
+      end: item.end === true,
+      x: x + lead,
+      width: ink,
+    });
+    x += lead + ink;
+  }
+  if (line.length) lines.push(line);
+  const placed = [];
+  let y = 0;
+  for (const row of lines) {
+    const height = row.reduce((max, item) => Math.max(max, textLine(item.font)), 0);
+    const last = row[row.length - 1];
+    if (last && last.end) {
+      const pushed = maxWidth - last.width;
+      if (pushed > last.x) last.x = pushed;
+    }
+    for (const item of row) placed.push({ ...item, y, height });
+    y += height + FLOW_GAP;
+  }
+  return { placed, height: lines.length ? y - FLOW_GAP : 0, lineCount: lines.length };
+}
+
+/**
+ * Compact viewports drop the item name when the header needs a second line.
+ * The selected slot already names the item. Desktop keeps the name and wraps.
+ * The box is sized for EQUIPPING, not the long tool sentences: at 568 those
+ * need a second header line plus two slot lines and would enter the aim band.
+ */
+function layoutHeader(fonts, width, texts, dropName) {
+  const items = headerItems(fonts, texts);
+  let laid = wrapHeaderItems(items, width);
+  let showName = items.some((item) => item.id === 'item');
+  if (dropName && showName && laid.lineCount > 1) {
+    laid = wrapHeaderItems(items.filter((item) => item.id !== 'item'), width);
+    showName = false;
+  }
+  return { ...laid, showName };
+}
+
+function layoutSlotLines(labels, fonts, width) {
+  const rowH = Math.max(textLine(fonts.key), textLine(fonts.slot));
+  const lines = [];
+  let line = [];
+  let x = 0;
+  labels.forEach((name, index) => {
+    const key = String(index + 1);
+    const keyW = equipmentLabelInk(key, fonts.key);
+    const nameW = equipmentLabelInk(name, fonts.slot);
+    const cellW = keyW + KEY_GAP + nameW;
+    const gap = line.length ? HUD_METRICS.slotGap : 0;
+    if (line.length && x + gap + cellW > width + 0.01) {
+      lines.push(line);
+      line = [];
+      x = 0;
+    }
+    const lead = line.length ? HUD_METRICS.slotGap : 0;
+    line.push({ key, name, keyW, nameW, x: x + lead });
+    x += lead + cellW;
+  });
+  if (line.length) lines.push(line);
+  const height = lines.length ? lines.length * rowH + Math.max(0, lines.length - 1) * FLOW_GAP : 0;
+  return { lines, height, rowH };
+}
+
+function sampleHeader(mode) {
+  return {
+    itemName: 'Grenade launcher',
+    count: 'ENERGY',
+    readiness: 'EQUIPPING',
+    medkit: medkitSample(mode),
+  };
+}
+
+function buildFlow(mode, widths) {
+  const fonts = flowFonts(mode);
+  const specs = [];
+  if (fonts.showSuit) {
+    specs.push({
+      id: 'suit',
+      h: Math.max(textLine(fonts.suit), textLine(fonts.speed), textLine(fonts.unit)),
+      suit: fonts.suit,
+      speed: fonts.speed,
+      unit: fonts.unit,
+    });
+  }
+  if (fonts.showMotion) specs.push({ id: 'motion', h: textLine(fonts.motion), font: fonts.motion });
+  specs.push({
+    id: 'hp',
+    h: Math.max(textLine(fonts.hpLabel), textLine(fonts.hpValue)),
+    label: fonts.hpLabel,
+    value: fonts.hpValue,
+  });
+  if (fonts.showTracks && fonts.track > 0) specs.push({ id: 'track-hp', h: fonts.track });
+  specs.push({
+    id: 'energy',
+    h: Math.max(textLine(fonts.energyLabel), textLine(fonts.energyValue)),
+    label: fonts.energyLabel,
+    value: fonts.energyValue,
+  });
+  if (fonts.showTracks && fonts.track > 0) specs.push({ id: 'track-energy', h: fonts.track });
+  if (fonts.showPack) specs.push({ id: 'pack', h: textLine(fonts.pack), font: fonts.pack });
+  let cursor = 0;
+  const resourceRows = specs.map((spec) => {
+    const row = { ...spec, y: cursor };
+    cursor += spec.h + FLOW_GAP;
+    return row;
+  });
+  const resourceH = resourceRows.length ? cursor - FLOW_GAP : 0;
+  const dropName = mode.sideBySide !== true;
+  const header = layoutHeader(fonts, widths.equipment, sampleHeader(mode), dropName);
+  const slots = layoutSlotLines(MEDIUM_SLOT_LABELS, fonts, widths.equipment);
+  const slotY = header.height + (slots.height > 0 ? FLOW_GAP : 0);
+  const equipmentH = header.height + (slots.height > 0 ? FLOW_GAP + slots.height : 0);
+  return {
+    resourceH,
+    equipmentH,
+    resourceRows,
+    equipmentRows: [
+      { id: 'header', y: 0, h: header.height },
+      { id: 'slots', y: slotY, h: slots.height },
+    ],
+    headerH: header.height,
+    slotY,
+    slotH: slots.height,
+    fonts,
+    medkitText: medkitSample(mode),
+    showName: header.showName,
+    showsName(texts) {
+      return layoutHeader(fonts, widths.equipment, {
+        itemName: texts.itemName || '',
+        count: texts.count || '',
+        readiness: texts.readiness || '',
+        medkit: texts.medkit || '',
+      }, dropName).showName;
+    },
+  };
+}
+
+function stackAttempts(width) {
+  const modes = [
+    { tight: false, slim: false, hintOff: false, gap: HUD_METRICS.stackGap },
+    { tight: false, slim: true, hintOff: false, gap: 4 },
+    { tight: false, slim: false, hintOff: true, gap: HUD_METRICS.stackGap },
+    { tight: false, slim: true, hintOff: true, gap: 4 },
+    { tight: true, slim: true, hintOff: true, gap: 4 },
+  ];
+  return modes.map((mode) => {
+    const flow = buildFlow({ sideBySide: false, corner: false, ...mode }, { resource: width, equipment: width });
+    return { ...mode, resourceH: flow.resourceH, equipmentH: flow.equipmentH, flow };
+  });
+}
+
+function sideAttempt(resourceW, equipmentW) {
+  const mode = { tight: false, slim: false, hintOff: false, gap: HUD_METRICS.stackGap };
+  const flow = buildFlow(
+    { sideBySide: true, corner: false, tight: false, slim: false },
+    { resource: resourceW, equipment: equipmentW },
+  );
+  return [{ ...mode, resourceH: flow.resourceH, equipmentH: flow.equipmentH, flow }];
 }
 
 function hintReserveFor(width, hintShown) {
@@ -639,6 +847,7 @@ function placeBottom(width, height, sideBySide, attempt, reserve, hintShown) {
     corner: false,
     clockShort: false,
     cornerSplit: false,
+    flow: attempt.flow,
   };
 }
 
@@ -670,9 +879,15 @@ function placeNoticeRect(width, height, clock, objective, groups, controls, cros
   const required = [clock, objective];
   const groupList = required.concat([groups.resource, groups.equipment]);
   // Touch prefers the slot just under the groups, so the centred marker can sit below the toast.
-  // Desktop keeps the old order: the 22% / 24% top wins when it already misses the clock and objective.
+  // On a short landscape the station strip starts at 65% height. Leave one marker stack above it.
+  const markerStack = HUD_METRICS.markerLabelHeight + HUD_METRICS.markerShape + HUD_METRICS.markerGap;
+  let lead = 8;
+  if (controls && groupBottom + size.height < height * HUD_METRICS.aimBandBottom) {
+    const room = height * HUD_METRICS.aimBandBottom - markerStack - size.height - groupBottom;
+    if (room < lead) lead = Math.max(0, room);
+  }
   const candidates = controls
-    ? [groupBottom + 8, groupBottom, objective.y + objective.height + 8, controlTop - size.height, fallback]
+    ? [groupBottom + lead, groupBottom, objective.y + objective.height + 8, controlTop - size.height, fallback]
     : [fallback, objective.y + objective.height + 8, groupBottom + 8];
   const tiers = controls
     ? [
@@ -750,6 +965,20 @@ function placeChannelNotes(spec) {
     spec.actions,
     crosshair,
   ].filter(Boolean);
+  // The drill clock, objective and station use the gutter between the two groups
+  // down to the aiming band. A shorter equipment group must not let notes take it.
+  if (coarseLandscape && spec.resource && spec.equipment) {
+    const left = spec.resource.x + spec.resource.width;
+    const right = spec.equipment.x;
+    if (right > left + 1) {
+      obstacles.push({
+        x: left,
+        y: 0,
+        width: right - left,
+        height: height * HUD_METRICS.aimBandTop,
+      });
+    }
+  }
   const band = {
     x: 0,
     y: height * HUD_METRICS.aimBandTop,
@@ -818,10 +1047,6 @@ function slotMetrics(equipWidth) {
 const PACK_FIT_TEXT = 'SHIELD · DEPLETED';
 const STATION_ENERGY_GAP = 6;
 
-const HEADER_GAP = 8;
-const MEDKIT_MARGIN = 8;
-const KEY_GAP = 4;
-const TIGHT_KEY_GAP = 2;
 /** Longest strings the header and the pack line have to hold. */
 const WORST_TEXT = Object.freeze({
   suit: 'HEAVY',
@@ -834,51 +1059,22 @@ const WORST_TEXT = Object.freeze({
   medkit: 'MED 100%',
 });
 
-/**
- * Rows inside the resource box. The pack line, when there is one, is the
- * strip under the energy bar. Tight touch landscape has no free strip, so
- * the pack stays hidden there.
- */
+/** Absolute rectangles for the flow rows. Tracks stay out of the text list. */
 function resourceRows(bands) {
   const top = bands.resource ? bands.resource.y : 0;
-  if (bands.sideBySide) {
-    return {
-      suit: { y: top, h: 28, suit: 18, speed: 28, unit: 14 },
-      motion: { y: top + 32, h: 22, font: 18 },
-      hp: { y: top + 54, h: 20, label: 18, value: 16 },
-      energy: { y: top + 90, h: 20, label: 18, value: 16 },
-      pack: { y: top + 126, h: 22, font: 18 },
-    };
-  }
-  if (bands.corner && bands.tight) {
-    return {
-      suit: null,
-      hp: { y: top, h: 18, label: 16, value: 16 },
-      energy: { y: top + 26, h: 18, label: 16, value: 16 },
-      pack: null,
-    };
-  }
-  if (bands.corner) {
-    return {
-      suit: { y: top, h: 16, suit: 16, speed: 16, unit: 16 },
-      hp: { y: top + 16, h: 16, label: 16, value: 16 },
-      energy: { y: top + 36, h: 18, label: 16, value: 16 },
-      pack: { y: top + 58, h: 16, font: 12 },
-    };
-  }
-  if (bands.tight) {
-    return {
-      suit: null,
-      hp: { y: top, h: 18, label: 18, value: 18 },
-      energy: { y: top + 22, h: 18, label: 18, value: 18 },
-      pack: { y: top + 44, h: 16, font: 12 },
-    };
-  }
+  const flow = bands.flow;
+  const found = (id) => {
+    if (!flow) return null;
+    const row = flow.resourceRows.find((item) => item.id === id);
+    if (!row) return null;
+    return { ...row, y: top + row.y };
+  };
   return {
-    suit: { y: top, h: 28, suit: 18, speed: 28, unit: 14 },
-    hp: { y: top + 28, h: 18, label: 18, value: 18 },
-    energy: { y: top + 50, h: 18, label: 18, value: 18 },
-    pack: { y: top + 72, h: 16, font: 12 },
+    suit: found('suit'),
+    motion: found('motion'),
+    hp: found('hp'),
+    energy: found('energy'),
+    pack: found('pack'),
   };
 }
 
@@ -952,19 +1148,23 @@ function placeLandscape(width, height, crosshair, controls) {
   const menuBottom = chrome.menu.y + chrome.menu.height;
   // 56px clears the 30px clock, which hangs below the shorter wordmark. Drop only when that top cannot fit.
   let resourceTop = Math.max(wordmarkBottom + 4, 56);
-  let resourceH = m.landscapeResourceHeight;
-  let tight = false;
-  if (resourceTop + resourceH > bandTop) {
-    resourceH = m.landscapeResourceTight;
-    tight = true;
-  }
-  if (resourceTop + resourceH > bandTop) resourceTop = wordmarkBottom + 4;
-  if (resourceTop + resourceH > bandTop) resourceTop = wordmarkBottom;
-  if (resourceTop + resourceH > bandTop) resourceH = Math.max(0, bandTop - resourceTop);
   let equipTop = menuBottom + 4;
-  let equipH = m.landscapeEquipmentHeight;
-  if (equipTop + equipH > bandTop) equipTop = menuBottom;
-  if (equipTop + equipH > bandTop) equipH = Math.max(0, bandTop - equipTop);
+  let tight = false;
+  const flowFor = (isTight) => buildFlow(
+    { sideBySide: false, corner: true, tight: isTight, slim: true },
+    { resource: resourceW, equipment: equipW },
+  );
+  let flow = flowFor(false);
+  const entersBand = (top, boxH) => top + boxH > bandTop + 0.05;
+  if (entersBand(resourceTop, flow.resourceH) || entersBand(equipTop, flow.equipmentH)) {
+    tight = true;
+    flow = flowFor(true);
+  }
+  if (entersBand(resourceTop, flow.resourceH)) resourceTop = wordmarkBottom + 4;
+  if (entersBand(resourceTop, flow.resourceH)) resourceTop = wordmarkBottom;
+  if (entersBand(equipTop, flow.equipmentH)) equipTop = menuBottom;
+  const resourceH = flow.resourceH;
+  const equipH = flow.equipmentH;
   const resource = { x: inset, y: resourceTop, width: resourceW, height: resourceH };
   const equipment = { x: equipLeft, y: equipTop, width: equipW, height: equipH };
   const slots = slotMetrics(equipW);
@@ -983,6 +1183,7 @@ function placeLandscape(width, height, crosshair, controls) {
     cornerSplit: true,
     slotFontSize: slots.font,
     slotAdvance: slots.advance,
+    flow,
   };
   const notice = placeNoticeRect(width, height, clock, objective, placed, controls, crosshair, height <= m.shortHeight);
   return { chrome, clock, objective, placed, notice };
@@ -1227,7 +1428,10 @@ export function layoutBands(viewport, options = {}) {
   const controls = coarse ? touchControlRects({ width, height }) : null;
   const obstacles = [crosshair, clock, objective, chrome.wordmark, chrome.menu];
   if (controls) obstacles.push(controls.joystick, controls.actions);
-  const attempts = wide ? sideAttempt() : stackAttempts();
+  const stackedW = coreWidth;
+  const sideResourceW = Math.min(HUD_METRICS.resourceWidth, coreWidth);
+  const sideEquipmentW = Math.min(HUD_METRICS.equipmentWidth, coreWidth);
+  const attempts = wide ? sideAttempt(sideResourceW, sideEquipmentW) : stackAttempts(stackedW);
   let chosen = null;
   let clear = false;
   let notice = null;
@@ -1254,8 +1458,8 @@ export function layoutBands(viewport, options = {}) {
     const controlTop = Math.min(controls.joystick.y, controls.actions.y);
     const reserve = Math.max(0, height - controlTop + HUD_METRICS.controlGap - safe);
     const second = wide
-      ? sideAttempt().map((attempt) => ({ attempt, side: true })).concat(stackAttempts().map((attempt) => ({ attempt, side: false })))
-      : stackAttempts().map((attempt) => ({ attempt, side: false }));
+      ? sideAttempt(sideResourceW, sideEquipmentW).map((attempt) => ({ attempt, side: true })).concat(stackAttempts(stackedW).map((attempt) => ({ attempt, side: false })))
+      : stackAttempts(stackedW).map((attempt) => ({ attempt, side: false }));
     for (const entry of second) {
       chosen = placeBottom(width, height, entry.side, entry.attempt, reserve, false);
       if (bottomClears(chosen, obstacles)) {
@@ -1386,6 +1590,7 @@ export function layoutBands(viewport, options = {}) {
     slotAdvance: chosen.slotAdvance || (chosen.sideBySide ? HUD_METRICS.slotAdvance16 : HUD_METRICS.slotAdvance12),
     titleCompact: !chrome.showSubtitle,
     stackGap: chosen.stackGap,
+    flow: chosen.flow,
     medkitOnRow: false,
     nameCap: (!chosen.corner && !chosen.sideBySide) ? 0 : HUD_METRICS.slotNameCap,
     safe,
@@ -1402,9 +1607,6 @@ const DRILL_LINE_H = 16;
 const DRILL_GAP = 4;
 const DRILL_BAR_H = 8;
 const DRILL_TICK_W = 2;
-/** Corner equipment: name line 18, then the slot key, name and underline. */
-const DRILL_LABEL_ROW = 25;
-
 /**
  * The three drill objectives, in priority order. Wrapping is allowed.
  * Widths are the SF system font at semibold, no tracking, rounded up so a
@@ -1508,32 +1710,20 @@ function objectiveBlock(width, font) {
 }
 
 /**
- * Slot-label strip. Corner keeps the bottom 25px of the equipment box.
- * Every other arrangement uses the whole equipment group. Drill layout
- * does not move the equipment, so this strip matches the exercise.
+ * Slot-label strip. It is the slot row of the equipment column, the same
+ * rectangle in the drill and the exercise. Drill layout does not move equipment.
  */
 function stampEquipmentLabel(bands) {
   const equipment = bands.equipment;
-  if (!equipment) return { ...bands, labelRow: null };
-  if (bands.corner === true) {
-    const height = Math.min(DRILL_LABEL_ROW, equipment.height);
-    return {
-      ...bands,
-      labelRow: {
-        x: equipment.x,
-        y: equipment.y + equipment.height - height,
-        width: equipment.width,
-        height,
-      },
-    };
-  }
+  const flow = bands.flow;
+  if (!equipment || !flow) return { ...bands, labelRow: null };
   return {
     ...bands,
     labelRow: {
       x: equipment.x,
-      y: equipment.y,
+      y: equipment.y + flow.slotY,
       width: equipment.width,
-      height: equipment.height,
+      height: flow.slotH,
     },
   };
 }
@@ -1665,152 +1855,50 @@ function placePack(bands) {
   };
 }
 
-function headerMetrics(bands) {
-  if (bands.sideBySide) {
-    return {
-      line: 22,
-      name: 18,
-      count: 18,
-      readiness: 14,
-      medkit: 18,
-      medkitText: 'MEDKIT HEALING 100%',
-    };
-  }
-  return {
-    line: 12,
-    name: 12,
-    count: 12,
-    readiness: 11,
-    medkit: 11,
-    medkitText: 'MED 100%',
-  };
-}
-
-/** Flex-wrap a header. Medkit keeps an 8px margin, and the column gap is 8px. */
-function wrapHeader(items, originX, originY, maxWidth, lineH) {
-  const placed = [];
-  let x = 0;
-  let row = 0;
-  let rowHas = false;
-  for (const item of items) {
-    const ink = equipmentLabelInk(item.text, item.font);
-    const margin = item.marginLeft || 0;
-    const gap = rowHas ? HEADER_GAP : 0;
-    if (rowHas && x + gap + margin + ink > maxWidth + 0.01) {
-      row += 1;
-      x = 0;
-      rowHas = false;
+function paintEquipment(bands, equipment, slots, texts) {
+  const fonts = bands.flow.fonts;
+  const header = layoutHeader(fonts, equipment.width, texts, bands.sideBySide !== true);
+  const lines = header.placed.map((item) => ({
+    id: item.id,
+    role: item.role,
+    group: 'equipment',
+    text: item.text,
+    font: item.font,
+    x: equipment.x + item.x,
+    y: equipment.y + item.y,
+    width: item.width,
+    height: item.height,
+  }));
+  const laid = layoutSlotLines(slots, fonts, equipment.width);
+  if (!(laid.height > 0)) return lines;
+  const originY = equipment.y + header.height + FLOW_GAP;
+  laid.lines.forEach((row, rowIndex) => {
+    const y = originY + rowIndex * (laid.rowH + FLOW_GAP);
+    for (const cell of row) {
+      lines.push({
+        id: `key-${cell.key}`,
+        role: 'slot-key',
+        group: 'equipment',
+        text: cell.key,
+        font: fonts.key,
+        x: equipment.x + cell.x,
+        y,
+        width: cell.keyW,
+        height: laid.rowH,
+      });
+      lines.push({
+        id: `name-${cell.key}`,
+        role: 'slot-name',
+        group: 'equipment',
+        text: cell.name,
+        font: fonts.slot,
+        x: equipment.x + cell.x + cell.keyW + KEY_GAP,
+        y,
+        width: cell.nameW,
+        height: laid.rowH,
+      });
     }
-    const lead = (rowHas ? HEADER_GAP : 0) + margin;
-    placed.push({
-      id: item.id,
-      role: item.role,
-      group: 'equipment',
-      text: item.text,
-      font: item.font,
-      x: originX + x + lead,
-      y: originY + row * lineH,
-      width: ink,
-      height: lineH,
-    });
-    x += lead + ink;
-    rowHas = true;
-  }
-  return placed;
-}
-
-function slotLineFits(labels, keyFont, nameFont, keyGap, slotGap, width) {
-  let ink = 0;
-  for (let index = 0; index < labels.length; index += 1) {
-    if (index > 0) ink += slotGap;
-    ink += equipmentLabelInk(String(index + 1), keyFont) + keyGap + equipmentLabelInk(labels[index], nameFont);
-  }
-  return ink <= width + 0.01;
-}
-
-function layoutSlotText(labels, origin, opts) {
-  const lines = [];
-  let x = origin.x;
-  for (let index = 0; index < labels.length; index += 1) {
-    const key = String(index + 1);
-    const name = String(labels[index]);
-    const keyW = equipmentLabelInk(key, opts.keyFont);
-    const nameW = equipmentLabelInk(name, opts.nameFont);
-    if (opts.vertical) {
-      const cellW = Math.max(keyW, nameW);
-      lines.push({
-        id: `key-${key}`,
-        role: 'slot-key',
-        group: 'equipment',
-        text: key,
-        font: opts.keyFont,
-        x: x + (cellW - keyW) / 2,
-        y: origin.y,
-        width: keyW,
-        height: opts.keyH,
-      });
-      lines.push({
-        id: `name-${key}`,
-        role: 'slot-name',
-        group: 'equipment',
-        text: name,
-        font: opts.nameFont,
-        x: x + (cellW - nameW) / 2,
-        y: origin.y + opts.keyH + opts.keyGap,
-        width: nameW,
-        height: opts.nameH,
-      });
-      x += cellW + opts.slotGap;
-    } else if (opts.beside) {
-      lines.push({
-        id: `key-${key}`,
-        role: 'slot-key',
-        group: 'equipment',
-        text: key,
-        font: opts.keyFont,
-        x,
-        y: origin.y,
-        width: keyW,
-        height: opts.lineH,
-      });
-      lines.push({
-        id: `name-${key}`,
-        role: 'slot-name',
-        group: 'equipment',
-        text: name,
-        font: opts.nameFont,
-        x: x + keyW + opts.keyGap,
-        y: origin.y,
-        width: nameW,
-        height: opts.lineH,
-      });
-      x += keyW + opts.keyGap + nameW + opts.slotGap;
-    } else {
-      lines.push({
-        id: `key-${key}`,
-        role: 'slot-key',
-        group: 'equipment',
-        text: key,
-        font: opts.keyFont,
-        x,
-        y: origin.y,
-        width: keyW,
-        height: opts.keyH,
-      });
-      lines.push({
-        id: `name-${key}`,
-        role: 'slot-name',
-        group: 'equipment',
-        text: name,
-        font: opts.nameFont,
-        x,
-        y: origin.y + opts.keyH + opts.keyGap,
-        width: nameW,
-        height: opts.nameH,
-      });
-      x += Math.max(keyW, nameW) + opts.slotGap;
-    }
-  }
+  });
   return lines;
 }
 
@@ -1826,11 +1914,10 @@ export function paintedTextLines(bands, spec = {}) {
   const speed = spec.speed == null ? WORST_TEXT.speed : String(spec.speed);
   const packText = spec.pack || WORST_TEXT.pack;
   const slots = spec.slots || WORST_TEXT.slots;
-  const metrics = headerMetrics(bands);
   const itemName = spec.itemName || WORST_TEXT.itemName;
   const count = spec.count || WORST_TEXT.count;
   const readiness = spec.readiness || WORST_TEXT.readiness;
-  const medkit = spec.medkit || (bands.sideBySide ? metrics.medkitText : WORST_TEXT.medkit);
+  const medkit = spec.medkit || (bands.flow ? bands.flow.medkitText : WORST_TEXT.medkit);
   const lines = [];
   if (resource && rows.suit && !bands.tight) {
     lines.push(...spaceBetween(resource, [
@@ -1882,68 +1969,21 @@ export function paintedTextLines(bands, spec = {}) {
       });
     }
   }
-  if (equipment) {
-    const header = wrapHeader([
-      { id: 'item', role: 'name', text: itemName, font: metrics.name },
-      { id: 'count', role: 'count', text: count, font: metrics.count },
-      { id: 'readiness', role: 'readiness', text: readiness, font: metrics.readiness },
-      { id: 'medkit', role: 'medkit', text: medkit, font: metrics.medkit, marginLeft: MEDKIT_MARGIN },
-    ], equipment.x, equipment.y, equipment.width, metrics.line);
-    lines.push(...header);
-    const headerBottom = header.reduce((max, line) => Math.max(max, line.y + line.height), equipment.y);
-    if (bands.corner) {
-      const strip = bands.labelRow || {
-        x: equipment.x,
-        y: equipment.y + equipment.height - 25,
-        width: equipment.width,
-        height: 25,
-      };
-      const beside = slotLineFits(slots, 11, 12, KEY_GAP, HUD_METRICS.slotGap, strip.width);
-      lines.push(...layoutSlotText(slots, { x: strip.x, y: strip.y }, beside ? {
-        beside: true,
-        keyFont: 11,
-        nameFont: 12,
-        keyGap: KEY_GAP,
-        slotGap: HUD_METRICS.slotGap,
-        lineH: 12,
-      } : {
-        vertical: true,
-        keyFont: 11,
-        nameFont: 12,
-        keyH: 11,
-        nameH: 12,
-        keyGap: TIGHT_KEY_GAP,
-        slotGap: HUD_METRICS.slotGap,
-      }));
-    } else if (bands.sideBySide) {
-      lines.push(...layoutSlotText(slots, { x: equipment.x, y: headerBottom + 4 }, {
-        keyFont: 14,
-        nameFont: 16,
-        keyH: 16,
-        nameH: 18,
-        keyGap: KEY_GAP,
-        slotGap: HUD_METRICS.slotGap,
-      }));
-    } else {
-      lines.push(...layoutSlotText(slots, { x: equipment.x, y: headerBottom }, {
-        beside: true,
-        keyFont: 11,
-        nameFont: 12,
-        keyGap: KEY_GAP,
-        slotGap: HUD_METRICS.slotGap,
-        lineH: 12,
-      }));
-    }
+  if (equipment && bands.flow) {
+    lines.push(...paintEquipment(bands, equipment, slots, {
+      itemName, count, readiness, medkit,
+    }));
   }
   return lines;
 }
 
 function equipmentChecks(bands) {
   const width = bands.equipment ? bands.equipment.width : 0;
-  const metrics = headerMetrics(bands);
+  const medkit = bands.flow ? bands.flow.medkitText : WORST_TEXT.medkit;
+  const readyFont = bands.flow ? bands.flow.fonts.readiness : 11;
   const lines = paintedTextLines(bands, {
     ...WORST_TEXT,
-    medkit: metrics.medkitText,
+    medkit,
     readiness: 'EQUIPPING',
   }).filter((line) => line.group === 'equipment' && line.role !== 'slot-key' && line.role !== 'slot-name');
   const byRow = new Map();
@@ -1960,15 +2000,14 @@ function equipmentChecks(bands) {
       if (index > 0) ink += row[index].x - (row[index - 1].x + row[index - 1].width);
       ink += row[index].width;
     }
-    checks.push({ parts, gap: HEADER_GAP, height: metrics.line, ink, width });
+    checks.push({ parts, gap: HEADER_GAP, height: textLine(readyFont), ink, width });
   }
-  const readyFont = metrics.readiness;
   const extras = ['Cannot target yourself', 'Release to recharge', 'COOLDOWN'];
   for (const text of extras) {
     checks.push({
       parts: [{ text, font: readyFont }],
       gap: 0,
-      height: metrics.line,
+      height: textLine(readyFont),
       ink: equipmentLabelInk(text, readyFont),
       width,
     });
@@ -1995,7 +2034,7 @@ function stampReadouts(bands) {
     equipmentCopy: equipmentChecks(next),
     textLines: paintedTextLines(next, {
       ...WORST_TEXT,
-      medkit: headerMetrics(next).medkitText,
+      medkit: next.flow ? next.flow.medkitText : WORST_TEXT.medkit,
     }),
   };
 }
@@ -2354,6 +2393,14 @@ export function projectHud(view, frame = {}) {
     energyNow: energy.percent,
     lowEnergy: energy.low === true,
     packText: packText(equipment),
+    showItemName: !bands.flow || bands.flow.showsName({
+      itemName: selected && selected.name ? selected.name : '',
+      count: resourceValue(selected),
+      readiness: movementHidden ? '' : ((equipment && equipment.rechargeText) || readinessText(selected)),
+      medkit: (bands.slim || bands.tight || bands.corner)
+        ? medkitShort(equipment.medkit)
+        : medkitText(equipment.medkit),
+    }),
     packVisible: bands.packVisible !== false,
     packBox: bands.packBox || null,
     selectedName: selected && selected.name ? selected.name : '',
@@ -2659,25 +2706,23 @@ export function createHud(doc, options = {}) {
   resources.fore.append(suitRow, motion, hp.row, hpMeter.track, energy.row, energyMeter.track, pack);
 
   const equipment = group(doc, 'hud-equipment', 'hud-group hud-equipment');
-  const selectedRow = element(doc, 'div', 'hud-row');
   const selectedName = element(doc, 'strong', 'hud-selected-name');
   selectedName.id = 'hud-selected-name';
   const readiness = element(doc, 'span', 'hud-readiness');
   readiness.id = 'hud-readiness';
-  selectedRow.append(selectedName, readiness);
-  const resourceRow = element(doc, 'div', 'hud-row');
   const resourceValueNode = element(doc, 'strong', 'hud-resource-value');
   resourceValueNode.id = 'hud-resource-value';
   const resourceKind = element(doc, 'span', 'hud-resource-kind');
   resourceKind.id = 'hud-resource-kind';
-  resourceRow.append(resourceValueNode, resourceKind);
   const slots = element(doc, 'div', 'hud-slots');
   slots.id = 'hud-slots';
   slots.setAttribute('role', 'list');
   slots.setAttribute('aria-label', 'Equipped items');
   const medkit = element(doc, 'p', 'hud-medkit');
   medkit.id = 'hud-medkit';
-  equipment.fore.append(selectedRow, resourceRow, slots, medkit);
+  const header = element(doc, 'div', 'hud-row hud-equipment-header');
+  header.append(selectedName, resourceValueNode, resourceKind, readiness, medkit);
+  equipment.fore.append(header, slots);
 
   const marker = element(doc, 'div', 'hud-marker');
   marker.id = 'hud-marker';
@@ -3215,6 +3260,7 @@ export function createHud(doc, options = {}) {
     writeStyle(nodes.pack, 'width', '');
     writeStyle(nodes.pack, 'height', '');
     writeText(nodes.selectedName, projected.selectedName);
+    writeHidden(nodes.selectedName, !projected.showItemName || !projected.selectedName);
     writeText(nodes.readiness, projected.readiness);
     writeClass(nodes.readiness, 'is-recharge', projected.recharge);
     writeHidden(nodes.readiness, projected.movementHidden || !projected.readiness);
