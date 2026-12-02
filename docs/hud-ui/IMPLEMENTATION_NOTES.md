@@ -240,7 +240,7 @@ Neither UI-1 round 3 nor UI-2 was opened in a browser here. Playwright did not c
 
 `visibleNotifications(log)` returns the newest unexpired rows: one objective, two local results, one refusal, one recovery. History bounds are unchanged (objective 4, local result 2, refusal 4, recovery 4, other 8). `startSession` clears the live rows, the clock, the hit flash, threshold arming and the pickup-suppression flag.
 
-Shown copy, with lifetime: Run started (2 s), You have the enemy flag (3 s), Target destroyed (2.5 s), Critical health (2 s), Low energy (2 s), `{item}: out of ammunition` (2 s), No Medkit remaining (2 s), tool and pack refusal sentences (2 s), Shield off: energy depleted (2.5 s), Healing interrupted: `{reason}` (2 s), Healing complete: `{delivered} HP` (2 s). The delivered number is truncated to a tenth and is not rounded up to 35. `weapon.cooldown`, `hit.shield`, `healing.applied`, `medkit.begin`, `exercise.complete`, `exercise.failed` and channel `other` are not toasts. Complete and failed stay on `#hud-result`. A pickup row and its frame cue are removed when completion or failure is accepted, including in the same frame.
+Shown copy, with lifetime: Run started (2 s), You have the enemy flag (3 s), Target destroyed (2.5 s), Critical health (2 s), Low energy (2 s), `{item}: out of ammunition` (2 s), No Medkit remaining (2 s), tool and pack refusal sentences (2 s), Shield absorbed (120 ms), Shield off: energy depleted (2.5 s), Healing interrupted: `{reason}` (2 s), Healing complete: `{delivered} HP` (2 s). The delivered number is truncated to a tenth and is not rounded up to 35. `weapon.cooldown`, `healing.applied`, `medkit.begin`, `exercise.complete`, `exercise.failed` and channel `other` are not toasts. UI-6 shows `hit.shield` for 120 ms, and only when the simulation emits `shield_absorbed`. Complete and failed stay on `#hud-result`. A pickup row and its frame cue are removed when completion or failure is accepted, including in the same frame.
 
 Critical HP cues arm at ≤25% and re-arm only above 30%. Low energy cues arm at ≤15% and re-arm only above 20%. The stable CRITICAL and LOW ENERGY labels in `state.js` are unchanged. `hit.hp` sets a 120 ms `hit` flag. `#hit-flash` reads that flag. There is no damage-direction wedge. Self damage stays on channel `other`.
 
@@ -368,7 +368,7 @@ These were not watched on a painted page:
 
 ## UI-5 repair drill presentation
 
-Built. The simulation is unchanged. `public/stations.js`, `public/combat.js` and `public/game.js` were not modified. No second repair simulation was added. UI-6 was not started. This pass was not opened in a browser. `node_modules/esbuild` is absent. `import('esbuild')` throws `ERR_MODULE_NOT_FOUND`. `npm run export` was not run. `public/standalone.html` was not regenerated and was not hand-edited.
+Built. The simulation is unchanged. `public/stations.js`, `public/combat.js` and `public/game.js` were not modified. No second repair simulation was added. UI-6 was not part of this pass. This pass was not opened in a browser. `node_modules/esbuild` is absent. `import('esbuild')` throws `ERR_MODULE_NOT_FOUND`. `npm run export` was not run. `public/standalone.html` was not regenerated and was not hand-edited.
 
 ### Menu
 
@@ -378,7 +378,7 @@ Built. The simulation is unchanged. `public/stations.js`, `public/combat.js` and
 
 ### View
 
-`adaptState` is still pure. In `repair-drill` the kicker is `REPAIR DRILL`. The objective is `RESTORE HOME STATION`, then `STATION ONLINE · CONTINUE TO FULL REPAIR OR RESTART` once `drillComplete` or `station.operational` is true, then `STATION FULLY REPAIRED` when `hp >= maxHp`. Clock, elapsed, hits, marker and result are null. `stations.drill` copies the live home station every frame. The painted reading is whole hit points: floor, except a full station prints `maxHp`, and a station that is not operational never prints the online threshold before the latch is true. The full reading is `Station <shown> / <maxHp> · Online at 150`. A narrow viewport uses the compact reading `<shown> / <maxHp> · online 150`. `hp` on the view stays the raw station value. Operational is the station latch. It is not inferred from HP. `equipment.rechargeText` is `Release to recharge` only while the repair tool is selected, fire is held, energy is empty or the tool refused for energy, and the refusal is not an aim refusal. Off target still uses `No target`. The string is one view field. The HUD paints it in the readiness slot and does not also toast it. On the corner and stacked equipment rows it sits on the name line, clear of the slot labels.
+`adaptState` is still pure. In `repair-drill` the kicker is `REPAIR DRILL`. The objective is `RESTORE HOME STATION`, then `STATION ONLINE · CONTINUE TO FULL REPAIR OR RESTART` once `drillComplete` or `station.operational` is true, then `STATION FULLY REPAIRED` when `hp >= maxHp`. Clock, elapsed, hits, marker and result are null. `stations.drill` copies the live home station every frame. The painted reading is whole hit points: floor, except a full station prints `maxHp`, and a station that is not operational never prints the online threshold before the latch is true. The full reading is `Station <shown> / <maxHp> · Online at 150`. A narrow viewport uses the compact reading `<shown> / <maxHp> · online 150`. `hp` on the view stays the raw station value. Operational is the station latch. It is not inferred from HP. `equipment.rechargeText` is `Release to recharge` only while the repair tool is selected, fire is held, energy is empty or the tool refused for energy, and the refusal is not an aim refusal. Off target still uses `No target`. The string is one view field. The HUD paints it in the readiness slot and does not also toast it. On a stacked row it shares the name line and stays clear of the slot labels. On the corner, UI-6 puts that line on header line 2, still clear of the 25px slot strip.
 
 `repair_drill_complete` is the only new presented event. It becomes one `drill.online` local result, `Home station online`, for 2.5 seconds. `repair_drill_started`, `station_repaired` and `station_enabled` stay unpresented. The drill does not write a flag time or a stored result.
 
@@ -401,4 +401,36 @@ These were not watched on a painted page:
 - The drill button, the return button, and whether the CSS 44px minimum is the painted size.
 - Pointer aim, the recharge line, and the station bar during a real repair.
 - The pause menu showing Return to flag exercise only during the drill.
+- `public/standalone.html`, because `esbuild` is absent.
+
+## UI-6 core arsenal, tools and the single pack
+
+Built. The simulation is unchanged. `public/combat.js`, `public/weapons.js`, `public/loadouts.js`, `public/physics.js`, `public/game.js` and `public/stations.js` were not modified. No simulation number or rule was changed. UI-7 was not started. This pass was not opened in a browser. `node_modules/esbuild` is absent. `import('esbuild')` throws `ERR_MODULE_NOT_FOUND`. `npm run export` was not run. `public/standalone.html` was not regenerated and was not hand-edited. `#menu` markup was not edited. README controls text was not edited: keys 1–5 already select the held slot and do nothing on an empty slot, and Q already toggles the shield only on medium or heavy.
+
+### Already correct before this pass
+
+The equipment view already listed occupied `player.slots` in order, numbered by key (`index + 1`), and followed `player.selected`. Empty placeholders were omitted. Names, kind and ammo id came from `WEAPONS`. Tools already reported `resource.kind === 'energy'` and a null count, and the HUD already printed `ENERGY` rather than a number. Ammo weapons already printed the live pool. The medkit was already its own readout. The energy pack already read `ENERGY · PASSIVE`. The shield pack already read `SHIELD · OFF`, `SHIELD · ACTIVE`, `SHIELD · LOCKED` and `SHIELD · DEPLETED` from the sim flags, on the one energy bar. Lockout is checked before depleted, so an energy-empty shield reads `SHIELD · LOCKED`. Tool sentences already matched the sim reasons one to one. An illegal editor draft already showed the validator reason. `selectSlot` already ignored an empty or missing number key. A self-blast already skipped `divertShield`. Q on a light suit or an energy pack already refused without toggling. The group rectangles at the seven viewports were already clear of each other, and touch-landscape equipment was already clear of the 35–65% band.
+
+### What this pass adds
+
+Readiness is `EQUIPPING` while `equipDelay > 0` or the tool reason is `equipping`, then the tool sentence, then `NO ENERGY` when an energy tool is unfunded and the aim was not rejected, then `READY` for a funded tool. Ammo weapons read `NO AMMO` at a zero pool, including during refire, then `COOLDOWN` while `cooldown > 0`, then `READY`. There is no magazine reload, so there is no `RELOADING` label. `EMPTY` is no longer painted. A held repair beam on a valid target with an empty pool still paints `Release to recharge`. That sentence is the UI-5 drill line. `NO ENERGY` is what a medical beam paints on a wounded ally when the pool is empty. An aim rejection still wins over `NO ENERGY`.
+
+`hit.shield` is now a 120 ms local-result toast, `Shield absorbed`, and only when the sim emits `shield_absorbed`. A self-blast does not emit that event, so the HUD shows no shield-absorb feedback. A hostile hit that the shield absorbs can leave HP unchanged while energy drops, and the toast matches that tick.
+
+Editor `items` and `packs` are the held ids and pack ids `validateLoadout` accepts for the suit on screen. Mortar and Shield legality stay in the validator. The current illegal draft stays in the slot values and still shows the validator reason.
+
+Layout rectangles did not move. Desktop and portrait equipment can still intersect the mathematical 35–65% band. The clearance test uses the 96×96 crosshair there, and the 35–65% band only on touch landscape, plus the real touch-control rectangles. Selected names and readiness are not ellipsised. Stacked rows put the key beside the name. The corner header is two 10px lines above the 25px slot strip, in exercise and in the drill. The empty-slot ` 0` suffix is gone, so an empty ammo cell does not widen the row. The pack sentence is painted where `SHIELD · DEPLETED` fits, and it is hidden at 568×320 rather than clipped. Corner drill stations are inset 6px from the energy percent. At 568×320 drill the percent and the station line share a row and keep that 6px gap.
+
+`SHIELD · ACTIVE` stays the on/diverting label. The task's word "ON" is this string. `SHIELD · LOCKED` is the exhaustion lockout. `SHIELD · DEPLETED` is lockout 0 with `shieldDepleted`.
+
+### Verified
+
+`npm test` (`node --test tests/*.test.mjs`) passed in this worktree: 214 tests, 0 failures, `duration_ms` 599.649291. The tail is in `PEON_REPORT.md`. The previous 205 tests were not edited except one assertion in `tests/ui-state.test.mjs`: zero disc ammo now expects `NO AMMO` instead of `EMPTY`. `tests/ui-equipment.test.mjs` has 9 tests. It steps `stepSimulation` and reads `WEAPONS`, `validateLoadout` and `layoutBands`. It does not mock combat, weapons or loadouts.
+
+### Not verified in a browser
+
+This pass was not opened in a browser. Headless Chrome in this sandbox previously died before the debugging port opened (`bootstrap_check_in` permission denied). The layout test measures ink against the same strings the HUD paints. These were not watched on a painted page:
+
+- The unclipped name, readiness and pack sentences at the seven viewports.
+- The 120 ms shield toast against a real hostile hit, and the absence of that toast on a self-blast.
 - `public/standalone.html`, because `esbuild` is absent.

@@ -145,7 +145,7 @@ const TOOL_REASON_TEXT = Object.freeze({
   blocked: 'Blocked',
   self: 'Cannot target yourself',
   dead: 'Target is down',
-  equipping: 'Equipping',
+  equipping: 'EQUIPPING',
 });
 
 const CAUSE_TEXT = Object.freeze({
@@ -211,19 +211,17 @@ function packText(equipment) {
 function readinessText(slot) {
   if (!slot) return '';
   const resource = slot.resource || {};
+  if ((slot.equipDelay != null && slot.equipDelay > 0) || resource.rejectionReason === 'equipping') {
+    return 'EQUIPPING';
+  }
   if (slot.kind === 'tool') {
     if (resource.rejectionReason) return TOOL_REASON_TEXT[resource.rejectionReason] || resource.rejectionReason;
-    if (slot.ready === true) return 'READY';
     if (resource.energyFunded === false) return 'NO ENERGY';
-    if (slot.ready === false) return 'NOT READY';
-    return '';
+    return 'READY';
   }
-  if (resource.count === 0 || resource.empty === true) return 'EMPTY';
+  if (resource.kind === 'ammo' && (resource.count === 0 || resource.empty === true)) return 'NO AMMO';
+  if (slot.cooldown != null && slot.cooldown > 0) return 'COOLDOWN';
   if (slot.ready === true) return 'READY';
-  if (slot.ready === false) {
-    if (slot.cooldown != null && slot.cooldown > 0) return 'COOLDOWN';
-    return 'NOT READY';
-  }
   return '';
 }
 
@@ -362,6 +360,32 @@ export function slotRowWidth(labels, advance, gap) {
   let width = 0;
   for (const label of list) width += String(label).length * advance;
   return width + (list.length - 1) * gap;
+}
+
+/**
+ * Ink width for one HUD label. 10, 12 and 16px use the measured slot advances.
+ * Other sizes scale the nearest measured advance up, so a passing box holds the glyphs.
+ */
+export function equipmentLabelInk(text, fontPx) {
+  const font = Number(fontPx) || 0;
+  if (!(font > 0)) return 0;
+  let advance;
+  if (font === 16) advance = HUD_METRICS.slotAdvance16;
+  else if (font === 12) advance = HUD_METRICS.slotAdvance12;
+  else if (font === 10) advance = HUD_METRICS.slotAdvance10;
+  else if (font > 16) advance = HUD_METRICS.slotAdvance16 * (font / 16);
+  else if (font > 12) advance = HUD_METRICS.slotAdvance12 * (font / 12);
+  else advance = HUD_METRICS.slotAdvance10 * (font / 10);
+  return String(text || '').length * advance;
+}
+
+function lineInk(parts, gap) {
+  let width = 0;
+  for (let index = 0; index < parts.length; index += 1) {
+    if (index > 0) width += gap;
+    width += equipmentLabelInk(parts[index].text, parts[index].font);
+  }
+  return width;
 }
 
 function rem(value) {
@@ -791,12 +815,20 @@ function slotMetrics(equipWidth) {
   return { font: 10, advance: m.slotAdvance10 };
 }
 
-/** Name column left after the 12px slot row, the ammo count and the medkit chip. */
-function stackedNameCap(equipmentWidth) {
-  const m = HUD_METRICS;
-  const row = slotRowWidth(MEDIUM_SLOT_LABELS, m.slotAdvance12, m.slotGap);
-  const used = row + m.slotCountCap + m.medkitChip + (3 * m.slotColumnGap);
-  return Math.max(0, Math.floor(equipmentWidth - used));
+const PACK_FIT_TEXT = 'SHIELD · DEPLETED';
+const STATION_ENERGY_GAP = 6;
+
+function stackedChipLine(nameFont, chipFont) {
+  const nameAdvance = nameFont >= 16
+    ? HUD_METRICS.slotAdvance16
+    : (nameFont >= 12 ? HUD_METRICS.slotAdvance12 : HUD_METRICS.slotAdvance10);
+  const names = slotRowWidth(MEDIUM_SLOT_LABELS, nameAdvance, HUD_METRICS.slotGap);
+  let keys = 0;
+  for (let slot = 1; slot <= MEDIUM_SLOT_LABELS.length; slot += 1) {
+    keys += equipmentLabelInk(String(slot), chipFont) + 2;
+  }
+  const chips = equipmentLabelInk('MED 100%', chipFont) + equipmentLabelInk('ENERGY', chipFont) + 16;
+  return names + keys + chips;
 }
 
 /**
@@ -1281,14 +1313,13 @@ export function layoutBands(viewport, options = {}) {
     slotAdvance: chosen.slotAdvance || (chosen.sideBySide ? HUD_METRICS.slotAdvance16 : HUD_METRICS.slotAdvance12),
     titleCompact: !chrome.showSubtitle,
     stackGap: chosen.stackGap,
-    medkitOnRow: !chosen.corner && !chosen.sideBySide && (chosen.slim || chosen.tight),
-    nameCap: (!chosen.corner && !chosen.sideBySide && (chosen.slim || chosen.tight))
-      ? stackedNameCap(chosen.equipment.width)
-      : HUD_METRICS.slotNameCap,
+    medkitOnRow: false,
+    nameCap: (!chosen.corner && !chosen.sideBySide) ? 0 : HUD_METRICS.slotNameCap,
     safe,
   }, { width, height }, options)));
-  if (options.drill !== true) return tuned;
-  return applyDrillLayout(tuned, { width, height });
+  const read = stampReadouts(tuned);
+  if (options.drill !== true) return read;
+  return applyDrillLayout(read, { width, height });
 }
 
 const TUNE_BOXES = ['clock', 'objective', 'resource', 'equipment', 'hint', 'notice', 'objectiveNote', 'localResults', 'refusal', 'station'];
@@ -1533,12 +1564,180 @@ function gutterColumn(bands, viewport) {
   return { x: left, y: top, width: right - left, height: bottom - top };
 }
 
+function energyRowBox(bands) {
+  const resource = bands.resource;
+  if (!resource) return null;
+  let y;
+  let height;
+  let font;
+  if (bands.corner && bands.tight) {
+    y = resource.y + 26;
+    height = 18;
+    font = 16;
+  } else if (bands.corner) {
+    y = resource.y + 48;
+    height = 18;
+    font = 16;
+  } else if (!bands.sideBySide && bands.tight) {
+    y = resource.y + 30;
+    height = 20;
+    font = 18;
+  } else if (!bands.sideBySide) {
+    y = resource.y + 58;
+    height = 20;
+    font = 18;
+  } else {
+    y = resource.y + 96;
+    height = 20;
+    font = 16;
+  }
+  const width = equipmentLabelInk('100%', font);
+  return {
+    x: resource.x + resource.width - width,
+    y,
+    width,
+    height,
+  };
+}
+
+function placePack(bands) {
+  const resource = bands.resource;
+  if (!resource) return { visible: false, font: 0, box: null };
+  const font = bands.sideBySide ? 18 : 12;
+  const ink = equipmentLabelInk(PACK_FIT_TEXT, font);
+  if (bands.sideBySide) {
+    return {
+      visible: ink <= resource.width + 0.01,
+      font,
+      box: { x: resource.x, y: resource.y + resource.height - 28, width: resource.width, height: 24 },
+    };
+  }
+  if (bands.corner && bands.tight) return { visible: false, font: 0, box: null };
+  if (!bands.tight) {
+    const suitFont = bands.corner ? 16 : 18;
+    const speedFont = bands.corner ? 16 : 28;
+    const rowH = bands.corner ? 22 : 28;
+    const suitW = equipmentLabelInk('MEDIUM', suitFont) + (bands.corner ? 12 : 16);
+    const speedW = equipmentLabelInk('999', speedFont) + equipmentLabelInk('KM/H', 14) + 12;
+    const room = resource.width - suitW - speedW - 12;
+    if (!(ink <= room + 0.01)) return { visible: false, font, box: null };
+    return {
+      visible: true,
+      font,
+      box: { x: resource.x + suitW + 6, y: resource.y, width: ink, height: rowH },
+    };
+  }
+  const labelW = equipmentLabelInk('ENERGY', 18) + 8;
+  const percentW = equipmentLabelInk('100%', 18) + 8;
+  const room = resource.width - labelW - percentW - 12;
+  if (!(ink <= room + 0.01)) return { visible: false, font, box: null };
+  return {
+    visible: true,
+    font,
+    box: { x: resource.x + labelW + 6, y: resource.y + 30, width: ink, height: 20 },
+  };
+}
+
+function equipmentChecks(bands) {
+  const width = bands.equipment ? bands.equipment.width : 0;
+  const checks = [];
+  const push = (parts, gap, height) => {
+    checks.push({ parts, gap, height, ink: lineInk(parts, gap), width });
+  };
+  if (bands.sideBySide) {
+    push([{ text: 'Grenade launcher', font: 18 }], 0, 22);
+    push([{ text: 'Cannot target yourself', font: 14 }], 0, 18);
+    push([{ text: 'Release to recharge', font: 14 }], 0, 18);
+    push([{ text: 'MEDKIT HEALING 100%', font: 18 }], 0, 22);
+    push([{ text: 'ENERGY', font: 18 }], 0, 22);
+    return checks;
+  }
+  if (bands.corner) {
+    const font = 10;
+    const gap = 6;
+    push([
+      { text: 'Grenade launcher', font },
+      { text: '15', font },
+      { text: 'MED 100%', font },
+    ], gap, 10);
+    push([
+      { text: 'Medical tool', font },
+      { text: 'ENERGY', font },
+      { text: 'MED 100%', font },
+    ], gap, 10);
+    push([{ text: 'Cannot target yourself', font }], 0, 10);
+    push([{ text: 'Release to recharge', font }], 0, 10);
+    return checks;
+  }
+  const nameFont = 16;
+  const readyFont = 12;
+  const chipFont = bands.chipFont || 10;
+  const slotFont = bands.slotFontSize || 12;
+  const slotAdvance = slotFont >= 16
+    ? HUD_METRICS.slotAdvance16
+    : (slotFont >= 12 ? HUD_METRICS.slotAdvance12 : HUD_METRICS.slotAdvance10);
+  push([
+    { text: 'Grenade launcher', font: nameFont },
+    { text: 'EQUIPPING', font: readyFont },
+  ], 8, 16);
+  push([
+    { text: 'Medical tool', font: nameFont },
+    { text: 'Cannot target yourself', font: readyFont },
+  ], 8, 16);
+  push([
+    { text: 'Repair tool', font: nameFont },
+    { text: 'Release to recharge', font: readyFont },
+  ], 8, 16);
+  const slotNames = slotRowWidth(MEDIUM_SLOT_LABELS, slotAdvance, HUD_METRICS.slotGap);
+  let keys = 0;
+  for (let slot = 1; slot <= MEDIUM_SLOT_LABELS.length; slot += 1) {
+    keys += equipmentLabelInk(String(slot), chipFont) + 2;
+  }
+  const second = keys + slotNames + equipmentLabelInk('MED 100%', chipFont) + equipmentLabelInk('ENERGY', chipFont) + 16;
+  checks.push({
+    parts: [{ text: 'stacked slot line', font: chipFont }],
+    gap: 0,
+    height: 16,
+    ink: second,
+    width,
+  });
+  return checks;
+}
+
+/**
+ * Pack sentence, energy percent and equipment lines, inside the rectangles
+ * layoutBands already chose. This does not move a group.
+ */
+function stampReadouts(bands) {
+  let next = bands;
+  if (!next.corner && !next.sideBySide && next.equipment) {
+    const chipFont = 10;
+    let nameFont = next.slotFontSize || 12;
+    let advance = next.slotAdvance;
+    if (stackedChipLine(nameFont, chipFont) > next.equipment.width + 0.01) {
+      nameFont = 10;
+      advance = HUD_METRICS.slotAdvance10;
+    }
+    next = { ...next, slotFontSize: nameFont, slotAdvance: advance, chipFont };
+  }
+  const pack = placePack(next);
+  return {
+    ...next,
+    energyReadout: energyRowBox(next),
+    packBox: pack.box,
+    packVisible: pack.visible === true,
+    packFont: pack.font,
+    equipmentCopy: equipmentChecks(next),
+  };
+}
+
 function packGutter(bands, viewport) {
   const column = gutterColumn(bands, viewport);
   if (!(column.width > 0) || !(column.height > 0)) return null;
+  const stationRoom = column.width - STATION_ENERGY_GAP;
   for (const spec of drillCandidates()) {
     if (spec.modeWidth > column.width) continue;
-    if (spec.stationWidth > column.width) continue;
+    if (spec.stationWidth > stationRoom) continue;
     const block = objectiveBlock(column.width, spec.objectiveFont);
     if (block.overflow || !(block.height > 0)) continue;
     const total = spec.modeLine + spec.gap + block.height + spec.gap + spec.stationLine + spec.gap + DRILL_BAR_H;
@@ -1549,9 +1748,9 @@ function packGutter(bands, viewport) {
     const objective = { x: column.x, y, width: column.width, height: block.height };
     y += block.height + spec.gap;
     const station = {
-      x: column.x,
+      x: column.x + STATION_ENERGY_GAP,
       y,
-      width: column.width,
+      width: stationRoom,
       height: spec.stationLine + spec.gap + DRILL_BAR_H,
     };
     return {
@@ -1886,6 +2085,8 @@ export function projectHud(view, frame = {}) {
     energyNow: energy.percent,
     lowEnergy: energy.low === true,
     packText: packText(equipment),
+    packVisible: bands.packVisible !== false,
+    packBox: bands.packBox || null,
     selectedName: selected && selected.name ? selected.name : '',
     resourceValue: resourceValue(selected),
     resourceKind: resourceKindLabel(selected),
@@ -2478,7 +2679,8 @@ export function createHud(doc, options = {}) {
     writeText(equippedBody, `${equipped.suitName} · ${equipped.packName} · ${equippedSlots}`);
     fillSelect(suitSelect, view.suits || [], view.next.armourId);
     fillSelect(packSelect, view.packs || [], view.next.packId);
-    const slotSignature = `${view.next.capacity}:${(view.next.slots || []).map((slot) => slot.id).join('|')}`;
+    const itemIds = (view.items || []).map((row) => row.id).join(',');
+    const slotSignature = `${view.next.capacity}:${itemIds}:${(view.next.slots || []).map((slot) => slot.id).join('|')}`;
     if (slotHost.dataset.signature !== slotSignature) {
       slotHost.dataset.signature = slotSignature;
       slotHost.replaceChildren();
@@ -2737,7 +2939,20 @@ export function createHud(doc, options = {}) {
     writeAttr(nodes.energyTrack, 'aria-valuenow', projected.energyKnown ? projected.energyNow : null);
     writeAttr(nodes.energyTrack, 'aria-valuemax', projected.energyKnown ? 100 : null);
     writeText(nodes.pack, projected.packText);
-    writeHidden(nodes.pack, !projected.packText);
+    const packFit = projected.packVisible === true && projected.packBox && !projected.sideBySide;
+    writeClass(doc.body, 'hud-pack-fit', packFit);
+    writeHidden(nodes.pack, !projected.packText || projected.packVisible === false);
+    if (packFit) {
+      writeStyle(nodes.pack, 'left', `${projected.packBox.x - projected.resourceLeft}px`);
+      writeStyle(nodes.pack, 'top', `${projected.packBox.y - projected.resourceTop}px`);
+      writeStyle(nodes.pack, 'width', `${projected.packBox.width}px`);
+      writeStyle(nodes.pack, 'height', `${projected.packBox.height}px`);
+    } else {
+      writeStyle(nodes.pack, 'left', '');
+      writeStyle(nodes.pack, 'top', '');
+      writeStyle(nodes.pack, 'width', '');
+      writeStyle(nodes.pack, 'height', '');
+    }
     writeText(nodes.selectedName, projected.selectedName);
     writeText(nodes.readiness, projected.readiness);
     writeClass(nodes.readiness, 'is-recharge', projected.recharge);
