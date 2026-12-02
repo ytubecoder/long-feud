@@ -13,6 +13,7 @@ import {
   crosshairExclusion,
   equipmentLabelInk,
   layoutBands,
+  paintedTextLines,
   projectHud,
   rectsOverlap,
   separatedBy,
@@ -591,16 +592,14 @@ test('equipment labels clear the other groups at every mandated viewport', () =>
       for (const check of bands.equipmentCopy) {
         assert.ok(check.ink <= check.width + 0.01, `${where} "${check.parts.map((part) => part.text).join(' ')}" ${check.ink} > ${check.width}`);
       }
-      if (bands.corner) assert.ok(10 + 10 + 25 <= equipment.height + 0.01, where);
-      else if (!bands.sideBySide) assert.ok(16 + 2 + 16 <= equipment.height + 0.01, where);
+      if (bands.corner) assert.ok(12 + 12 + 25 <= equipment.height + 0.01, where);
+      else if (!bands.sideBySide) assert.ok(12 + 12 + 12 <= equipment.height + 0.01, where);
       for (const labels of Object.values(SUIT_ROWS)) {
-        const names = slotRowWidth(labels, bands.slotAdvance, HUD_METRICS.slotGap);
-        let ink = names;
-        if (!bands.sideBySide && !bands.corner) {
-          const chip = bands.chipFont || 10;
-          let keys = 0;
-          for (let slot = 1; slot <= labels.length; slot += 1) keys += equipmentLabelInk(String(slot), chip) + 2;
-          ink += keys + equipmentLabelInk('MED 100%', chip) + equipmentLabelInk('ENERGY', chip) + 16;
+        let ink = slotRowWidth(labels, bands.slotAdvance, HUD_METRICS.slotGap);
+        if (!bands.sideBySide && !(bands.corner && bands.tight)) {
+          for (let slot = 1; slot <= labels.length; slot += 1) {
+            ink += equipmentLabelInk(String(slot), 11) + 4;
+          }
         }
         assert.ok(ink <= equipment.width + 0.01, `${where} slot ink ${ink} > ${equipment.width}`);
         if (bands.labelRow) assert.ok(ink <= bands.labelRow.width + 0.01, `${where} slot ink exceeds the label row`);
@@ -630,4 +629,121 @@ test('equipment labels clear the other groups at every mandated viewport', () =>
   assert.equal(tightDrill.corner, true);
   assert.equal(shareY(tightDrill.energyReadout, tightDrill.drillStation.line), true);
   assert.equal(separatedBy(tightDrill.energyReadout, tightDrill.drillStation.line, 6), true);
+});
+
+function lineById(lines, id) {
+  return lines.find((line) => line.id === id);
+}
+
+function readsBefore(earlier, later) {
+  if (earlier.y + earlier.height <= later.y + 0.01) return true;
+  return Math.abs(earlier.y - later.y) < 0.5 && earlier.x + earlier.width <= later.x + 0.01;
+}
+
+function gapBetween(left, right) {
+  if (left.y + left.height <= right.y + 0.01) return right.y - (left.y + left.height);
+  return right.x - (left.x + left.width);
+}
+
+test('painted text misses other painted text at every mandated viewport', () => {
+  const suits = [
+    { label: 'LIGHT', slots: SUIT_ROWS.light },
+    { label: 'MEDIUM', slots: SUIT_ROWS.medium },
+    { label: 'HEAVY', slots: SUIT_ROWS.heavy },
+  ];
+  const packs = ['ENERGY · PASSIVE', 'SHIELD · DEPLETED'];
+  for (const viewport of VIEWPORTS) {
+    for (const suit of suits) {
+      for (const pack of packs) {
+        for (const drill of [false, true]) {
+          const bands = layoutBands(viewport, { coarse: viewport.coarse, drill });
+          for (const speed of ['0', '999']) {
+            const where = `${viewport.width}x${viewport.height} ${suit.label} ${pack} ${speed} ${drill ? 'drill' : 'exercise'}`;
+            const lines = paintedTextLines(bands, {
+              suit: suit.label,
+              pack,
+              slots: [...suit.slots],
+              speed,
+              itemName: 'Grenade launcher',
+              count: 'ENERGY',
+              readiness: 'EQUIPPING',
+              medkit: bands.sideBySide ? 'MEDKIT HEALING 100%' : 'MED 100%',
+            });
+            assert.ok(lines.length > 8, where);
+            const item = lineById(lines, 'item');
+            const count = lineById(lines, 'count');
+            const readiness = lineById(lines, 'readiness');
+            const medkit = lineById(lines, 'medkit');
+            assert.ok(item && count && readiness && medkit, where);
+            assert.equal(item.text, 'Grenade launcher', where);
+            assert.equal(count.text, 'ENERGY', where);
+            assert.equal(readiness.text, 'EQUIPPING', where);
+            assert.ok(item.font >= 12 && count.font >= 12, where);
+            assert.ok(equipmentLabelInk('COOLDOWN', readiness.font) <= readiness.width + 0.01, where);
+            assert.ok(readsBefore(item, count), `${where} count is not after the name`);
+            assert.ok(readsBefore(count, readiness), `${where} readiness is not after the count`);
+            assert.ok(readsBefore(readiness, medkit), `${where} medkit is not after readiness`);
+            if (shareY(readiness, medkit)) {
+              assert.ok(gapBetween(readiness, medkit) >= 16 - 0.01, `${where} medkit gap ${gapBetween(readiness, medkit)}`);
+            }
+            for (const line of lines) {
+              assert.ok(line.font >= 11, `${where} ${line.id} is ${line.font}px`);
+              assert.ok(line.width + 0.01 >= equipmentLabelInk(line.text, line.font), `${where} ${line.id} is narrower than its ink`);
+              const host = line.group === 'resource' ? bands.resource : bands.equipment;
+              assert.equal(inside(line, host), true, `${where} ${line.id} leaves its group`);
+              if (line.role === 'slot-key') {
+                const name = lineById(lines, line.id.replace('key', 'name'));
+                assert.ok(name, where);
+                const gap = gapBetween(line, name);
+                assert.ok(gap >= 2 - 0.01, `${where} ${line.id} gap ${gap}`);
+                if (shareY(line, name)) assert.ok(gap >= 4 - 0.01, `${where} ${line.id} shares a line with ${gap}px`);
+              }
+            }
+            for (let i = 0; i < lines.length; i += 1) {
+              for (let j = i + 1; j < lines.length; j += 1) {
+                assert.equal(
+                  rectsOverlap(lines[i], lines[j]),
+                  false,
+                  `${where} ${lines[i].id} overlaps ${lines[j].id}`,
+                );
+              }
+            }
+            const packLine = lineById(lines, 'pack');
+            const speedLine = lineById(lines, 'speed');
+            const energy = lineById(lines, 'energy-value');
+            if (bands.packVisible) {
+              assert.ok(packLine, where);
+              assert.equal(packLine.text, pack, where);
+              assert.ok(energy && packLine.y >= energy.y + energy.height - 0.01, `${where} pack is not under the energy bar`);
+              if (speedLine) assert.equal(rectsOverlap(packLine, speedLine), false, where);
+            } else {
+              assert.equal(packLine, undefined, where);
+            }
+            if (!bands.tight && speedLine) {
+              const suitLine = lineById(lines, 'suit');
+              assert.ok(suitLine, where);
+              assert.equal(suitLine.text, suit.label, where);
+            }
+          }
+        }
+      }
+    }
+  }
+  const portrait = layoutBands({ width: 390, height: 780 }, { coarse: true });
+  const heavyEnergy = paintedTextLines(portrait, {
+    suit: 'HEAVY',
+    pack: 'ENERGY · PASSIVE',
+    slots: [...SUIT_ROWS.heavy],
+    speed: '0',
+    itemName: 'Grenade launcher',
+    count: '15',
+    readiness: 'READY',
+    medkit: 'MED 1',
+  });
+  const portraitPack = lineById(heavyEnergy, 'pack');
+  const portraitSpeed = lineById(heavyEnergy, 'speed');
+  assert.equal(portraitPack.text, 'ENERGY · PASSIVE');
+  assert.equal(portraitSpeed.text, '0');
+  assert.ok(portraitPack.y > portraitSpeed.y + portraitSpeed.height);
+  assert.equal(rectsOverlap(portraitPack, portraitSpeed), false);
 });
