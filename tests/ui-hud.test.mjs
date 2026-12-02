@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createPlayer } from '../public/physics.js';
 import { createPresetBook } from '../public/presets.js';
 import { editorView } from '../public/ui/loadouts.js';
-import { createHud, crosshairExclusion, editorLayout, hintRows, HUD_METRICS, layoutBands, MEDIUM_SLOT_LABELS, placeMarker, projectHud, rectsOverlap, slotRowWidth } from '../public/ui/hud.js';
+import { createHud, crosshairExclusion, editorLayout, hintRows, HUD_METRICS, layoutBands, MEDIUM_SLOT_LABELS, placeMarker, projectHud, rectsOverlap, separatedBy, slotRowWidth, verticalSeparation } from '../public/ui/hud.js';
 import { PREFERENCE_RANGES } from '../public/ui/preferences.js';
 import { adaptState } from '../public/ui/state.js';
 import { fresh, leavePad, step, still } from './fixtures/ui-fixtures.mjs';
@@ -349,10 +349,10 @@ function assertGroupsClear(viewport, coarse, label) {
 /** Slot column the stylesheet actually gives the five labels. */
 function slotContainerWidth(bands) {
   if (bands.corner || bands.sideBySide) return bands.equipment.width;
-  return bands.equipment.width
-    - HUD_METRICS.slotNameCap
-    - HUD_METRICS.slotCountCap
-    - (2 * HUD_METRICS.slotColumnGap);
+  const name = bands.nameCap == null ? HUD_METRICS.slotNameCap : bands.nameCap;
+  let limit = bands.equipment.width - name - HUD_METRICS.slotCountCap - (2 * HUD_METRICS.slotColumnGap);
+  if (bands.medkitOnRow) limit -= HUD_METRICS.medkitChip + HUD_METRICS.slotColumnGap;
+  return limit;
 }
 
 function assertSlotRowFits(bands, label) {
@@ -872,6 +872,115 @@ test('the pressed preset reads selected and is not colour alone', () => {
   const pressed = buttons.filter((button) => button.getAttribute('aria-pressed') === 'true');
   assert.equal(pressed.length, 1);
   assert.equal(pressed[0].textContent, 'Light selected');
+});
+
+/**
+ * Border box the stacked stylesheet paints.
+ * The suit row's baseline strut is 33px until the row is fixed at 28px.
+ * A locked `height: var(--hud-compact-resource)` keeps the border box on the model.
+ */
+function stackedResourceBorder(css, bands) {
+  const suitLocked = /body\.hud-stacked #hud-resources \.hud-suit-row\{[^}]*height:28px/.test(css)
+    && /body\.hud-stacked #hud-resources \.hud-suit-row\{[^}]*align-items:center/.test(css);
+  const suitHidden = bands.tight && /body\.hud-tight \.hud-suit-row\{[^}]*display:none/.test(css);
+  const suit = suitHidden ? 0 : (suitLocked ? 28 : 33);
+  const content = suit + 20 + 10 + 20 + 10;
+  const boxLocked = /body\.hud-stacked #hud-resources\{[^}]*height:var\(--hud-compact-resource\)/.test(css);
+  return boxLocked ? bands.resource.height : content;
+}
+
+function paintedStack(viewport, bands, css) {
+  const safe = HUD_METRICS.safe;
+  const reserve = bands.bottomReserve;
+  const declared = bands.resource.height;
+  const borderH = stackedResourceBorder(css, bands);
+  const resourceBottom = viewport.height - safe - reserve;
+  const equipmentBottom = viewport.height - safe - reserve - declared - bands.stackGap;
+  return {
+    resource: {
+      x: bands.resource.x,
+      y: resourceBottom - borderH,
+      width: bands.resource.width,
+      height: borderH,
+    },
+    equipment: {
+      x: bands.equipment.x,
+      y: equipmentBottom - bands.equipment.height,
+      width: bands.equipment.width,
+      height: bands.equipment.height,
+    },
+  };
+}
+
+test('stacked equipment and resources keep at least 2px, and a 1px intersection fails', () => {
+  const equipment = { x: 24, y: 448, width: 342, height: 40 };
+  const overlap = { x: 24, y: 487, width: 342, height: 93 };
+  assert.equal(equipment.y + equipment.height, 488);
+  assert.equal(rectsOverlap(equipment, overlap), true);
+  assert.equal(verticalSeparation(equipment, overlap), -1);
+  assert.equal(separatedBy(equipment, overlap, 2), false);
+  const touching = { x: 24, y: 488, width: 342, height: 88 };
+  assert.equal(rectsOverlap(equipment, touching), false);
+  assert.equal(separatedBy(equipment, touching, 2), false);
+  const clear = { x: 24, y: 490, width: 342, height: 88 };
+  assert.equal(separatedBy(equipment, clear, 2), true);
+
+  const css = readFileSync(new URL('../public/styles.css', import.meta.url), 'utf8');
+  const stacked = [
+    [{ width: 390, height: 780 }, true],
+    [{ width: 360, height: 640 }, true],
+    [{ width: 390, height: 780 }, false],
+    [{ width: 390, height: 720 }, false],
+    [{ width: 667, height: 375 }, false],
+  ];
+  for (const [viewport, coarse] of stacked) {
+    const bands = layoutBands(viewport, { coarse });
+    assert.equal(bands.corner, false);
+    assert.equal(bands.sideBySide, false);
+    const painted = paintedStack(viewport, bands, css);
+    const label = `${coarse ? 'touch' : 'desktop'} ${viewport.width}x${viewport.height}`;
+    assert.equal(separatedBy(painted.equipment, painted.resource, 2), true, label);
+    assert.ok(verticalSeparation(painted.equipment, painted.resource) >= 2, label);
+  }
+  const phone = paintedStack({ width: 390, height: 780 }, layoutBands({ width: 390, height: 780 }, { coarse: true }), css);
+  assert.ok(phone.resource.y - (phone.equipment.y + phone.equipment.height) >= 2);
+});
+
+test('the medkit count is visible at every verified viewport', () => {
+  const css = readFileSync(new URL('../public/styles.css', import.meta.url), 'utf8');
+  const hides = css.split('}').some((rule) => rule.includes('.hud-medkit') && /display\s*:\s*none/.test(rule));
+  assert.equal(hides, false);
+  assert.ok(css.includes('body.hud-corner .hud-medkit{display:block'));
+  assert.ok(css.includes('body.hud-stacked.hud-stack-slim .hud-medkit'));
+  const cases = [
+    [{ width: 1280, height: 720 }, false],
+    [{ width: 1920, height: 1080 }, false],
+    [{ width: 1024, height: 768 }, false],
+    [{ width: 667, height: 375 }, false],
+    [{ width: 390, height: 780 }, false],
+    [{ width: 390, height: 720 }, false],
+    [{ width: 844, height: 390 }, true],
+    [{ width: 932, height: 430 }, true],
+    [{ width: 667, height: 375 }, true],
+    [{ width: 568, height: 320 }, true],
+    [{ width: 390, height: 780 }, true],
+    [{ width: 360, height: 640 }, true],
+  ];
+  const counter = createCountingDocument();
+  const hud = createHud(counter.doc);
+  const view = liveView();
+  const count = view.equipment.medkit.count;
+  assert.equal(count, 1);
+  for (const [viewport, coarse] of cases) {
+    const bands = layoutBands(viewport, { coarse });
+    hud.render(view, { viewport, coarse, exclusive: false });
+    const text = hud.nodes.medkit.textContent;
+    const label = `${coarse ? 'touch' : 'desktop'} ${viewport.width}x${viewport.height}`;
+    assert.equal(hud.nodes.medkit.hidden, false, label);
+    assert.match(text, new RegExp(`(?:MEDKIT|MED) ${count}\\b`), label);
+    if (bands.slim || bands.tight || bands.corner) assert.match(text, /^MED \d/, label);
+    else assert.match(text, /^MEDKIT \d/, label);
+  }
 });
 
 test('loadout editor controls stay at least 44px and scroll instead of clipping', () => {

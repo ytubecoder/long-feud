@@ -112,6 +112,8 @@ export const HUD_METRICS = Object.freeze({
   slotNameCap: 88,
   slotCountCap: 24,
   slotColumnGap: 8,
+  /* "MED 100%" at 12px. Slim and tight stacked rows keep this beside the name. */
+  medkitChip: 60,
   /* Playing top bar. Widths are measured SF text plus a few pixels. */
   menuWidth: 124,
   menuHeight: 41,
@@ -254,6 +256,49 @@ function medkitText(medkit) {
   if (medkit.count == null) return 'MEDKIT —';
   if (medkit.count <= 0) return 'MEDKIT EMPTY';
   return `MEDKIT ${medkit.count}`;
+}
+
+/** Short count for a row that has no second line. The digit stays visible. */
+function medkitShort(medkit) {
+  if (!medkit) return 'MED —';
+  if (medkit.healing) {
+    const delivered = medkit.delivered;
+    const amount = medkit.amount;
+    if (delivered != null && amount != null && amount > 0) {
+      const progress = Math.min(100, Math.round((100 * delivered) / amount));
+      return `MED ${progress}%`;
+    }
+    return 'MED HEAL';
+  }
+  if (medkit.count == null) return 'MED —';
+  if (medkit.count <= 0) return 'MED 0';
+  return `MED ${medkit.count}`;
+}
+
+/**
+ * Signed distance between two boxes on one axis pair.
+ * A 1px intersection is -1. Edges that only touch are 0.
+ * `rectsOverlap` is false for that touch, so a clearance test has to ask for a gap.
+ */
+export function verticalSeparation(a, b) {
+  if (!a || !b) return 0;
+  if (a.y + a.height <= b.y) return b.y - (a.y + a.height);
+  if (b.y + b.height <= a.y) return a.y - (b.y + b.height);
+  return -(Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y));
+}
+
+/** True when the boxes miss, and the overlapping axis still has `minGap` pixels. */
+export function separatedBy(a, b, minGap) {
+  if (!a || !b) return false;
+  if (rectsOverlap(a, b)) return false;
+  const overlapX = a.x < b.x + b.width && a.x + a.width > b.x;
+  const overlapY = a.y < b.y + b.height && a.y + a.height > b.y;
+  if (overlapX) return verticalSeparation(a, b) >= minGap;
+  if (overlapY) {
+    const left = a.x + a.width <= b.x ? b.x - (a.x + a.width) : a.x - (b.x + b.width);
+    return left >= minGap;
+  }
+  return true;
 }
 
 function markerDistance(marker) {
@@ -744,6 +789,14 @@ function slotMetrics(equipWidth) {
   return { font: 10, advance: m.slotAdvance10 };
 }
 
+/** Name column left after the 12px slot row, the ammo count and the medkit chip. */
+function stackedNameCap(equipmentWidth) {
+  const m = HUD_METRICS;
+  const row = slotRowWidth(MEDIUM_SLOT_LABELS, m.slotAdvance12, m.slotGap);
+  const used = row + m.slotCountCap + m.medkitChip + (3 * m.slotColumnGap);
+  return Math.max(0, Math.floor(equipmentWidth - used));
+}
+
 /**
  * Touch landscape. Resources sit under the wordmark, equipment under the Menu
  * button, and the clock and instruction stay centred between them. Every HUD
@@ -1226,6 +1279,10 @@ export function layoutBands(viewport, options = {}) {
     slotAdvance: chosen.slotAdvance || (chosen.sideBySide ? HUD_METRICS.slotAdvance16 : HUD_METRICS.slotAdvance12),
     titleCompact: !chrome.showSubtitle,
     stackGap: chosen.stackGap,
+    medkitOnRow: !chosen.corner && !chosen.sideBySide && (chosen.slim || chosen.tight),
+    nameCap: (!chosen.corner && !chosen.sideBySide && (chosen.slim || chosen.tight))
+      ? stackedNameCap(chosen.equipment.width)
+      : HUD_METRICS.slotNameCap,
     safe,
   }, { width, height }, options));
 }
@@ -1499,6 +1556,8 @@ export function projectHud(view, frame = {}) {
     readiness: movementHidden ? '' : readinessText(selected),
     slots: (equipment.slots || []).map(slotProjection),
     medkitText: medkitText(equipment.medkit),
+    medkitShort: medkitShort(equipment.medkit),
+    medkitCompact: Boolean(bands.slim || bands.tight || bands.corner),
     carrierHidden: objective.carrier !== true || Boolean(result),
     carrierText: objective.carrierInstruction || '',
     instructionHidden: !objective.instruction || objective.carrier === true || Boolean(result),
@@ -1549,6 +1608,7 @@ export function projectHud(view, frame = {}) {
     equipmentBlock: bands.equipment.height,
     slotFontSize: bands.slotFontSize,
     slotAdvance: bands.slotAdvance,
+    nameCap: bands.nameCap,
     stationHidden: !stationVisible,
     stationLine: stationVisible && station ? station.line : '',
     stationReason: stationVisible && station ? station.reason : '',
@@ -2222,6 +2282,7 @@ export function createHud(doc, options = {}) {
     writeCssVar(doc, '--hud-corner-equipment-width', `${projected.equipmentWidth}px`);
     writeCssVar(doc, '--hud-corner-equipment-height', `${projected.equipmentBlock}px`);
     writeCssVar(doc, '--hud-slot-size', `${projected.slotFontSize}px`);
+    writeCssVar(doc, '--hud-name-cap', `${projected.nameCap}px`);
     writeCssVar(doc, '--hud-resource-width', `${projected.resourceWidth}px`);
     writeCssVar(doc, '--hud-equipment-width', `${projected.equipmentWidth}px`);
     const pin = projected.corner;
@@ -2284,7 +2345,7 @@ export function createHud(doc, options = {}) {
     writeText(nodes.resourceValue, projected.resourceValue);
     writeText(nodes.resourceKind, projected.resourceKind === projected.resourceValue ? '' : projected.resourceKind);
     syncSlots(nodes.slots, doc, projected.slots, pin ? projected.slotAdvance : 0);
-    writeText(nodes.medkit, projected.medkitText);
+    writeText(nodes.medkit, projected.medkitCompact ? projected.medkitShort : projected.medkitText);
     writeHidden(nodes.marker, projected.markerHidden);
     writeText(nodes.markerText, projected.markerText);
     writeClass(nodes.marker, 'is-home', projected.markerHome);

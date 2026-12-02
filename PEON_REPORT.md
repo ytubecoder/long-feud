@@ -2,9 +2,54 @@
 
 Branch `peon/lf-ui4`. Milestone C interface increment UI-4, plus the two C-owned prerequisites it gates on: saved presets, and migration away from in-place suit resets. UI-5 and UI-6 were not started.
 
-A foreman browser review (headless Chrome, touch emulation, player at the home service pad) accepted the function and rejected seven presentation defects. This revision fixes those defects. `npm test` after the revision: 192 tests, 0 failures, 0 skipped, `duration_ms` 501.159584. Headless Chrome cannot start in this sandbox (`bootstrap_check_in` permission denied), so this revision was not remeasured in a browser.
+Round 2 (the seven presentation defects) is `197efbc`. This revision fixes the two regressions that review found after that commit, at touch 390×780, before any station is near, on all three suits.
 
-## Revision — what changed
+`npm test` after this revision: 194 tests, 0 failures, 0 skipped, `duration_ms` 558.482583. Headless Chrome cannot start in this sandbox, so this revision was not remeasured in a browser. The layout test below is what catches the 1px intersection.
+
+## Revision — stacked gap and medkit count
+
+A. `#hud-equipment` bottom was 488 and `#hud-resources` top was 487. The stack formula places equipment with `--hud-compact-resource` (88) plus a 4px gap. The painted resource box was 93px: the suit row is a baseline flex line of a 28px speed, an 18px suit and a 14px unit, and that strut is 33px rather than 28. 88 + 4 − 93 = −1. The model still used 88, so `rectsOverlap` on the model rectangles stayed false.
+
+The suit row is now `align-items: center` and `height: 28px`. Meter rows are `height: 20px`. `body.hud-stacked #hud-resources` is `height: var(--hud-compact-resource)`, so the border box cannot grow past the formula. The model rectangles are unchanged: touch 390×780 resource y 492 height 88, equipment y 448 height 40. The painted gap is the 4px stack gap, which is at least 2. Desktop 1280×720 resource y stays 408.
+
+The test `stacked equipment and resources keep at least 2px, and a 1px intersection fails` builds the reviewed pair (equipment bottom 488, resource top 487) and requires `separatedBy(..., 2)` to be false for that 1px intersection and for a 0px touch. It then paints the stacked border boxes from the stylesheet at touch 390×780 and 360×640 and at desktop 390×780, 390×720 and 667×375.
+
+B. `body.hud-stack-slim`, `body.hud-tight` and `body.hud-corner` set `.hud-medkit` to `display: none`. Touch 390×780 is slim, so `MEDKIT 1` was written and then hidden. Slim, tight and corner now keep the count on the first equipment row as `MED 1` (healing uses `MED 40%` / `MED HEAL`, empty uses `MED 0`). Side-by-side and the full stacked line still read `MEDKIT 1`. No stylesheet rule sets `.hud-medkit` to `display: none`. The chip is reserved in the stacked slot budget (`medkitChip` 60, name cap shrinks so the 12px labels still fit). Corner slots stay on their own row.
+
+The test `the medkit count is visible at every verified viewport` renders a count of 1 at desktop 1280×720, 1920×1080, 1024×768, 667×375, 390×780 and 390×720, and at touch 844×390, 932×430, 667×375, 568×320, 390×780 and 360×640.
+
+Station prompt and Refit rectangles were not moved. Touch 390×780 station 35,602.8 320×36, Refit 87,404 60×44. Touch 844×390 station 414,276.6 320×36, Refit 218,338 60×44. Touch 932×430 station 224,338 280×84, Refit 164,378 60×44. Touch 568×320 station 280,208 280×32, Refit 176,164 60×44. These match the positions accepted after round 2.
+
+`public/stations.js`, `public/loadouts.js`, `public/game.js`, `tests/ui-events.test.mjs` and `public/standalone.html` were not edited.
+
+### npm test tail
+
+```
+ok 192 - shield legality: a light suit cannot toggle the shield
+ok 193 - repair and medical fire with no target spends nothing
+ok 194 - render cadence: 30/60/144 Hz with all four weapons and shield match
+1..194
+# tests 194
+# suites 0
+# pass 194
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 558.482583
+```
+
+## Git
+
+`git add` of the explicit paths was refused. No commit was made:
+
+```
+fatal: Unable to create '/Users/llm/projects/longfeud/.git/worktrees/longfeud-lf-ui4/index.lock': Operation not permitted
+```
+
+Nothing was pushed. The branch was not switched. No second attempt was made, and no new `.git` directory or remote was created. The revision and this report are plain files in the worktree. The foreman commits.
+
+## Round 2 — what changed
 
 1. Touch Refit overlap and the 16px page overflow. `#touch-refit` was `position: absolute; right: 1rem` inside `.touch-actions`, which is also `right: 1rem`, so on a wrapped portrait row it sat on Fire and Next at [298, 627, 60, 44]. `placeRefit` now parks a 60×44 box, then 44×44, clear of the six real button rectangles and the HUD groups. At 390×780, 844×390, 932×430 and 568×320 the model keeps that box off every touch control and HUD group. The minimum is 44×44. The painted rule `max-width: calc(100vw - 9.5rem)` is gone. While playing, `#touch-controls` is `position: absolute; inset: 0; overflow: hidden`, and each button is `position: absolute` at the model rectangle. `#hud`, `#game` and `#topbar` use `overflow: hidden`, and the wordmark can shrink (`min-width: 0`). The measured overflow was `scrollWidth` 406 on a 390px viewport, which is 16px, the same 1rem as the old `right: 1rem` inset. A right-anchored shrink-to-fit row whose max-width is `calc(100vw - 9.5rem)` does not by itself pass the layout viewport when `100vw` equals that viewport, and the HUD backing on the stacked groups ends near 398px rather than 406. The measured Refit box ended at x=358, so Refit was not the wide element. The `100vw` touch cap and the nested `right: 1rem` on Refit are removed, and the touch layer, HUD, game and top bar contain their descendants so they cannot grow `document.scrollWidth`. This was not remeasured in a browser.
 
