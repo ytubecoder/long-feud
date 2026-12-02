@@ -338,7 +338,7 @@ test('held jet at empty energy does not report thrust', () => {
   assert.equal(FIXED_DT > 0, true);
 });
 
-test('online, roster, chat and station presentation stay disabled', () => {
+test('online, roster and chat stay disabled while station presentation is on', () => {
   const catalog = ['chat', 'online', 'roster', 'stations', 'voice', 'handGrenade', 'mine', 'beacon', ...Object.keys(WEAPONS)];
   const empty = capabilityFlags([]);
   const listed = capabilityFlags(catalog);
@@ -346,7 +346,7 @@ test('online, roster, chat and station presentation stay disabled', () => {
   assert.equal(listed.online, false);
   assert.equal(listed.roster, false);
   assert.equal(listed.chat, false);
-  assert.equal(listed.stations, false);
+  assert.equal(listed.stations, true);
   assert.equal(listed.handGrenade, false);
   assert.equal(listed.mine, false);
   assert.equal(listed.beacon, false);
@@ -361,12 +361,12 @@ test('online, roster, chat and station presentation stay disabled', () => {
   snap.catalog = catalog;
   const view = adaptSnapshot(snap);
   assert.deepEqual(view.capabilities, capabilityFlags(null));
-  assert.equal(view.capabilities.stations, false);
-  assert.equal(view.stations.presented, false);
+  assert.equal(view.capabilities.stations, true);
+  assert.equal(view.stations.presented, true);
   assert.equal(view.online.enabled, false);
   assert.equal(view.roster, null);
   assert.equal(view.chat, null);
-  assert.equal(view.loadout.editor, false);
+  assert.equal(view.loadout.editor, true);
   assert.ok(view.stations.facts.length >= 2);
   const home = view.stations.facts.find((station) => station.id === 'home');
   const live = game.stations.find((station) => station.id === 'home');
