@@ -248,7 +248,11 @@ body.hud-contrast{--hud-station-backing:.95}
 #topbar{overflow:hidden}
 .wordmark{min-width:0;overflow:hidden}
 #hud-station{overflow:hidden}
-#hud-station-line,.hud-station-meter-label{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#hud-station-meter-label{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#hud-station-line{display:block;white-space:normal;overflow:visible;text-overflow:clip}
+#hud-station.is-compact.is-wrapped .hud-foreground{padding-top:2px;padding-bottom:2px;gap:0}
+#hud-station.is-compact.is-wrapped #hud-station-line{line-height:12px}
+.hud-note .hud-note-line{white-space:normal;text-overflow:clip}
 #hud-station.is-compact .hud-station-meter-label{display:none}
 #hud-station.is-compact .hud-track{height:4px;margin:0}
 #hud-loadout{position:fixed;inset:0;z-index:7;display:flex;align-items:flex-start;justify-content:center;padding:8px;background:rgb(8 18 27 / var(--hud-dialog-scrim));pointer-events:auto;color:var(--hud-ink)}

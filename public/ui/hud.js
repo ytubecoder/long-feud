@@ -1444,7 +1444,9 @@ function shareStationStrip(viewport, controls, obstacles, rightLimit) {
   if (available < 200 + gap + minNotes) return null;
   const maxStation = available - gap - minNotes;
   const choices = [320, 280, 240, 220, 200].filter((value) => value <= maxStation + 0.01);
-  const stationW = choices.length ? choices[0] : maxStation;
+  let stationW = choices.length ? choices[0] : maxStation;
+  const sentenceW = equipmentLabelInk(STATION_PROMPT, 12) + STATION_PAD * 2;
+  if (stationW + 0.01 < sentenceW && maxStation + 0.01 >= sentenceW) stationW = Math.min(maxStation, sentenceW);
   if (stationW < 200 - 0.01) return null;
   const noteRoom = available - stationW - gap;
   const preferredSum = preferred.reduce((sum, value) => sum + value, 0) + noteGap * 2;
@@ -1501,12 +1503,18 @@ function stampStationMeters(bands) {
   const station = bands.station;
   if (!station) return bands;
   const cols = meterColumns(station);
-  const innerH = Math.max(0, station.height - STATION_PAD * 2);
-  const lineH = Math.min(STATION_LINE_H, innerH);
+  const innerW = Math.max(0, station.width - STATION_PAD * 2);
+  const prompt = stationPromptLines(innerW, 12);
+  const wrapped = prompt.length > 1;
+  const padY = station.compact && wrapped ? 2 : STATION_PAD;
+  const unit = station.compact && wrapped ? 12 : STATION_LINE_H;
+  const innerH = Math.max(0, station.height - padY * 2);
+  const lineH = Math.min(unit * prompt.length, innerH);
+  station.wrapped = wrapped;
   const line = {
     x: station.x + STATION_PAD,
-    y: station.y + STATION_PAD,
-    width: Math.max(0, station.width - STATION_PAD * 2),
+    y: station.y + padY,
+    width: innerW,
     height: lineH,
   };
   const afterLine = Math.max(0, innerH - lineH);
@@ -1853,7 +1861,7 @@ export function layoutBands(viewport, options = {}) {
   }, { width, height }, options);
   const growX = Number.isFinite(options.hudScale) ? options.hudScale : 1;
   const growY = growX * (Number.isFinite(options.textScale) ? options.textScale : 1);
-  if (growX > 1 || growY > 1) separateGrown(tuned, { width, height });
+  if (growX > 1 || growY > 1) settleAnchored(tuned, { width, height });
   tuned = stampEquipmentLabel(stampStationMeters(tuned));
   const read = stampReadouts(tuned);
   const laid = options.drill === true ? applyDrillLayout(read, { width, height }) : read;
@@ -2388,6 +2396,68 @@ function applyDrillLayout(bands, viewport) {
   };
 }
 
+/** Longest station sentence. The strip wraps it. It does not ellipsis it. */
+export const STATION_PROMPT = 'Station destroyed — Repair required';
+
+/** Lines of the station sentence at `width`. One line when it fits, otherwise a word wrap. */
+export function stationPromptLines(width, font = 12) {
+  const text = STATION_PROMPT;
+  if (!(width > 0)) return [text];
+  if (equipmentLabelInk(text, font) <= width + 0.01) return [text];
+  const words = text.split(' ');
+  const lines = [];
+  let current = '';
+  for (const word of words) {
+    const next = current ? `${current} ${word}` : word;
+    if (current && equipmentLabelInk(next, font) > width + 0.01) {
+      lines.push(current);
+      current = word;
+    } else current = next;
+  }
+  if (current) lines.push(current);
+  return lines.length ? lines : [text];
+}
+
+function edgeAnchor(rect, viewport) {
+  const cx = (rect.x + rect.width / 2) / Math.max(1, viewport.width);
+  const cy = (rect.y + rect.height / 2) / Math.max(1, viewport.height);
+  return {
+    x: cx < 0.4 ? 'left' : cx > 0.6 ? 'right' : 'center',
+    y: cy < 0.4 ? 'top' : cy > 0.6 ? 'bottom' : 'mid',
+  };
+}
+
+function scaleFromAnchor(rect, sx, sy, anchor) {
+  const width = rect.width * sx;
+  const height = rect.height * sy;
+  let x = rect.x;
+  let y = rect.y;
+  if (anchor.x === 'right') x = rect.x + rect.width - width;
+  else if (anchor.x === 'center') x = rect.x + (rect.width - width) / 2;
+  if (anchor.y === 'bottom') y = rect.y + rect.height - height;
+  else if (anchor.y === 'mid') y = rect.y + (rect.height - height) / 2;
+  return { ...rect, x, y, width, height, anchor };
+}
+
+function clampAnchored(rect, viewport, margin) {
+  let { x, y, width, height } = rect;
+  const maxW = Math.max(1, viewport.width - margin * 2);
+  const maxH = Math.max(1, viewport.height - margin * 2);
+  if (width > maxW) {
+    width = maxW;
+    x = margin;
+  }
+  if (height > maxH) {
+    height = maxH;
+    y = margin;
+  }
+  if (x < margin) x = margin;
+  if (y < margin) y = margin;
+  if (x + width > viewport.width - margin) x = viewport.width - margin - width;
+  if (y + height > viewport.height - margin) y = viewport.height - margin - height;
+  return { ...rect, x, y, width, height };
+}
+
 function scaleAboutCenter(rect, sx, sy) {
   const width = rect.width * sx;
   const height = rect.height * sy;
@@ -2469,14 +2539,22 @@ export function applyLayoutTune(bands, viewport, options = {}) {
   const next = { ...bands };
   const sx = hudScale;
   const sy = hudScale * textScale;
+  const grow = sx > 1 || sy > 1;
   for (const key of TUNE_BOXES) {
     if (!next[key]) continue;
-    next[key] = scaleAboutCenter(next[key], sx, sy);
+    if (grow) {
+      const anchor = edgeAnchor(bands[key], viewport);
+      next[key] = clampAnchored(scaleFromAnchor(bands[key], sx, sy, anchor), viewport, HUD_METRICS.safe);
+    } else {
+      next[key] = scaleAboutCenter(next[key], sx, sy);
+    }
     if (safeInset) next[key] = pullInside(next[key], viewport, HUD_METRICS.safe + safeInset);
   }
   const text = hudScale * textScale;
   next.slotFontSize = bands.slotFontSize * text;
-  next.slotAdvance = bands.slotAdvance * text;
+  // Horizontal glyph scale is the HUD factor. Counting the text factor as
+  // well makes a wide screen fail the slot-row check before the groups do.
+  next.slotAdvance = bands.slotAdvance * (grow ? hudScale : text);
   return next;
 }
 
@@ -2485,44 +2563,127 @@ export function applyLayoutTune(bands, viewport, options = {}) {
  * until they miss, keeping each move inside the viewport. Identity and shrink
  * do not call this.
  */
-function separateGrown(bands, viewport) {
+function shiftInside(rect, dx, dy, viewport, margin) {
+  const x = rect.x + dx;
+  const y = rect.y + dy;
+  if (x < margin - 0.01 || y < margin - 0.01) return false;
+  if (x + rect.width > viewport.width - margin + 0.01) return false;
+  if (y + rect.height > viewport.height - margin + 0.01) return false;
+  rect.x = x;
+  rect.y = y;
+  return true;
+}
+
+/**
+ * Edge-scaled groups still meet when a stack shared a small gap. Slide the
+ * outer box toward its own screen edge. Stop when a move would leave the
+ * viewport. The factor drops only if this cannot separate them.
+ */
+function xOverlap(a, b) {
+  return a.x < b.x + b.width && a.x + a.width > b.x;
+}
+
+/** Clock then instruction, then any readout that grew into that column slides to a side. */
+function openReadingColumn(bands, viewport) {
+  const margin = HUD_METRICS.safe;
+  const clock = bands.clock;
+  const objective = bands.objective;
+  if (clock && objective) {
+    const floor = clock.y + clock.height + 8;
+    if (objective.y < floor) objective.y = floor;
+  }
+  const spine = objective || clock;
+  if (!spine) return;
+  const sideItems = ['objectiveNote', 'localResults', 'refusal', 'notice']
+    .map((key) => bands[key])
+    .filter(Boolean);
+  let side = null;
+  let sideY = null;
+  for (const rect of sideItems) {
+    const hitsSpine = (clock && rectsOverlap(rect, clock)) || (objective && rectsOverlap(rect, objective)) || xOverlap(rect, spine);
+    if (!hitsSpine) continue;
+    if (!side) {
+      const leftX = spine.x - 8 - rect.width;
+      const rightX = spine.x + spine.width + 8;
+      const leftFits = leftX >= margin - 0.01;
+      const rightFits = rightX + rect.width <= viewport.width - margin + 0.01;
+      const leanLeft = rect.x + rect.width / 2 < spine.x + spine.width / 2;
+      if (leanLeft && leftFits) side = 'left';
+      else if (!leanLeft && rightFits) side = 'right';
+      else if (rightFits) side = 'right';
+      else if (leftFits) side = 'left';
+      sideY = Math.max(margin, clock ? clock.y : rect.y);
+    }
+    if (!side) {
+      const floor = (objective ? objective.y + objective.height : spine.y + spine.height) + 8;
+      if (rect.y < floor) rect.y = floor;
+      continue;
+    }
+    const x = side === 'left' ? spine.x - 8 - rect.width : spine.x + spine.width + 8;
+    if (x < margin - 0.01 || x + rect.width > viewport.width - margin + 0.01) {
+      const floor = (objective ? objective.y + objective.height : spine.y + spine.height) + 8;
+      if (rect.y < floor) rect.y = floor;
+      continue;
+    }
+    rect.x = x;
+    if (rect.y < sideY) rect.y = sideY;
+    sideY = rect.y + rect.height + 8;
+  }
+}
+
+function settleAnchored(bands, viewport) {
+  const margin = HUD_METRICS.safe;
+  openReadingColumn(bands, viewport);
   const keys = TUNE_BOXES.filter((key) => bands[key]);
   const fixed = ['wordmark', 'menu', 'crosshair', 'joystick', 'actions', 'refit']
     .filter((key) => bands[key])
     .map((key) => bands[key]);
+  if (bands.corner === true) {
+    fixed.push({
+      x: 0,
+      y: viewport.height * HUD_METRICS.aimBandTop,
+      width: viewport.width,
+      height: viewport.height * (HUD_METRICS.aimBandBottom - HUD_METRICS.aimBandTop),
+    });
+  }
   const buttons = Array.isArray(bands.touchButtons) ? bands.touchButtons : [];
-  const roomY = (rect, y) => y >= -0.01 && y + rect.height <= viewport.height + 0.01;
-  const roomX = (rect, x) => x >= -0.01 && x + rect.width <= viewport.width + 0.01;
-  for (let pass = 0; pass < 12; pass += 1) {
+  const obstacles = fixed.concat(buttons);
+  function pushPair(a, b, aMoves, bMoves) {
+    if (!a || !b || !rectsOverlap(a, b)) return false;
+    const overlapX = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
+    const overlapY = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
+    const axes = overlapY <= overlapX ? ['y', 'x'] : ['x', 'y'];
+    for (const axis of axes) {
+      if (axis === 'y') {
+        const aUpper = a.y + a.height / 2 <= b.y + b.height / 2;
+        const upper = aUpper ? a : b;
+        const lower = aUpper ? b : a;
+        const upperMoves = aUpper ? aMoves : bMoves;
+        const lowerMoves = aUpper ? bMoves : aMoves;
+        const need = upper.y + upper.height - lower.y + 1;
+        if (lowerMoves && shiftInside(lower, 0, need, viewport, margin)) return true;
+        if (upperMoves && shiftInside(upper, 0, -need, viewport, margin)) return true;
+      } else {
+        const aLeft = a.x + a.width / 2 <= b.x + b.width / 2;
+        const left = aLeft ? a : b;
+        const right = aLeft ? b : a;
+        const leftMoves = aLeft ? aMoves : bMoves;
+        const rightMoves = aLeft ? bMoves : aMoves;
+        const need = left.x + left.width - right.x + 1;
+        if (leftMoves && shiftInside(left, -need, 0, viewport, margin)) return true;
+        if (rightMoves && shiftInside(right, need, 0, viewport, margin)) return true;
+      }
+    }
+    return false;
+  }
+  for (let pass = 0; pass < 24; pass += 1) {
     let moved = false;
-    for (const key of keys) {
-      const box = bands[key];
-      const others = keys.filter((item) => item !== key).map((item) => bands[item]).concat(fixed, buttons);
-      for (const other of others) {
-        if (!other || !rectsOverlap(box, other)) continue;
-        const overlapX = Math.min(box.x + box.width, other.x + other.width) - Math.max(box.x, other.x);
-        const overlapY = Math.min(box.y + box.height, other.y + other.height) - Math.max(box.y, other.y);
-        const vertical = overlapY <= overlapX;
-        const boxMid = vertical ? box.y + box.height / 2 : box.x + box.width / 2;
-        const otherMid = vertical ? other.y + other.height / 2 : other.x + other.width / 2;
-        const dir = boxMid >= otherMid ? 1 : -1;
-        const delta = (vertical ? overlapY : overlapX) + 1;
-        const tunable = keys.some((item) => bands[item] === other);
-        if (vertical) {
-          if (roomY(box, box.y + dir * delta)) {
-            box.y += dir * delta;
-            moved = true;
-          } else if (tunable && roomY(other, other.y - dir * delta)) {
-            other.y -= dir * delta;
-            moved = true;
-          }
-        } else if (roomX(box, box.x + dir * delta)) {
-          box.x += dir * delta;
-          moved = true;
-        } else if (tunable && roomX(other, other.x - dir * delta)) {
-          other.x -= dir * delta;
-          moved = true;
-        }
+    for (let i = 0; i < keys.length; i += 1) {
+      for (let j = i + 1; j < keys.length; j += 1) {
+        if (pushPair(bands[keys[i]], bands[keys[j]], true, true)) moved = true;
+      }
+      for (const obstacle of obstacles) {
+        if (pushPair(bands[keys[i]], obstacle, true, false)) moved = true;
       }
     }
     if (!moved) break;
@@ -2841,6 +3002,7 @@ export function projectHud(view, frame = {}) {
     stationWidth: bands.station ? bands.station.width : 0,
     stationHeight: bands.station ? bands.station.height : 0,
     stationCompact: Boolean(bands.station && bands.station.compact),
+    stationWrapped: Boolean(bands.station && bands.station.wrapped),
     touchButtons: bands.touchButtons || [],
     refitButton: bands.refit || null,
     joystickRect: bands.joystick || null,
@@ -3727,6 +3889,7 @@ export function createHud(doc, options = {}) {
     }
     writeHidden(nodes.station, projected.stationHidden);
     writeClass(nodes.station, 'is-compact', projected.stationCompact);
+    writeClass(nodes.station, 'is-wrapped', projected.stationWrapped);
     writeText(nodes.stationLine, projected.stationLine);
     const meterLabel = projected.stationCompact ? '' : null;
     writeText(nodes.supplyName, meterLabel == null ? 'Supply' : '');

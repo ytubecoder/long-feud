@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createPlayer } from '../public/physics.js';
 import { createPresetBook } from '../public/presets.js';
 import { editorView } from '../public/ui/loadouts.js';
-import { composeFieldCopy, createHud, crosshairExclusion, editorLayout, failedViewEye, formatScaleLabel, hintRows, HUD_METRICS, layoutBands, MEDIUM_SLOT_LABELS, placeMarker, projectHud, rectsOverlap, separatedBy, slotRowWidth, verticalSeparation } from '../public/ui/hud.js';
+import { composeFieldCopy, createHud, crosshairExclusion, editorLayout, equipmentLabelInk, failedViewEye, formatScaleLabel, hintRows, HUD_METRICS, layoutBands, MEDIUM_SLOT_LABELS, placeMarker, projectHud, rectsOverlap, separatedBy, slotRowWidth, STATION_PROMPT, stationPromptLines, verticalSeparation } from '../public/ui/hud.js';
 import { PREFERENCE_RANGES } from '../public/ui/preferences.js';
 import { adaptState } from '../public/ui/state.js';
 import { fresh, leavePad, step, still } from './fixtures/ui-fixtures.mjs';
@@ -1160,6 +1160,63 @@ test('UI-10 bars, header order, scale clamp, refit, death view, dialogs and icon
   assert.match(css, /#hud-settings-panel,#hud-loadout-panel\{background:rgb\(var\(--hud-backing-ink\)\)\}/);
   assert.match(main, /function syncMenuVeil\(\)/);
   assert.match(main, /dialog-over-menu/);
+});
+
+test('large screens reach the requested HUD scale when the groups fit', () => {
+  const floors = [
+    [{ width: 3440, height: 1440 }, { hudScale: 1.5, textScale: 1 }, (bands) => {
+      assert.equal(bands.effectiveHudScale, 1.5);
+      assert.equal(bands.effectiveTextScale, 1);
+    }],
+    [{ width: 3440, height: 1440 }, { hudScale: 1.5, textScale: 2 }, (bands) => {
+      assert.ok(bands.effectiveHudScale + 1e-9 >= 1.5 * 0.95, bands.effectiveHudScale);
+      assert.ok(bands.effectiveTextScale + 1e-9 >= 2 * 0.95, bands.effectiveTextScale);
+    }],
+    [{ width: 1920, height: 1080 }, { hudScale: 1.5, textScale: 1 }, (bands) => {
+      assert.ok(bands.effectiveHudScale + 1e-9 >= 1.4, bands.effectiveHudScale);
+    }],
+    [{ width: 2560, height: 1440 }, { hudScale: 1.5, textScale: 1 }, (bands) => {
+      assert.ok(bands.effectiveHudScale + 1e-9 >= 1.5, bands.effectiveHudScale);
+    }],
+  ];
+  for (const [viewport, options, check] of floors) {
+    const bands = layoutBands(viewport, { coarse: false, safeInset: 0, ...options });
+    const label = `${viewport.width}x${viewport.height} ${options.hudScale}/${options.textScale}`;
+    assert.equal(groupClear(bands), '', `${label} ${groupClear(bands)}`);
+    check(bands);
+  }
+  const phone = layoutBands({ width: 390, height: 780 }, { coarse: true, hudScale: 1.5, textScale: 2, safeInset: 0 });
+  assert.ok(phone.effectiveHudScale < 1.5, phone.effectiveHudScale);
+  assert.ok(phone.effectiveTextScale < 2, phone.effectiveTextScale);
+  assert.equal(groupClear(phone), '');
+});
+
+test('station strip fits the destroyed sentence at the touch viewports', () => {
+  const css = readFileSync(new URL('../public/styles.css', import.meta.url), 'utf8');
+  assert.equal(STATION_PROMPT, 'Station destroyed — Repair required');
+  assert.equal(/#hud-station-line\{[^}]*text-overflow:ellipsis/.test(css), false);
+  assert.match(css, /#hud-station\.is-compact\.is-wrapped #hud-station-line\{line-height:12px\}/);
+  for (const viewport of [
+    { width: 568, height: 320 },
+    { width: 844, height: 390 },
+    { width: 932, height: 430 },
+    { width: 390, height: 780 },
+  ]) {
+    for (const drill of [false, true]) {
+      const bands = layoutBands(viewport, { coarse: true, drill });
+      const label = `${viewport.width}x${viewport.height} drill ${drill}`;
+      const box = bands.stationLineBox;
+      assert.ok(box, label);
+      const lines = stationPromptLines(box.width, 12);
+      const unit = bands.station.compact && bands.station.wrapped ? 12 : 14;
+      assert.ok(lines.length >= 1 && lines.length <= 2, `${label} lines ${lines.length}`);
+      assert.equal(lines.join(' '), STATION_PROMPT, label);
+      for (const line of lines) {
+        assert.ok(equipmentLabelInk(line, 12) <= box.width + 0.01, `${label} ${line}`);
+      }
+      assert.ok(box.height + 0.01 >= lines.length * unit, `${label} ${box.height} < ${lines.length * unit}`);
+    }
+  }
 });
 
 test('loadout editor controls stay at least 44px and scroll instead of clipping', () => {
