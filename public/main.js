@@ -14,7 +14,7 @@ import { WORLD_ART, addWorldArt, createLauncher } from './world-art.js';
 import { createGameAudio } from './audio.js';
 import { adaptState } from './ui/state.js';
 import { advancePresentation, beginFrame, createEventLog, endFrame, ingestSimulationTick, presentNotice, startSession, visibleNotifications } from './ui/events.js';
-import { createHud } from './ui/hud.js';
+import { createHud, failedViewEye } from './ui/hud.js';
 
 const $=id=>document.getElementById(id);
 const canvas=$('world');
@@ -198,18 +198,32 @@ function restoreBriefing(){
   $('restart-button').hidden=true;
   syncReturnButton();
 }
+function retireEffects(){
+  for(const effect of effects){scene.remove(effect.mesh);effect.mesh.material.dispose();}
+  effects.length=0;
+}
 function openResult(){
+  retireEffects();
   input.enterDead();
   document.body.classList.remove('playing');
   document.body.classList.add('result-open');
   $('restart-button').hidden=true;
   accumulator=0;
   syncReturnButton();
+  syncMenuVeil();
 }
 function failAttempt(){
+  retireEffects();
   sound.reset();
   if(game.mode==='repair-drill')input.pause();
   else openResult();
+}
+const FAILED_EYE_CLEARANCE=0.5;
+let aliveEye=null;
+function rememberAliveEye(){
+  if(!player||player.alive===false)return;
+  const eye=(ARMOURS[player.armourId]&&ARMOURS[player.armourId].eyeHeight)||1.8;
+  aliveEye={x:player.position.x,y:player.position.y+eye,z:player.position.z};
 }
 function clearRunPresentation(){
   previous={...player.position};
@@ -288,6 +302,11 @@ function setEditorChromeInert(on){
     if(node)node.inert=on;
   }
 }
+function syncMenuVeil(){
+  const settingsOpen=$('hud-settings')&&$('hud-settings').hidden!==true;
+  const loadoutOpen=$('hud-loadout')&&$('hud-loadout').hidden!==true;
+  document.body.classList.toggle('dialog-over-menu',settingsOpen||loadoutOpen);
+}
 function openLoadout(){
   const mode=input.controller.mode();
   if(mode==='error'||mode==='editor')return;
@@ -298,11 +317,13 @@ function openLoadout(){
   setEditorChromeInert(true);
   editorDraft=null;
   hudView.openEditor(editorView(player,book));
+  syncMenuVeil();
 }
 function closeLoadout(event){
   if(input.controller.mode()!=='editor')return;
   setEditorChromeInert(false);
   hudView.closeEditor();
+  syncMenuVeil();
   const back=editorFrom;
   editorDraft=null;
   if(back==='gameplay'){
@@ -351,9 +372,7 @@ function applyEditorCommand(action,payload={}){
 }
 function syncSettingsForm(values){
   $('hud-scale').value=String(Math.round(values.hudScale*100));
-  $('hud-scale-value').textContent=`${Math.round(values.hudScale*100)}%`;
   $('hud-text').value=String(Math.round(values.textScale*100));
-  $('hud-text-value').textContent=`${Math.round(values.textScale*100)}%`;
   $('hud-safe').value=String(values.safeInset);
   $('hud-safe-value').textContent=`${values.safeInset} px`;
   $('hud-opacity').value=String(Math.round(values.hudOpacity*100));
@@ -376,12 +395,16 @@ function closeSettings(options={}){
   const wasOpen=panel.hidden!==true;
   panel.hidden=true;
   if($('menu'))$('menu').inert=false;
+  if($('topbar'))$('topbar').inert=false;
+  syncMenuVeil();
   if(wasOpen&&options.focus!==false)$('open-settings').focus();
 }
 function openSettings(){
   syncSettingsForm(preferences.get());
   if($('menu'))$('menu').inert=true;
+  if($('topbar'))$('topbar').inert=true;
   $('hud-settings').hidden=false;
+  syncMenuVeil();
   $('hud-scale').focus();
 }
 function readSettingsPatch(){
@@ -521,6 +544,7 @@ function frame(timeMs){
   if(input.state.active){
     accumulator=Math.min(accumulator+frameDt,FIXED_DT*12);
     while(accumulator>=FIXED_DT){
+      rememberAliveEye();
       previous={...player.position};
       const wasGrounded=player.grounded,incomingVelocity={...player.velocity};
       const control=input.sample();
@@ -552,7 +576,15 @@ function frame(timeMs){
   if(!resultOpen)sound.update(player,input.state,normalAt(player.position.x,player.position.z));
   if(presentationView&&presentationView.objective&&presentationView.objective.result&&!resultOpen)openResult();
   const alpha=input.state.active?accumulator/FIXED_DT:1;
-  camera.position.set(previous.x+(player.position.x-previous.x)*alpha,previous.y+(player.position.y-previous.y)*alpha+(ARMOURS[player.armourId].eyeHeight||1.8),previous.z+(player.position.z-previous.z)*alpha);
+  const failedView=document.body.classList.contains('result-open')||player.alive===false||game.phase==='failed';
+  if(failedView){
+    if(!aliveEye)rememberAliveEye();
+    const ground=aliveEye?heightAt(aliveEye.x,aliveEye.z):heightAt(player.position.x,player.position.z);
+    const eye=failedViewEye(aliveEye||{x:player.position.x,y:player.position.y+(ARMOURS[player.armourId].eyeHeight||1.8),z:player.position.z},ground,FAILED_EYE_CLEARANCE);
+    camera.position.set(eye.x,eye.y,eye.z);
+  }else{
+    camera.position.set(previous.x+(player.position.x-previous.x)*alpha,previous.y+(player.position.y-previous.y)*alpha+(ARMOURS[player.armourId].eyeHeight||1.8),previous.z+(player.position.z-previous.z)*alpha);
+  }
   camera.rotation.set(input.state.pitch,input.state.yaw,0,'YXZ');
   renderObjects(input.state.active?frameDt:0);
   const display=preferences.get();

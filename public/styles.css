@@ -185,7 +185,7 @@ body.hud-corner #hud-resources{top:var(--hud-corner-resource-top);left:var(--hud
 body.hud-corner #hud-equipment{top:var(--hud-corner-equipment-top);left:var(--hud-corner-equipment-left);bottom:auto;right:auto;width:var(--hud-corner-equipment-width);height:var(--hud-corner-equipment-height)}
 body.hud-corner .hud-motion,body.hud-corner .hud-pack{display:none}
 body.hud-corner .hud-speed,body.hud-corner .hud-suit,body.hud-corner .hud-unit{font-size:16px;line-height:22px}
-body.hud-corner #hud-resources .hud-label,body.hud-corner #hud-hp-value,body.hud-corner #hud-energy-value{font-size:16px;line-height:1.2}
+body.hud-corner #hud-resources .hud-label,body.hud-corner #hud-hp-value,body.hud-corner #hud-energy-value{font-size:12px;line-height:1.2}
 body.hud-corner .hud-track{height:6px;margin:1px 0}
 body.hud-corner #hud-resources .hud-row{flex-wrap:nowrap}
 body.hud-corner #hud-resources .hud-suit{min-width:0;overflow:visible;text-overflow:clip}
@@ -248,7 +248,11 @@ body.hud-contrast{--hud-station-backing:.95}
 #topbar{overflow:hidden}
 .wordmark{min-width:0;overflow:hidden}
 #hud-station{overflow:hidden}
-#hud-station-line,.hud-station-meter-label{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#hud-station-meter-label{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#hud-station-line{display:block;white-space:normal;overflow:visible;text-overflow:clip}
+#hud-station.is-compact.is-wrapped .hud-foreground{padding-top:2px;padding-bottom:2px;gap:0}
+#hud-station.is-compact.is-wrapped #hud-station-line{line-height:12px}
+.hud-note .hud-note-line{white-space:normal;text-overflow:clip}
 #hud-station.is-compact .hud-station-meter-label{display:none}
 #hud-station.is-compact .hud-track{height:4px;margin:0}
 #hud-loadout{position:fixed;inset:0;z-index:7;display:flex;align-items:flex-start;justify-content:center;padding:8px;background:rgb(8 18 27 / var(--hud-dialog-scrim));pointer-events:auto;color:var(--hud-ink)}
@@ -316,9 +320,16 @@ body.hud-stacked #hud-equipment .hud-slot-name,body.hud-corner #hud-equipment .h
 body.hud-corner.hud-tight #hud-resources .hud-label,body.hud-corner.hud-tight #hud-hp-value,body.hud-corner.hud-tight #hud-energy-value{font-size:12px;line-height:1.2}
 #hud-resources .hud-speed,#hud-resources .hud-suit,#hud-resources .hud-unit{line-height:1.2}
 body:not(.hud-stacked):not(.hud-corner) #hud-resources .hud-track{height:8px;margin:0}
-body.hud-stacked:not(.hud-tight) #hud-resources .hud-track{height:2px;margin:0}
-body.hud-stacked.hud-tight #hud-resources .hud-track,body.hud-corner #hud-resources .hud-track{display:none}
+body.hud-stacked:not(.hud-tight) #hud-resources .hud-track{height:3px;margin:0}
+body.hud-stacked.hud-tight #hud-resources .hud-track,body.hud-corner #hud-resources .hud-track{display:block;height:3px;margin:0}
 body.hud-stacked #hud-resources .hud-pack,body.hud-corner #hud-resources .hud-pack{display:block;position:static;margin:0;height:auto;font-size:12px;line-height:1.2;letter-spacing:0;white-space:nowrap;overflow:visible;text-overflow:clip;max-width:none}
+body.hud-corner.hud-tight #hud-resources .hud-pack{font-size:11px;line-height:1.2}
 body.hud-stacked #hud-resources .hud-suit,body.hud-corner #hud-resources .hud-suit{min-width:max-content;overflow:visible;text-overflow:clip}
 body.hud-corner #hud-resources,body.hud-corner #hud-equipment{overflow:visible}
+#hud-equipment .hud-equipment-header .hud-selected-name{order:1}
+#hud-equipment .hud-equipment-header .hud-resource-value,#hud-equipment .hud-equipment-header .hud-resource-kind{order:2}
+#hud-equipment .hud-equipment-header .hud-readiness{order:3}
+#hud-equipment .hud-equipment-header .hud-medkit{order:4;margin-left:auto}
+body.dialog-over-menu #menu{visibility:hidden}
+#hud-settings-panel,#hud-loadout-panel{background:rgb(var(--hud-backing-ink))}
 .hud-station-meter-label{font-size:11px;line-height:12px}

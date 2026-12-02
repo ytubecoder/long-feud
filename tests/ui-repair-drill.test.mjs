@@ -29,6 +29,8 @@ const VIEWPORTS = [
   { width: 844, height: 390, coarse: true },
   { width: 932, height: 430, coarse: true },
   { width: 568, height: 320, coarse: true },
+  { width: 3440, height: 1440, coarse: false },
+  { width: 1024, height: 768, coarse: false },
 ];
 
 function still(extra = {}) {

@@ -444,3 +444,44 @@ This pass was not opened in a browser. Headless Chrome in this sandbox previousl
 - The unclipped name, readiness and pack sentences at the seven viewports.
 - The 120 ms shield toast against a real hostile hit, and the absence of that toast on a self-blast.
 - `public/standalone.html`, because `esbuild` is absent.
+
+## UI-10 release readability, accessibility and generated export
+
+Polish only. No new runtime feature. `public/combat.js`, `public/weapons.js`, `public/loadouts.js`, `public/physics.js`, `public/game.js`, `public/stations.js`, `public/collision.js` and `public/world-layout.js` were not edited. Death rules were not retuned. `#menu` markup was not edited. `public/standalone.html` was not hand-edited and was not regenerated. `node_modules/esbuild` is absent, so `npm run export` was not run. This pass was not opened in a browser.
+
+### Fixed
+
+1. Failed view. A point-blank disc leaves the shared cyan wireframe from `impact()` in the scene. Age only advances while `renderObjects` receives a non-zero `dt`, and failure freezes input, so the mesh stays. The camera can sit inside that mesh or inside the front-sided terrain, which paints the flat sky colour. `failAttempt` and `openResult` now call `retireEffects()`, which removes and disposes every effect mesh. Each live tick stores the eye (`feet + armour eyeHeight`) before the step. On a failed or dead frame the camera uses `failedViewEye`: the last eye, with `y` at least `heightAt + 0.5`. Pitch and yaw stay as they were.
+
+2. HP and ENERGY tracks. Touch landscape and tight stacked layouts had hidden the bars. Corner and stacked tracks are now `display:block; height:3px; margin:0`, including tight. Desktop side-by-side stays 8px. Corner meters are 12px, and the tight corner pack line is 11px, so two 3px tracks still leave `resource.y === 56` on 844×390, 932×430 and 568×320. Scale-1 boxes: desktop resource 148 and equipment 66.4 are unchanged. Portrait 390×780 resource is 107.2 at y 472.8. Touch landscape resource height is 78.4 at y 56. 568×320 resource height is 56 at y 56. 667×375 desktop tight resource is 71.6 at y 279.4.
+
+3. Equipment header. The DOM order was already name, count, kind, readiness, medkit. Corner flex `order` painted readiness first and `margin-left: auto` on the medkit pushed the count after it, so touch landscape read `READY Disc launcher … MED 1 15`. A later rule sets order name 1, count and kind 2, readiness 3, medkit 4 with `margin-left: auto`. The name may still drop when the viewport is short. The count stays with the name and the readiness. The medkit stays last.
+
+4. HUD scale and text size. Stored ranges are scale 0.94–1.5 and text 0.85–2. The sliders go to 150 and 200. The stored preference keeps the request. `layoutBands` clamps only the excess above 1, and only after the groups have been moved. A factor above 1 scales each tuned box from the screen edge nearest its centre (left, right, top or bottom; the centre when the box sits in the middle band). The clock stays above the instruction. A readout that still meets that column slides to the side of the column when that side fits, and stacks with the next readout. `settleAnchored` then pushes any remaining overlap toward the outer box's own edge, inside the safe margin. The factor drops only when a group still cannot fit. The settings readout uses `formatScaleLabel`, written from the frame only when the sentence changes. The slider handler does not replace that sentence with the bare percent. Measured clear layouts: 3440×1440 at 150% is effective scale 1.5 with text 1; 3440×1440 at 150% and text 200% is 1.5 and 2; 1920×1080 at 150% is 1.5; 2560×1440 at 150% is 1.5. A 390×780 phone at 150% and text 200% stays clamped (effective 1 and 1). Paint applies `transform: scale` on the resource group, the equipment group, the objective and the clock. Hint, notice, station and the channel notes move with the model. Their glyphs are not transform-scaled.
+
+The station sentence `Station destroyed — Repair required` is not ellipsised. The strip widens up to the Refit cell when that width holds the sentence on one line. Otherwise the line wraps, at most two lines, and a compact strip uses a 12px line height so both lines stay inside the box. Channel notes use the same wrap and do not use an ellipsis. Meter labels under the sentence still ellipsis.
+
+5. Dialogs over the menu. `#hud-settings-panel` and `#hud-loadout-panel` paint `background: rgb(var(--hud-backing-ink))`, which wins over the 90% surface. `body.dialog-over-menu` sets `#menu { visibility: hidden }` while either dialog is open, and `syncMenuVeil` removes that class on close before focus returns to `#open-settings`. Opening Settings also sets `#menu` and `#topbar` inert. Closing clears both before that focus return. `#hud-settings` stays inside `#game`, so the dialog is not covered by the loadout chrome inert list. The opaque surface is used over live gameplay as well: on a phone the panel can cover HUD text. The menu card is already `display: none` during play.
+
+6. Favicon. `public/index.html` has an inline `data:image/svg+xml` icon link: a cyan chevron and an amber triangle on `#101820`. There is no `favicon.ico` request. `tools/export-standalone.mjs` copies `index.html` and does not strip `rel="icon"`. The standalone page was not regenerated.
+
+7. Full repair with an empty pool. `composeFieldCopy` runs in `projectHud` only. When the selected tool's rejection is `full`, readiness is `Already full`, the station line `Stop equipment use` is blank, and low-energy notes, the LOW ENERGY flag and `Release to recharge` are dropped. `Stop equipment use` remains when a usable tool is starved (`energyFunded === false` and no rejection) and when the player is skiing with energy left. At most one low-energy line remains. `stationPrompt` and `stations.js` are unchanged, so the stations test still sees the activity sentence on the prompt itself.
+
+8. Touch Refit. The button is a row above the touch actions, right edge aligned with Medkit, gap equal to the touch button gap. On 568×320 the station strip stops 4px before that cell so both fit. It stays hidden when the pointer is fine or no station prompt is offered (`writeHidden(refitButton, !projected.coarse || projected.stationHidden)`).
+
+9. Layout viewports. `tests/ui-equipment.test.mjs` and `tests/ui-repair-drill.test.mjs` now include 3440×1440 and 1024×768, for exercise and drill, three suits, and both packs.
+
+10. High contrast. No code change. `HIGH_CONTRAST_BACKING` is 0.95. `liveBacking` forces live and badge backing to 0.95 while the palette is `high` and does not write that over the saved slider. Leaving high contrast restores the saved opacity. `applyPreferences` toggles `hud-contrast`. The existing test `opacity is bounded 0–60, badge derivation is value plus 10 capped at 80, high contrast forces 95 and switching it off restores the saved value` covers this.
+
+### Verified by test
+
+`npm test` (`node --test tests/*.test.mjs`) passed: 220 tests, 0 failures, `duration_ms` 1692.354625. The tail is in `PEON_REPORT.md`. One existing assertion pair changed, because the stored maxima moved: `tests/ui-hud.test.mjs` now expects `PREFERENCE_RANGES.hudScale.max === 1.5` and `textScale.max === 2` (they were 1 and 1). No other existing assertion was edited. The revision did not edit an existing assertion. New coverage is `UI-10 bars, header order, scale clamp, refit, death view, dialogs and icon`, `large screens reach the requested HUD scale when the groups fit`, and `station strip fits the destroyed sentence at the touch viewports`.
+
+### Not verified
+
+- Not opened in a browser. The failed world, the wireframe removal, painted bars, header order, the scale label, dialog opacity, and Refit placement were not watched on a painted page.
+- Not tried on a real phone or a real 3440×1440 display.
+- Contrast of the 95% high-contrast backing and the opaque dialogs was not checked against bright slopes, dark outposts or busy scenes.
+- `npm run export` was not run. `node_modules/esbuild` is absent. `public/standalone.html` does not yet contain the icon link.
+- Hint, notice, station and channel-note glyphs do not get the grow transform. Only the four painted groups do.
+- Touch-landscape notice may still meet the crosshair box. That toast is allowed in the aiming band, and a full-width notice cannot clear the crosshair and the instruments together on 844×390, 932×430 or 568×320. The Refit button does not intersect that box.
