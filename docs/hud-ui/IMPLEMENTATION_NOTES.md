@@ -1,6 +1,6 @@
 # HUD UI implementation notes
 
-UI-0 only. Recorded before UI-1. No DOM module exists yet. `public/base/seams.js` is not in this tree. `public/hud-format.js` is not in this tree.
+UI-0 is the adapter and the event log. UI-1 is the live exercise HUD in `public/ui/hud.js`. `public/base/seams.js` is not in this tree. `public/hud-format.js` is not in this tree.
 
 The plan text still says Repair and Medical are unsupported and that stations are not simulated. This checkout is later than that sentence. Repair and Medical pay energy and reject with real reasons (`no_target`, `wrong_target`, `full`, `blocked`, `self`, `dead`, `equipping`). Stations, refit and `game.mode === 'repair-drill'` exist in `public/stations.js`. UI-0 reports the tools from those fields. Station rows are copied as read-only facts. Station presentation stays off. No station UI was built.
 
@@ -160,9 +160,208 @@ Bounds, newest retained:
 
 The 64-envelope / 250 ms reorder buffer is not implemented. Solo ticks arrive in order. A later transport (UI-8) owns that buffer. `eventWatermark` stores the last accepted sequence. Lower sequences are not yet rejected, because nothing delivers them out of order.
 
-## Not in this increment
+## Not in UI-0
 
-- No `public/ui/hud.js`, no layout, no DOM writes, no opacity or marker changes.
+UI-1, below, adds the HUD. These limits still apply to the adapter:
+
+- UI-0 did not draw. It did not change opacity or marker placement.
 - No station, roster, chat, online, voice or loadout-editor UI.
 - No gameplay edits under `public/` except `main.js` orchestration.
 - `public/standalone.html` was not regenerated. `esbuild` is not installed. Do not hand-edit that file.
+
+## UI-1 live exercise HUD
+
+`public/ui/hud.js` owns the live HUD DOM. `createHud(document, { onRestart })` builds it once inside `#hud`. `render(view, frame)` reads a UI-0 view and writes text, hidden, class, style and ARIA only when the displayed value changes. It does not import the simulation and it does not write gameplay. `projectHud`, `layoutBands`, `placeMarker` and `changedHudFields` are pure and have no DOM.
+
+`main.js` dropped the old `hud()` writer. Each frame calls `hudView.render(presentationView, { markerScreen, exclusive, viewport, coarse })`. `projectMarker` in `main.js` still projects the flag through the camera. A point behind the camera is pinned to the side (`x` 48 or width−48, `y` 45% of the height) instead of fading the marker. `placeMarker` then moves that point so the label box misses the resource group, the equipment group, the clock, the objective, the key-hint band, the wordmark and the Menu button. The menu and a result hide the marker (`exclusive`).
+
+The suit-lost and completion screens are `#hud-result`, not a relabelled menu. On the completion frame `sound.update()` runs while input is still active, then `openResult` pauses input, removes `playing`, adds `body.result-open`, and hides `#restart-button`. Later frames while `result-open` skip `sound.update()`, because that call silences every voice once input is inactive. Failure still calls `sound.reset()` before the result opens. `body.result-open #menu` is `display: none`, so that screen has one control, `#hud-restart`. Its label comes from `result.actions` (`Restart`). R while inactive still calls `reset()`, and then `restoreBriefing()` when a result is open. Suit buttons still call `reset(suit)`. The note under the suit picker says choosing a suit starts a fresh exercise. While a result is open the HUD hides speed, the KM/H unit, the motion line and readiness. HP, the critical flag and the frozen clock stay.
+
+### View-model fields UI-1 added
+
+`objective.result` still has `key`, `title`, `elapsed` and `cause`. It now also has `time` (`formatRunClock(elapsed)`, the same string as `objective.clock`) and `actions: [{ id: 'restart', label: 'Restart' }]`. Failure still leaves `cause` as the simulation word (`blast`). The HUD maps `blast` to "Self-inflicted blast". Completion keeps `cause` null. Carrier state still comes from `phase === 'carrying'` on the snapshot, not from a pickup cue.
+
+### DOM ids and classes UI-2 and UI-3 hook
+
+Live groups: `#hud`, `#hud-clock`, `#hud-mode`, `#hud-run-time`, `#hud-hits`, `#hud-objective`, `#hud-carrier`, `#hud-instruction`, `#hud-resources`, `#hud-suit`, `#hud-speed`, `#hud-motion`, `#hud-hp-value`, `#hud-hp-track`, `#hud-hp-fill`, `#hud-critical`, `#hud-energy-value`, `#hud-energy-track`, `#hud-energy-fill`, `#hud-low-energy`, `#hud-pack`, `#hud-equipment`, `#hud-selected-name`, `#hud-readiness`, `#hud-resource-value`, `#hud-resource-kind`, `#hud-slots`, `#hud-medkit`, `#hud-marker`, `#hud-marker-text`, `#hud-result`, `#hud-result-title`, `#hud-result-time`, `#hud-result-cause`, `#hud-restart`. There is no `#hud-identity`. The top bar wordmark already carries the name.
+
+Classes: `.hud-group`, `.hud-backing`, `.hud-badge-backing`, `.hud-foreground`, `.hud-marker-shape`, `.hud-marker-label`, `.hud-slot`, `.hud-slot-backing`, `.hud-slot-foreground`, `.hud-slot-underline`, `.is-selected`, `.is-empty`, `.is-home`, `.is-enemy`, `.is-critical`, `.is-low`. Body classes: `hud-stacked` (both groups on the bottom, equipment above the resource group), `hud-stack-slim` (stacked equipment keeps the medkit count on the first row, as `MED 1`), `hud-tight` (resource keeps HP and energy only), `hud-hint-off` (key hint hidden), `hud-corner` (touch landscape: resources under the wordmark, equipment under the Menu button, both above the aiming band), `hud-clock-short` (corner clock keeps the run time only), `hud-corner-split` (landscape slots sit on their own row under the selected name), `hud-title-compact` (hides the wordmark subtitle while playing or on a result), `hud-contrast` (not applied by UI-1), `result-open`.
+
+`#notice` is removed. UI-2, below, draws the three channels inside `#hud`. `layoutBands` still returns `notice`, the old clearance rectangle, so `placeMarker` and the short-viewport tests keep a real obstacle. `render` still sets `--hud-notice-top` from that rectangle. The channel boxes use their own inline geometry. `#restart-button` remains the pause-menu control. There is no station node and no backing slider.
+
+### CSS variables UI-3 can drive
+
+On `:root`: `--hud-backing` (0.18), `--hud-backing-applied`, `--hud-contrast-backing` (0.95), `--hud-select-tint` (0.12), `--hud-backing-ink` (`8 18 27`), `--hud-safe`, `--hud-core-max`, `--hud-resource-width`, `--hud-equipment-width`, `--hud-compact-resource` (88), `--hud-compact-equipment` (56), `--hud-stack-gap`, `--hud-bottom-reserve`, `--hud-clock-top`, `--hud-clock-width`, `--hud-objective-top`, `--hud-objective-width`, `--hud-notice-top`. Corner placement also sets `--hud-corner-resource-top`, `--hud-corner-resource-left`, `--hud-corner-resource-width`, `--hud-corner-equipment-top`, `--hud-corner-equipment-left`, `--hud-corner-equipment-width`, `--hud-corner-equipment-height`, `--hud-corner-objective-left` and `--hud-slot-size`. While `hud-corner` is on, `render` also writes inline `top`, `left`, `width` and `height` on the two groups and inline `top`, `left`, `width` and `transform: none` on the objective, and clears those inline styles when the class is off. Independent and unused by UI-1: `--hud-chat-backing` (0.60), `--hud-station-backing` (0.50), `--hud-scoreboard-backing` (0.65), `--hud-dialog-backing` (0.90), `--hud-dialog-scrim` (0.12).
+
+The feather is a radial gradient on `.hud-backing`. Its peak is `--hud-backing-applied` and it fades to transparent. `.hud-badge-backing` uses `min(0.8, backing + 0.10)`, so the default peak is 0.28. Foreground text is full strength on `.hud-foreground`. No parent opacity, no `backdrop-filter`, no full-screen scrim. The selected slot is a 12% tint on `.hud-slot-backing` plus a full-strength underline. Empty ammo is the suffix " 0", not a faded slot. `body.hud-contrast` points `--hud-backing-applied` at 0.95. UI-1 does not add that class and does not build the slider. `render` sets the live variables above from `layoutBands` when the value changes. Wide viewports keep a 40px reserve floor. A coarse pointer reserves 176px when that still clears the crosshair. Otherwise the reserve is the wrapped hint height plus an 8px gap, or 0 when the hint is hidden.
+
+### Layout numbers
+
+`HUD_METRICS` matches those variables. The test `layout metrics stay on the same numbers as styles.css` reads `public/styles.css` and fails if the root font size, the HUD widths, the 40px and 176px reserves, the joystick rem offsets, the touch-button min sizes, the hint line-height, the corner custom properties, the `body:not(.hud-corner)` scope on the 667px rule, or the landscape line-heights drift from `HUD_METRICS`. Landscape content height is the line stack in that CSS: suit 22 + HP 18 + track 8 + energy 18 + track 8 = 74, tight (no suit row) 52, equipment name 18 + row gap 2 + slot key 10 + slot name 12 + underline 3 = 45. `layoutBands` multiplies the rem values by the 16px root. The safe-area inset in that model is 0. `styles.css` still adds `env(safe-area-inset-bottom)` on the controls. A CSS edit that changes one of the locked strings fails the test until `HUD_METRICS` uses the same number.
+
+Side by side only when the viewport is at least 668px wide (`safe * 2 + 304 + 300 + 16`). Narrower viewports stack both groups on the bottom. The CSS media query stacks at `max-width: 667px`, and `body.hud-stacked` repeats it. Stacked equipment is one line (selected name, count, slots) plus the medkit line. `hud-stack-slim` and `hud-tight` keep a short count on that line (`MED 1`) instead of a second line. Corner equipment does the same. The stacked resource border box is `height: var(--hud-compact-resource)`, and the suit row is 28px, so the group does not grow into the equipment. `hud-tight` also hides the suit and speed row so HP and energy remain. The key hint uses `line-height: 28px`. Its `kbd` chips use `line-height: 1` and no vertical padding, so a wrapped row stays 28px. `rows = ceil(750 / available width)`. At 390px that is 3 rows. `--hud-bottom-reserve` is that height plus 8px, and at least 40px wider than 800px. At 667×375 the hint is hidden: two rows plus both groups cannot sit under the 96×96 crosshair box. While playing or on the result screen, viewports at or under 800px hide the wordmark subtitle. The clock stays on the top safe line when it clears the wordmark and the Menu button, narrowing if needed, and otherwise moves below the top bar. The medical slot reads MED. The slot row is `flex-wrap: nowrap`, with the number above the label and the selected underline kept. The marker label box is 168px wide in both the metric and `#hud-marker`, with `overflow: hidden`.
+
+A coarse pointer keeps the desktop hint hidden. Touch controls come from the stylesheet and from `touchControlRects`: the joystick is 112×112 at `left: 1.5rem` and `bottom: 1.1rem`; each of the six buttons is at least 60×55 (52 wide at or under 440px), or wider when the label ink needs it, gap `0.55rem`, `right: 1rem`, `bottom: 1.4rem`. The painted row no longer uses `max-width: calc(100vw - 9.5rem)`. While playing, `#touch-controls` is `position: absolute; inset: 0; overflow: hidden`, and each button is `position: absolute`. The layout model still budgets a row as the viewport width minus 9.5rem and returns one rectangle per button. The 176px reserve is used only when the bottom groups still clear the crosshair, the top bar and those controls. Phone portrait 390×780 still uses it. A shorter coarse portrait that cannot, including 360×640, reserves only the real control height plus 8px. Desktop layouts and phone portrait are unchanged.
+
+Touch landscape (`pointer: coarse` and width greater than height), from 568×320 through 932×430, anchors the resource block to the top left and the equipment block to the top right. Both end at or above 35% of the height. The band from 35% to 65% contains no HUD group. The crosshair, the marker and the transient notice may sit there. The short clock and the instruction stay top-centre between the blocks. The instruction width is the free gap, at least 120px, with `max-width: 100%` inside that box, and it wraps to two 16px lines (line-height 20px, foreground clipped at 40px). The resource top is 56px when that still clears the band. 844×390, 932×430 and 667×375 use the full 74px block at x 32 or 24, widths 304, 304 and 241.5. Equipment sits 4px under the Menu button (y 69 at 844, width 300). At 568×320 the 74px block would enter the band, so the suit row is hidden and the block is 52×192 at y 56. Equipment is 192×45 at y 64.2. A centred 120px instruction plus 8px gaps is what fixes those two widths. 180px and 200px would shove the instruction off centre or drop the gap.
+
+The five medium labels are DISC, CHAIN, G.L., REPAIR, MED. Row width is characters times the measured semibold advance, plus 4px between cells. The advances are the measured ink of those 22 characters divided by 22: 9.53 at 16px, 7.38 at 12px, 6.27 at 10px. Landscape cells are `min-width: max-content` and `flex: 0 0 auto`, so a cell cannot shrink into its neighbour. 12px is used when that row fits the equipment width (178px). 10px is the fallback. 568×320 keeps 12px inside the 192px block. Desktop side-by-side still uses the 16px row inside the 300px block. Stacked portrait still uses the 12px row in the leftover column (name cap 5.5rem, a short count, two 8px gaps). Those desktop and portrait slot rules were not restyled.
+
+`main.js` passes `matchMedia('(pointer: coarse)').matches` into the HUD on each frame. `public/input.js` still samples that query once at `createInput` and still owns pointer lock. The HUD no longer follows the stale snapshot. The audio lines above `openResult` were not moved.
+
+### Why round 2 said 568×320 was clear
+
+Chrome painted overlaps. The model scored a different rectangle, and it scored the wrong question.
+
+- Clearance was only against a 96×96 crosshair box. Side columns at crosshair height missed that box and still sat in the aiming band. At 844×390 the model itself placed resources at x 32, y 153, 304×88, level with the crosshair. The test accepted it.
+- Slot cells used `min-width: 0` and `flex: 1 1 0`. The group rectangle could fit while the glyphs overflowed and overprinted. The stacked one-line grid also gave the selected name 5.5rem and the slots `minmax(0, 1fr)`. That is the crushed row the review saw ("Disc lau…", the medkit line still up, the slot names gone). The model never measured label ink.
+- At 568×320 the model left-aligned the objective. A 369px instruction reached the side blocks. The review wants that line centred.
+- The model height was the border box. The CSS line stack was taller, and `overflow: visible` keeps `getBoundingClientRect` on the border box, so the test still passed.
+- `input.coarse` was sampled once. The stylesheet query is live. A device-mode change after load showed the joystick while the HUD still placed the desktop stack.
+- The round-2 568 model rectangle was x 24, y 89, 204×60. That border box misses the joystick (y about 190) on paper. The rectangle cited from Chrome (x 32–336, y 160–245) is the 844×390 corner block, not that 568 model. The `max-width: 667px` rule also set both groups to the full core width. It loses to `body.hud-corner` on specificity, but only when that class and the variables are present. Round 3 scopes the rule to `body:not(.hud-corner)` and pins the group geometry inline while `hud-corner` is set, so the painted border box is the model rectangle.
+
+### Not verified in a browser
+
+Neither UI-1 round 3 nor UI-2 was opened in a browser here. Playwright did not connect. The checks are `npm test` rectangle math and event-log assertions. These are still unobserved on a painted page:
+
+- The top-anchored blocks, the 12px slot row, and the centred instruction at 568×320, including the new `max-width: calc((100vw - 184px) / 2)` cap.
+- Feather strength, the 28% channel badges, the 12% selected tint, the underline, and text over the valley.
+- That `#hud-restart` is the only visible Restart control on the suit-lost screen.
+- Touch controls, pointer lock, the suit picker, the sound toggle, and `window.longFeudDiagnostics`.
+- `projectMarker` through the Three.js camera. Only the obstacle step was tested.
+- A running audio context. Objective cues are claimed in pure tests. Firing, impact and movement loops were not played back here.
+- The WebGL scene, the crosshair, the channel notes, and the 120 ms hit flash.
+- Pickup while a target result and a refusal are visible, muted audio in the page, pause with a visible note, and rapid restart.
+- `public/standalone.html`. `esbuild` is not installed (`node_modules/esbuild` is absent). The file was not regenerated and was not hand-edited.
+
+## UI-2 notification channels
+
+`public/ui/events.js` keeps the UI-0 history queues and adds a presentation clock. `advancePresentation(log, dt, { paused, invalidate })` moves that clock only while the solo simulation is running. A paused call freezes every lifetime. The first running call after a pause drops rows `invalidate` rejects and does not replay objective audio. `main.js` advances the clock by consumed simulation steps (`steps * FIXED_DT`) and, on resume, drops a pickup that is no longer carried, a critical-health line once HP is above 30%, and a low-energy line once energy is above 20%.
+
+`visibleNotifications(log)` returns the newest unexpired rows: one objective, two local results, one refusal, one recovery. History bounds are unchanged (objective 4, local result 2, refusal 4, recovery 4, other 8). `startSession` clears the live rows, the clock, the hit flash, threshold arming and the pickup-suppression flag.
+
+Shown copy, with lifetime: Run started (2 s), You have the enemy flag (3 s), Target destroyed (2.5 s), Critical health (2 s), Low energy (2 s), `{item}: out of ammunition` (2 s), No Medkit remaining (2 s), tool and pack refusal sentences (2 s), Shield off: energy depleted (2.5 s), Healing interrupted: `{reason}` (2 s), Healing complete: `{delivered} HP` (2 s). The delivered number is truncated to a tenth and is not rounded up to 35. `weapon.cooldown`, `hit.shield`, `healing.applied`, `medkit.begin`, `exercise.complete`, `exercise.failed` and channel `other` are not toasts. Complete and failed stay on `#hud-result`. A pickup row and its frame cue are removed when completion or failure is accepted, including in the same frame.
+
+Critical HP cues arm at ≤25% and re-arm only above 30%. Low energy cues arm at ≤15% and re-arm only above 20%. The stable CRITICAL and LOW ENERGY labels in `state.js` are unchanged. `hit.hp` sets a 120 ms `hit` flag. `#hit-flash` reads that flag. There is no damage-direction wedge. Self damage stays on channel `other`.
+
+Station events (`station_denied`, `repair_drill_started`, `station_destroyed`, and the other station types) stay on channel `other` and are not shown. `view.stations.presented` is still false.
+
+`presentNotice` carries two lines that are not simulation events: the pointer-lock sentence on the refusal channel, and "Position recovered. A fresh exercise is ready." on the objective channel. Both last 2.5 s.
+
+### DOM ids UI-3 will hook
+
+`#hud-objective-note`, `#hud-objective-note-text`, `#hud-local-results`, `#hud-local-result-0`, `#hud-local-result-1`, `#hud-refusal`, `#hud-refusal-text`, `#hud-recovery`. Each note is `role="status"` and `aria-live="polite"`. The backing child uses `.hud-badge-backing` (28% peak). Recovery text shares the refusal box, so it is not a fourth obstacle. `#hit-flash` remains the accepted-hit mark. There is no `#notice`.
+
+`frame.notifications` is the object `render` reads. Empty channels stay `hidden`. Inline `left`, `top`, `width` and `height` come from `objectiveNote`, `localResults` and `refusal` on `layoutBands`. Those boxes are 32 px tall (two 14 px lines). The stack is 136 px wide. The row is 112 + 4 + 120 + 4 + 136. The placer keeps them off the wordmark, Menu button, clock, objective, resources, equipment, joystick, action buttons, desktop hint and the 96×96 crosshair at the mandated viewports, including touch 568×320. In touch landscape a note may enter the 35–65% band only while it sits entirely above the crosshair.
+
+### 568×320 width cap
+
+The layout model already returns 192 px resource and equipment blocks at 568×320 touch. If the corner width variable is missing, the base 304 px width paints instead and the equipment block runs off the right edge. `styles.css` now caps both blocks, for `pointer: coarse` and `max-width: 666px`, at `calc((100vw - 184px) / 2)` with `overflow: hidden`. 667 px is outside that query, so the 241 px model width is not capped. The corner objective width is set from `--hud-objective-width` in the same query.
+
+### Audio owner
+
+`sound.event` still plays launcher fire and impact, including practice `damage_applied`. It no longer plays pickup or capture. `sound.present(cues)` is the only objective-cue owner. `objectiveCueAsset` maps `flag.local_pickup` to `flag-pickup` and `exercise.complete` to `flag-capture`. `claimObjectiveCue` plays each event id once. Muted or not-ready audio returns no cue. There is no new asset for critical health, low energy, refusals or the hit flash. `sound.reset` clears the claimed ids.
+
+## UI-3 input ownership, preferences and help
+
+`public/ui/controller.js` owns the mode. Shipped modes are `gameplay`, `menu`, `dead` and `error`. `LATER_MODES` names editor, chat, quick-command, scoreboard, spectator and connection-blocked. `request()` refuses those names, leaves the mode unchanged and returns `stopLoops: 0`. Scoreboard is the only later contract that is not exclusive. No control is bound to an unshipped mode.
+
+`createInput` applies the effect after `request()` has already stored the mode. It then clears held movement, fire, jet and the pending jump and medkit edges, releases pointer lock, and calls `onStopLoops` once when `stopLoops` is 1. `onPause` runs only for `menu`. A second request for the same mode does nothing. Pointer-lock loss opens the menu only while the mode is still `gameplay`, so the unlock caused by opening the menu does not open it again. Lost pointer capture clears mouse and touch holds and does not change mode. Pointer-lock denial stays in `gameplay`, clears those holds and shows the existing drag-fallback sentence. Blur and a hidden page open the menu once from `gameplay`.
+
+Gameplay keys do nothing while the focused element is an `input`, `select`, `textarea`, `button`, contenteditable, or a `textbox`, `combobox` or `listbox`. That includes R while the exercise is inactive. Ctrl, Meta and Alt are not prevented. The pointer id that went down outside gameplay is consumed if that same id then hits the canvas, so the closing press does not fire. A later press does.
+
+`sound.stopLoops()` stops movement loops and marks audio inactive. It does not stop one-shot voices, so the capture cue started on the completion frame can finish. `sound.pause()` is unchanged and still silences every voice. The page still calls `pause()` on `visibilitychange` and `pagehide`. Opening the menu no longer calls `pause()`.
+
+Help text is `desktopHintText` and `controlGridText`. `main.js` fills `#desktop-hint` and `#control-grid` from `createBindingMap()` on boot. The static markup is the no-JS fallback. There is no rebind control.
+
+### Preferences
+
+`public/ui/preferences.js` stores `long-feud-preferences-v1` at version 1. Missing storage, a store that throws, malformed JSON and a version other than 1 return defaults and do not throw. A version-1 record clamps fields and drops unknown keys. `reset()` writes the defaults.
+
+Allowed ranges, clamped so the HUD rectangles still miss each other:
+
+| Field | Min | Max | Default |
+| --- | ---: | ---: | ---: |
+| HUD scale | 0.94 | 1 | 1 |
+| Text size | 0.85 | 1 | 1 |
+| Safe-area inset | 0 px | 12 px | 0 |
+| HUD background opacity | 0% | 60% | 18% |
+| Volume | 0 | 1 | 0.6 |
+
+Scale and text only shrink. At 667×375 and 568×320 several HUD boxes already touch. A scale or text size above 1 would intersect them. The safe inset is extra pixels inside the existing 24 px margin. `layoutBands` returns the same object when scale, text and inset are the defaults. Otherwise it shrinks the clock, objective, resources, equipment, hint and the three notes about their centres, then crops anything that crosses `24 + inset`. Wordmark, Menu, crosshair, joystick and the touch buttons are not scaled. The slot row still fits the equipment width at those limits.
+
+`--hud-backing` stays the saved slider. Badges use `--hud-badge-backing`, which is the saved value plus 0.10, capped at 0.80. Palette `high` adds `body.hud-contrast`, forces the live backing and the badge variable to 0.95, and does not overwrite the saved slider. Turning it off restores that saved value. `--hud-dialog-backing` (0.90), `--hud-dialog-scrim` (0.12), `--hud-chat-backing`, `--hud-station-backing` and `--hud-scoreboard-backing` are not written by the slider. Foreground opacity is not set.
+
+Audio volume and mute are the existing master only. Preferences apply onto `sound` only when a stored preferences record existed, so an older `long-feud-audio-v1` volume is not replaced by the preference default on first run. The menu sound controls and the settings controls call the same `setEnabled` / `setVolume`. There is no effects, objective, voice or music bus, and no ski toggle.
+
+### DOM and exports UI-4 can hook
+
+Controller: `createController`, `request`, `mode`, `exclusive`, `SHIPPED_MODES`, `LATER_MODES`, `createBindingMap`, `desktopHintText`, `controlGridText`, `renderDesktopHint`, `renderControlGrid`, `focusOwnsGameplay`, `browserShortcut`.
+
+Input: `start`, `pause`, `enterMenu`, `enterDead`, `enterError`, `clear`, `sample`, `bindings`, `controller`. `enterDead` does not rewrite the briefing title. WebGL context loss calls `enterError` once.
+
+Preferences: `createPreferences` (`get`, `set`, `reset`, `backing`, `variables`, `source`), `loadPreferences`, `savePreferences`, `applyPreferences`, `sanitizePreferences`, `cssVariables`, `liveBacking`, `badgePercent`, `badgeOpacity`, `defaultPreferences`, `PREFERENCE_VERSION`, `PREFERENCE_KEY`, `PREFERENCE_RANGES`.
+
+Elements: `#open-settings`, `#hud-settings`, `#hud-settings-panel`, `#hud-settings-title`, `#hud-scale`, `#hud-text`, `#hud-safe`, `#hud-opacity`, `#hud-palette`, `#hud-reticle`, `#hud-reduced-motion`, `#hud-reduced-flash`, `#settings-sound-toggle`, `#settings-volume`, `#settings-back`, `#settings-reset`. The panel is a sibling of `#menu`, not inside it. While it is open, `#menu` is `inert`. Escape closes the panel and returns focus to `#open-settings`. Settings stays in menu mode.
+
+CSS variables written on the root: `--hud-backing`, `--hud-badge-backing`, `--hud-scale`, `--hud-text`, `--hud-safe-extra`. An inset above 0 also sets inline `--hud-safe` to `24 + inset` px. Inset 0 removes that inline property so the stylesheet's `24px` remains. `render` publishes the tuned `--hud-resource-width`, `--hud-equipment-width`, `--hud-slot-size` and the existing placement variables. Body classes: `hud-contrast`, `hud-palette-night`, `hud-reduced-motion`, `hud-reduced-flash`, `hud-scaled`. Reticle classes on `#crosshair`: `reticle-cross`, `reticle-dot`, `reticle-chevron`.
+
+`longFeudDiagnostics()` adds `inputMode` and `preferences`.
+
+### Not verified in a browser
+
+UI-3 was not opened in a browser. Playwright did not connect, and no local browser window was opened. `npm test` is the check (160 passing, the previous 143 plus the new input, preference and layout tests). These are still unobserved on a painted page:
+
+- Keyboard-only start, pause, settings, back and restart, and focus return to `#open-settings`.
+- The settings panel, its 90% surface, the 12% scrim, and the absence of a backdrop blur.
+- Pointer-lock denial and the drag fallback in a real browser.
+- Touch hold, release and cancel on a device.
+- Whether a movement loop is actually silent after a menu, result or error transition. The test counts `onStopLoops`. It does not play audio.
+- Reticle glyphs, the night ink, reduced flash, and high-contrast paint.
+- HUD scale, text size and safe inset as painted pixels. The rectangle test uses `layoutBands`, not a screenshot.
+- `public/standalone.html`. `esbuild` is not installed (`node_modules/esbuild` is absent, and `import('esbuild')` throws `ERR_MODULE_NOT_FOUND`). The file was not regenerated and was not hand-edited.
+
+## UI-4 station prompt, saved presets and the loadout editor
+
+Built. A foreman browser review of the first build found seven presentation defects. This revision fixes those defects. Headless Chrome cannot start in this sandbox (`bootstrap_check_in` permission denied), so this revision was not opened in a browser here. `npm test` passed in this worktree: 192 tests, 0 failures (the previous 188 plus the review-layout test, the pressed-preset test, the offer-line test and the refit-result lifetime test). `node_modules/esbuild` is absent. `import('esbuild')` throws `ERR_MODULE_NOT_FOUND`. `npm run export` was not run. `public/standalone.html` was not regenerated and was not hand-edited. UI-5 and UI-6 were not started. `public/stations.js` and `public/loadouts.js` were not modified. No export was added to either module.
+
+### Saved presets
+
+`public/presets.js` is pure. It has no DOM. `createPresetBook(storage)` keeps the preset list, the selected id and the automatic-refit preference under `longFeud.loadouts.v1` at version 1. Every load goes through `validateLoadout`. Malformed JSON, a version other than 1, an illegal preset and a store that throws each recover to a usable book and emit exactly one `presets.recovered` notice. Missing storage stays in memory, emits no notice and does not throw. The stored record is `version`, `selectedId`, `autoRefit` and presets of `id`, `name`, `armourId`, `items`, `packId`, `revision`. HP, energy, ammo, cooldown, the carried flag and station state are not written. Delete refuses to go below three presets. `edit` validates before save and does not call `normalisePreset`, so an illegal combination is not replaced. `reset` restores the three suit defaults, selects `light` and sets automatic refit off.
+
+### Station prompt
+
+`stationPrompt` in `public/ui/loadouts.js` is the view. `public/ui/hud.js` paints it. The group is `#hud-station` inside `#hud`, with `#hud-station-line` and three meters: `#hud-supply-meter`, `#hud-refit-meter`, `#hud-repair-meter`. The group contains no buttons. It uses `--hud-station-backing` (0.50). High contrast sets that token to 0.95. The backing rule is `#hud-station .hud-backing`, so it does not follow the live HUD slider. There is no power-grid sentence.
+
+The one line comes from `getStationEligibility` and, when that report is ok, from `player.denial`. When the preset name equals the suit name the offer is `F — Refit: Heavy`. When the names differ it is `F — Refit: Raid (Heavy)`. Already equipped: `Already equipped — Supplying`. A committed refit shows `Committed: <suit> · <item names>` on the station line for that tick, and `refit_committed` also posts one `Refit complete` line on `#hud-local-results` for 2.5 seconds. A cancel shows the refusal sentence on the station line for that tick, and `refit_cancelled` posts one `Refit cancelled: <sentence>` local-result line for 2.5 seconds. `station_denied` stays unpresented. Supply, refit preparation and station repair are separate meters. Refit preparation is 42 ticks. `WAIT_TICKS` is not exported. On the commit tick `player.refit` is already null, so tick 42 is taken from the `refit_committed` event. A disabled station shows `Repairing: <hp> / 150 to restore service` using `STATION_REENABLE_HP`. An operational station shows `Station <hp> / <maxHp>` using `STATION_MAX_HP`.
+
+### Loadout editor
+
+`#hud-loadout` and `#hud-loadout-panel` are appended to `document.body`, not inside `#hud`, so the HUD still has one button (`#hud-restart`). The dialog uses `--hud-dialog-backing` (0.90) and `--hud-dialog-scrim` (0.12). There is no backdrop blur and no parent opacity on the text. z-index is 7. Columns are EQUIPPED (live kit, read-only) and NEXT AT STATION. Controls cover suit, each held slot including an empty choice, pack, the preset list, create, duplicate, rename, delete, reset and the Automatic refit checkbox. The checkbox is off by default. The view writes only the book. It does not set `player.autoArmed`. An illegal edit stays on the draft, shows `<reason>: <validator text>` beside the control and is not saved. Focus is trapped in the panel. Opening the editor focuses the first control and sets `inert` on the menu, the HUD, the touch controls, the top bar and the canvas. Closing clears that `inert` before focus returns. Escape closes the editor even when a control is focused. Back is the Back button. Backspace is left for the name field. An illegal field is `aria-invalid` and points at its reason. The station line is a polite live region. The three meters publish `aria-valuenow`.
+
+`editor` is in `SHIPPED_MODES`. Opening it from play calls `pauseStations` and keeps `body.playing`, so the briefing stays hidden. Opening it from the menu returns to the menu. Entering a bay does not open it. `stationPrompt().opensEditor` is always false.
+
+### Input
+
+`sample()` sends `refitPressed`, `autoRefit`, `presetId` and the full `pendingPreset` from `options.loadoutSource`. Preset id alone would rebuild the suit default and drop a saved edit. F sets one refit edge in gameplay. Repeat does not set another. I opens the editor only in gameplay. I does nothing while the menu, the editor or an editable element owns input. The menu Loadout button (`#open-loadout`) opens the same editor. `#touch-refit` is hidden until a station prompt is active. `placeRefit` gives it a 60×44 box, then 44×44, clear of the six touch buttons and the HUD groups. A cancelled pointer does not raise the edge.
+
+Menu suit buttons call `queueMenuSuit` only. Enter the valley, Restart and R call `restartExercise` with the selected preset. `restart` does not replace the player object.
+
+### Layout
+
+`layoutBands` places the station prompt so it misses the existing HUD rectangles, the touch controls and the crosshair box. A labelled prompt is 220×72 or larger and shows the short names Supply, Refit and Repair. When that box does not fit, the prompt is one line plus three thin unlabeled bars, at least 200px wide. On a short coarse landscape the prompt shares the strip under the aiming band with the three notes, and the notes narrow so the prompt can keep that width. The three meters are stamped from the tuned station rectangle. They may sit inside that rectangle. They do not overlap each other or the line. The identity tune at 1280×720 still has `resource.y === 408`. `touchControlRects` returns the joystick, the actions box and the six button rectangles. `placeMarker` uses a flush gap under the notice when the +8 gap would land on the station, so the world marker still misses the notice at 568×320. The pressed preset button reads `<name> selected` and has a 2px ink border. The editor checkbox has a 2px ink border. `editorLayout` models a scrollable dialog whose controls are at least 44 px at 390×780 and 568×320. `hintContentWidth` is 910 so the longer F/I hint still fits its row count.
+
+### Edited assertions
+
+`tests/ui-state.test.mjs` renamed `online, roster, chat and station presentation stay disabled` to `online, roster and chat stay disabled while station presentation is on`. Four values flipped from false to true: `listed.stations`, `view.capabilities.stations`, `view.stations.presented`, `view.loadout.editor`. No older suit-reset assertion was present to edit. No assertion in `tests/ui-hud.test.mjs` was rewritten. The two layout tests there are new.
+
+### Not verified in a browser
+
+These were not watched on a painted page:
+
+- The 50% station backing, the 90% editor surface and the 12% scrim.
+- Focus trap, focus return and Escape while a select or the name field is focused.
+- Touch Refit show, press and cancel on a device.
+- Whether the prompt collides with painted HUD pixels rather than the layout rectangles.
+- Keyboard-only travel into a bay, the 42-tick refit and the committed equipment row.
+- `public/standalone.html`, because `esbuild` is absent.

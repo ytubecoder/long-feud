@@ -6,10 +6,11 @@
 import { HOME_FLAG, ENEMY_FLAG } from '../terrain.js';
 import { SUITS, WEAPONS, MEDKIT, THROWABLES } from '../weapons.js';
 import { PACKS, SIM_TICKS_PER_SECOND, ammoCapacity, packIdOf } from '../packs.js';
-import { handCapacity } from '../loadouts.js';
+import { handCapacity, heldItem } from '../loadouts.js';
 import { energyPercent } from '../resources.js';
+import { boundary as BOUNDARY_RULES } from '../levels/relay-valley.js';
 
-/** Presentation flags for this increment. Station rows stay data-only. */
+/** Presentation flags. Station facts stay read-only; the prompt is drawn elsewhere. */
 export const CAPABILITIES = Object.freeze({
   exercise: true,
   health: true,
@@ -23,14 +24,14 @@ export const CAPABILITIES = Object.freeze({
   online: false,
   roster: false,
   chat: false,
-  stations: false,
+  stations: true,
   match: false,
   voice: false,
   handGrenade: false,
   mine: false,
   beacon: false,
   damageBearing: false,
-  loadoutEditor: false,
+  loadoutEditor: true,
 });
 
 const TOOL_REASONS = new Set(['no_target', 'wrong_target', 'full', 'blocked', 'self', 'dead', 'equipping']);
@@ -170,7 +171,8 @@ export function buildSnapshot(game, player, input = {}) {
       jetting: typeof body.jetting === 'boolean' ? body.jetting : null,
       position: copyVector(body.position),
       velocity: copyVector(body.velocity),
-      pack: typeof body.pack === 'string' ? body.pack : null,
+      // Toggle packs such as Veil are live objects; the view keeps only the id.
+      pack: typeof body.pack === 'string' ? body.pack : (body.pack && typeof body.pack.id === 'string' ? body.pack.id : null),
       shieldActive: typeof body.shieldActive === 'boolean' ? body.shieldActive : null,
       shieldLockout: finite(body.shieldLockout),
       shieldDepleted: typeof body.shieldDepleted === 'boolean' ? body.shieldDepleted : null,
@@ -333,7 +335,7 @@ function describeItem(id, index, player, snapshot) {
     slot: index + 1,
     index,
     id,
-    name: weapon ? weapon.name : null,
+    name: weapon ? weapon.name : (heldItem(id) ? heldItem(id).name : null),
     kind: tool ? 'tool' : (weapon ? 'weapon' : null),
     selected,
     cooldown,
@@ -394,6 +396,18 @@ function marker(player, role) {
   };
 }
 
+/** One restart action. The elapsed string matches the run clock. */
+function exerciseResult(key, title, elapsed, cause) {
+  return {
+    key,
+    title,
+    elapsed,
+    time: formatRunClock(elapsed),
+    cause,
+    actions: [{ id: 'restart', label: 'Restart' }],
+  };
+}
+
 function objectiveView(snapshot) {
   const player = snapshot.player;
   const mode = snapshot.mode;
@@ -418,23 +432,13 @@ function objectiveView(snapshot) {
   const dead = player.alive === false || phase === 'failed';
   if (dead) {
     const death = [...snapshot.events].reverse().find((event) => event.type === 'player_died');
-    view.result = {
-      key: 'exercise.failed',
-      title: OBJECTIVE_TEXT.failed,
-      elapsed: snapshot.elapsed,
-      cause: death ? death.cause : null,
-    };
+    view.result = exerciseResult('exercise.failed', OBJECTIVE_TEXT.failed, snapshot.elapsed, death ? death.cause : null);
     return view;
   }
   if (phase === 'complete') {
     view.instructionKey = 'exercise.complete';
     view.instruction = OBJECTIVE_TEXT.complete;
-    view.result = {
-      key: 'exercise.complete',
-      title: OBJECTIVE_TEXT.complete,
-      elapsed: snapshot.elapsed,
-      cause: null,
-    };
+    view.result = exerciseResult('exercise.complete', OBJECTIVE_TEXT.complete, snapshot.elapsed, null);
     return view;
   }
   if (phase === 'carrying') {
@@ -672,9 +676,28 @@ export function equipmentReadout(game, player) {
   };
 }
 
+/**
+ * Out-of-bounds countdown row. Visible for the whole time the player is outside
+ * the mission area or the refill timer is below full, until the attempt ends.
+ */
+export function boundaryView(game, countdownSeconds = BOUNDARY_RULES.countdownSeconds) {
+  const source = game || {};
+  const time = Number.isFinite(source.boundaryTime) ? source.boundaryTime : countdownSeconds;
+  const ended = source.phase === 'failed' || source.phase === 'complete';
+  const visible = !ended && (source.outsideMission === true || time < countdownSeconds);
+  return {
+    visible,
+    outside: source.outsideMission === true,
+    seconds: Math.max(0, time),
+    text: 'Return to the mission area',
+    timeText: Math.max(0, time).toFixed(1),
+  };
+}
+
 /** Build a snapshot from the live objects and adapt it. Does not mutate them. */
 export function adaptState(game, player, input = {}) {
   const view = adaptSnapshot(buildSnapshot(game, player, input));
   view.gear = equipmentReadout(game, player);
+  view.boundary = boundaryView(game);
   return view;
 }

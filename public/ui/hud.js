@@ -1,0 +1,2449 @@
+/**
+ * Live exercise HUD. Reads a UI-0 view and writes cached DOM text.
+ * It does not import the simulation and it does not change gameplay.
+ *
+ * Layout numbers in HUD_METRICS are the same quantities as the CSS variables
+ * on :root. Preferences drive --hud-backing. The station prompt uses
+ * --hud-station-backing and the loadout editor uses the dialog tokens.
+ * Objective, local-result and refusal notes are the UI-2 channels.
+ *
+ * hudScale, textScale and safeInset on layoutBands shrink the instrument
+ * boxes. Scale 1, text 1 and inset 0 return the same rectangles. The allowed
+ * ranges live in public/ui/preferences.js (scale 0.94–1, text 0.85–1,
+ * safe inset 0–12). Growing past 1 collides at 568×320 and 667×375.
+ */
+
+export const HUD_METRICS = Object.freeze({
+  safe: 24,
+  coreMax: 1560,
+  resourceWidth: 304,
+  resourceHeight: 248,
+  equipmentWidth: 300,
+  equipmentHeight: 236,
+  /* Stacked resource is suit/speed, HP, energy. Motion and pack are hidden. */
+  compactResourceHeight: 88,
+  /* Selected name, count and slots, plus the medkit line. */
+  compactEquipmentHeight: 56,
+  tightResourceHeight: 60,
+  tightEquipmentHeight: 40,
+  clockWidth: 280,
+  clockMinWidth: 176,
+  /* Kicker 20 + label 20 + value 30, plus hits 4+16 when the viewport is wider than 800. */
+  clockHeight: 90,
+  clockHeightNarrow: 70,
+  objectiveWidth: 520,
+  objectiveLine: 24,
+  objectiveMaxHeight: 72,
+  /* "YOU HAVE THE ENEMY FLAG · Return home" at 18px semibold. */
+  carrierTextWidth: 369,
+  /* Max-line notification boxes. Two 14px lines fit in 32px. */
+  noteLine: 32,
+  noteGap: 4,
+  noteObjectiveWidth: 112,
+  noteLocalWidth: 120,
+  noteRefusalWidth: 136,
+  markerLabelWidth: 168,
+  markerLabelHeight: 28,
+  markerShape: 16,
+  markerGap: 6,
+  /* Sum of the #desktop-hint chips, including F Refit and I Loadout. */
+  hintContentWidth: 910,
+  /* #desktop-hint line-height. The kbd chips use line-height 1 and no vertical padding so a row stays this tall. */
+  hintRowHeight: 28,
+  hintInsetWide: 64,
+  hintInsetNarrow: 48,
+  hintBottom: 24,
+  /* Extra space between a bottom group and the hint, so the energy bar does not sit on the first row. */
+  hintGap: 8,
+  desktopReserveFloor: 40,
+  touchReserve: 176,
+  /* Gap between a bottom group and the touch controls when the 176px reserve does not fit. */
+  controlGap: 8,
+  stackGap: 8,
+  crosshair: 96,
+  /* :root font-size. Touch offsets below are the rem values in styles.css times this. */
+  rootFont: 16,
+  joystickSize: 112,
+  joystickLeftRem: 1.5,
+  joystickBottomRem: 1.1,
+  touchButtonMinWidth: 60,
+  touchButtonMinWidthNarrow: 52,
+  touchButtonNarrowWidth: 440,
+  touchButtonMinHeight: 55,
+  touchButtonGapRem: 0.55,
+  touchActionsRightRem: 1,
+  touchActionsBottomRem: 1.4,
+  touchActionsInsetRem: 9.5,
+  touchButtonCount: 6,
+  /* Safe-area inset is 0 in the layout model. styles.css adds env(safe-area-inset-bottom) on top. */
+  safeAreaBottom: 0,
+  noticeTop: 0.22,
+  noticeTopNarrow: 0.24,
+  noticeNarrowWidth: 440,
+  noticeMaxWidth: 0.85,
+  noticePadYRem: 0.7,
+  noticePadXRem: 1.1,
+  noticeFontRem: 0.93,
+  /* Longest #notice string, "STANDARD SECURED · 00:00.0 · Press R for another run.", at .93rem. */
+  noticeTextWidth: 388,
+  shortHeight: 430,
+  clockShortHeight: 30,
+  clockShortWidth: 148,
+  /* Touch landscape keeps every HUD group outside this fraction of the height. */
+  aimBandTop: 0.35,
+  aimBandBottom: 0.65,
+  /* Suit line 22 + HP 18 + track 8 + energy 18 + track 8. */
+  landscapeResourceHeight: 74,
+  /* HP 18 + track 8 + energy 18 + track 8, used when the full block would enter the aim band. */
+  landscapeResourceTight: 52,
+  /* Name line 18 + gap 2 + slot key 10 + name 12 + underline 3. */
+  landscapeEquipmentHeight: 45,
+  landscapeObjectiveLine: 20,
+  landscapeObjectiveLines: 2,
+  /* Centred instruction. 120px wraps "Leave the home pad to start" to two 16px lines. */
+  instructionMinWidth: 120,
+  instructionPreferWidth: 280,
+  /* Semibold system font. Advance is the five medium labels' measured ink divided by their 22 characters. */
+  slotAdvance16: 9.53,
+  slotAdvance12: 7.38,
+  slotAdvance10: 6.27,
+  slotGap: 4,
+  /* Stacked one-line grid: name cap 5.5rem, an ammo count, and the two 8px column gaps. */
+  slotNameCap: 88,
+  slotCountCap: 24,
+  slotColumnGap: 8,
+  /* "MED 100%" at 12px. Slim and tight stacked rows keep this beside the name. */
+  medkitChip: 60,
+  /* Playing top bar. Widths are measured SF text plus a few pixels. */
+  menuWidth: 124,
+  menuHeight: 41,
+  titleWidthWide: 196,
+  titleWidthMid: 172,
+  titleWidthNarrow: 160,
+  subtitleWidth: 300,
+  subtitleBlock: 24,
+});
+
+const ABBR = Object.freeze({
+  disc: 'DISC',
+  chaingun: 'CHAIN',
+  grenade: 'G.L.',
+  repair: 'REPAIR',
+  medical: 'MED',
+  mortar: 'MORTAR',
+});
+
+/** Medium suit, five occupied slots. The slot-row test uses this list. */
+export const MEDIUM_SLOT_LABELS = Object.freeze(['DISC', 'CHAIN', 'G.L.', 'REPAIR', 'MED']);
+
+const TOOL_REASON_TEXT = Object.freeze({
+  no_target: 'No target',
+  wrong_target: 'Wrong target',
+  full: 'Already full',
+  blocked: 'Blocked',
+  self: 'Cannot target yourself',
+  dead: 'Target is down',
+  equipping: 'Equipping',
+});
+
+const CAUSE_TEXT = Object.freeze({
+  blast: 'Self-inflicted blast',
+  boundary: 'Left the mission area',
+  'terrain-edge': 'Reached the edge of the valley',
+});
+
+function abbreviate(slot) {
+  if (!slot) return '';
+  if (ABBR[slot.id]) return ABBR[slot.id];
+  if (slot.name) return String(slot.name).slice(0, 8).toUpperCase();
+  return String(slot.slot);
+}
+
+function formatEnergy(energy) {
+  if (!energy || energy.percent == null) return '—';
+  const percent = energy.percent;
+  if (percent === 0) return '0%';
+  if (percent > 0 && percent < 1) {
+    const shown = Math.round(percent * 10) / 10;
+    return `${shown}%`;
+  }
+  const rounded = Math.round(percent);
+  if (rounded === 0) return `${percent}%`;
+  return `${rounded}%`;
+}
+
+function motionText(movement) {
+  if (!movement) return '—';
+  const thrust = movement.thrust === true;
+  const airborne = movement.airborne === true;
+  const ski = movement.ski === true;
+  const grounded = movement.grounded === true;
+  if (thrust && airborne) return 'AIRBORNE + JETS';
+  if (thrust && ski) return 'SKIING + JETS';
+  if (airborne) return 'AIRBORNE';
+  if (ski && grounded) return 'SKIING';
+  if (thrust && grounded) return 'ON FOOT + JETS';
+  if (grounded) return 'ON FOOT';
+  if (thrust) return 'JETS';
+  return '—';
+}
+
+function speedText(movement) {
+  if (!movement || movement.speedKmh == null) return '—';
+  return String(Math.round(movement.speedKmh));
+}
+
+function packText(equipment) {
+  const pack = equipment && equipment.pack;
+  const shield = equipment && equipment.shield;
+  if (!pack && !shield) return '';
+  if (shield && shield.equipped) {
+    if (shield.active) return 'SHIELD · ACTIVE';
+    if (shield.lockout != null && shield.lockout > 0) return 'SHIELD · LOCKED';
+    if (shield.depleted) return 'SHIELD · DEPLETED';
+    return 'SHIELD · OFF';
+  }
+  if (pack && pack.passive) return 'ENERGY · PASSIVE';
+  if (pack && pack.name) return String(pack.name).toUpperCase();
+  return '';
+}
+
+function readinessText(slot) {
+  if (!slot) return '';
+  const resource = slot.resource || {};
+  if (slot.kind === 'tool') {
+    if (resource.rejectionReason) return TOOL_REASON_TEXT[resource.rejectionReason] || resource.rejectionReason;
+    if (slot.ready === true) return 'READY';
+    if (resource.energyFunded === false) return 'NO ENERGY';
+    if (slot.ready === false) return 'NOT READY';
+    return '';
+  }
+  if (resource.count === 0 || resource.empty === true) return 'EMPTY';
+  if (slot.ready === true) return 'READY';
+  if (slot.ready === false) {
+    if (slot.cooldown != null && slot.cooldown > 0) return 'COOLDOWN';
+    return 'NOT READY';
+  }
+  return '';
+}
+
+function resourceValue(slot) {
+  if (!slot || !slot.resource) return '—';
+  if (slot.resource.kind === 'energy') return 'ENERGY';
+  if (slot.resource.kind === 'ammo') {
+    if (slot.resource.count == null) return '—';
+    return String(slot.resource.count);
+  }
+  return '—';
+}
+
+function resourceKindLabel(slot) {
+  if (!slot || !slot.resource) return '';
+  if (slot.resource.kind === 'energy') return 'ENERGY';
+  if (slot.resource.kind === 'ammo') return 'AMMO';
+  return '';
+}
+
+function medkitText(medkit) {
+  if (!medkit) return 'MEDKIT —';
+  if (medkit.healing) {
+    const delivered = medkit.delivered;
+    const amount = medkit.amount;
+    if (delivered != null && amount != null && amount > 0) {
+      const progress = Math.min(100, Math.round((100 * delivered) / amount));
+      return `MEDKIT HEALING ${progress}%`;
+    }
+    return 'MEDKIT HEALING';
+  }
+  if (medkit.count == null) return 'MEDKIT —';
+  if (medkit.count <= 0) return 'MEDKIT EMPTY';
+  return `MEDKIT ${medkit.count}`;
+}
+
+/** Short count for a row that has no second line. The digit stays visible. */
+function medkitShort(medkit) {
+  if (!medkit) return 'MED —';
+  if (medkit.healing) {
+    const delivered = medkit.delivered;
+    const amount = medkit.amount;
+    if (delivered != null && amount != null && amount > 0) {
+      const progress = Math.min(100, Math.round((100 * delivered) / amount));
+      return `MED ${progress}%`;
+    }
+    return 'MED HEAL';
+  }
+  if (medkit.count == null) return 'MED —';
+  if (medkit.count <= 0) return 'MED 0';
+  return `MED ${medkit.count}`;
+}
+
+/**
+ * Signed distance between two boxes on one axis pair.
+ * A 1px intersection is -1. Edges that only touch are 0.
+ * `rectsOverlap` is false for that touch, so a clearance test has to ask for a gap.
+ */
+export function verticalSeparation(a, b) {
+  if (!a || !b) return 0;
+  if (a.y + a.height <= b.y) return b.y - (a.y + a.height);
+  if (b.y + b.height <= a.y) return a.y - (b.y + b.height);
+  return -(Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y));
+}
+
+/** True when the boxes miss, and the overlapping axis still has `minGap` pixels. */
+export function separatedBy(a, b, minGap) {
+  if (!a || !b) return false;
+  if (rectsOverlap(a, b)) return false;
+  const overlapX = a.x < b.x + b.width && a.x + a.width > b.x;
+  const overlapY = a.y < b.y + b.height && a.y + a.height > b.y;
+  if (overlapX) return verticalSeparation(a, b) >= minGap;
+  if (overlapY) {
+    const left = a.x + a.width <= b.x ? b.x - (a.x + a.width) : a.x - (b.x + b.width);
+    return left >= minGap;
+  }
+  return true;
+}
+
+function markerDistance(marker) {
+  if (!marker || marker.horizontalMetres == null) return '';
+  return `${Math.round(marker.horizontalMetres)} m`;
+}
+
+function causeText(cause) {
+  if (!cause) return '';
+  return CAUSE_TEXT[cause] || String(cause);
+}
+
+export function rectsOverlap(a, b) {
+  if (!a || !b) return false;
+  return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
+}
+
+/**
+ * Loadout editor panel. Controls are at least 44px and stay inside the panel.
+ * A short viewport scrolls instead of clipping a control.
+ */
+export function editorLayout(viewport) {
+  const margin = 8;
+  const width = Math.min(640, Math.max(0, (viewport.width || 0) - margin * 2));
+  const height = Math.max(0, (viewport.height || 0) - margin * 2);
+  const target = 44;
+  const pad = 16;
+  const inner = Math.max(target, width - pad * 2);
+  const rows = [
+    'title', 'equipped', 'suit', 'slot-1', 'slot-2', 'slot-3', 'slot-4', 'slot-5',
+    'pack', 'issue', 'preset-1', 'preset-2', 'preset-3', 'name', 'create', 'rename',
+    'delete', 'reset', 'auto', 'back',
+  ];
+  const gap = 8;
+  const controls = rows.map((id, index) => ({
+    id,
+    x: pad,
+    y: pad + index * (target + gap),
+    width: inner,
+    height: target,
+  }));
+  const contentHeight = pad + rows.length * (target + gap);
+  return {
+    x: Math.max(0, ((viewport.width || 0) - width) / 2),
+    y: margin,
+    width,
+    height,
+    scrollable: contentHeight > height,
+    contentHeight,
+    minTarget: target,
+    controls,
+  };
+}
+
+/** Label row width: each label is `characters × advance`, plus the gap between cells. */
+export function slotRowWidth(labels, advance, gap) {
+  const list = Array.isArray(labels) ? labels : [];
+  if (!list.length) return 0;
+  let width = 0;
+  for (const label of list) width += String(label).length * advance;
+  return width + (list.length - 1) * gap;
+}
+
+function rem(value) {
+  return value * HUD_METRICS.rootFont;
+}
+
+function hintInset(width) {
+  return width <= 800 ? HUD_METRICS.hintInsetNarrow : HUD_METRICS.hintInsetWide;
+}
+
+/** Wrapped hint rows. `rows = ceil(total chip width / available width)`. */
+export function hintRows(width) {
+  const available = Math.max(1, width - hintInset(width));
+  return Math.max(1, Math.ceil(HUD_METRICS.hintContentWidth / available));
+}
+
+/** Six touch actions. Width is the CSS floor, or the label ink when that is wider. */
+const TOUCH_BUTTONS = Object.freeze([
+  { id: 'touch-ski', label: 'Ski' },
+  { id: 'touch-jet', label: 'Jets' },
+  { id: 'touch-fire', label: 'Fire' },
+  { id: 'touch-cycle', label: 'Next' },
+  { id: 'touch-shield', label: 'Shield' },
+  { id: 'touch-medkit', label: 'Medkit' },
+]);
+
+/**
+ * Joystick and the six touch action buttons while `pointer: coarse`.
+ * Offsets match styles.css. The safe-area inset is 0 here. Each button is
+ * its own rectangle: a wrapped row is not one box, and Refit is not one of
+ * these six. The row budget is still `100vw` minus 9.5rem, without using
+ * `100vw` in the painted layer.
+ */
+export function touchControlRects(viewport) {
+  const width = Math.max(0, viewport.width || 0);
+  const height = Math.max(0, viewport.height || 0);
+  const m = HUD_METRICS;
+  const floor = width <= m.touchButtonNarrowWidth ? m.touchButtonMinWidthNarrow : m.touchButtonMinWidth;
+  const gap = rem(m.touchButtonGapRem);
+  const maxWidth = Math.max(floor, width - rem(m.touchActionsInsetRem));
+  const specs = TOUCH_BUTTONS.map((spec) => ({
+    id: spec.id,
+    width: Math.max(floor, Math.ceil(spec.label.length * 8 + 16)),
+    height: m.touchButtonMinHeight,
+  }));
+  const lines = [];
+  let line = [];
+  let lineWidth = 0;
+  for (const spec of specs) {
+    const next = line.length ? lineWidth + gap + spec.width : spec.width;
+    if (line.length && next > maxWidth + 0.01) {
+      lines.push({ buttons: line, width: lineWidth });
+      line = [spec];
+      lineWidth = spec.width;
+    } else {
+      line.push(spec);
+      lineWidth = next;
+    }
+  }
+  if (line.length) lines.push({ buttons: line, width: lineWidth });
+  const actionsHeight = lines.length * m.touchButtonMinHeight + Math.max(0, lines.length - 1) * gap;
+  const actionsBottom = rem(m.touchActionsBottomRem) + m.safeAreaBottom;
+  const actionsTop = height - actionsBottom - actionsHeight;
+  const rightEdge = width - rem(m.touchActionsRightRem);
+  const widest = lines.reduce((max, row) => Math.max(max, row.width), 0);
+  const buttons = [];
+  for (let rowIndex = 0; rowIndex < lines.length; rowIndex += 1) {
+    const row = lines[rowIndex];
+    let x = rightEdge - row.width;
+    const y = actionsTop + rowIndex * (m.touchButtonMinHeight + gap);
+    for (const spec of row.buttons) {
+      buttons.push({ id: spec.id, x, y, width: spec.width, height: spec.height });
+      x += spec.width + gap;
+    }
+  }
+  const joystickBottom = rem(m.joystickBottomRem) + m.safeAreaBottom;
+  return {
+    joystick: {
+      x: rem(m.joystickLeftRem),
+      y: height - joystickBottom - m.joystickSize,
+      width: m.joystickSize,
+      height: m.joystickSize,
+    },
+    actions: {
+      x: rightEdge - widest,
+      y: actionsTop,
+      width: widest,
+      height: actionsHeight,
+    },
+    buttons,
+  };
+}
+
+function noticeSize(width) {
+  const m = HUD_METRICS;
+  const textWidth = m.noticeTextWidth + (2 * rem(m.noticePadXRem));
+  const boxWidth = Math.min(width * m.noticeMaxWidth, textWidth);
+  const height = (2 * rem(m.noticePadYRem)) + (m.noticeFontRem * m.rootFont * 1.2);
+  return { width: boxWidth, height };
+}
+
+/** 96×96 box centred on the view. Status groups stay outside it. */
+export function crosshairExclusion(viewport) {
+  const width = Math.max(0, viewport.width || 0);
+  const height = Math.max(0, viewport.height || 0);
+  const size = HUD_METRICS.crosshair;
+  return {
+    x: width / 2 - size / 2,
+    y: height / 2 - size / 2,
+    width: size,
+    height: size,
+  };
+}
+
+function topChrome(width, options = {}) {
+  const padX = width <= 440 ? 19.2 : width <= 800 ? 24 : 32;
+  const padTop = width <= 800 ? 19.2 : 24;
+  const padBottom = 16;
+  const titleWidth = width <= 520
+    ? HUD_METRICS.titleWidthNarrow
+    : width <= 800
+      ? HUD_METRICS.titleWidthMid
+      : HUD_METRICS.titleWidthWide;
+  const titleHeight = width <= 520 ? 17.28 : width <= 800 ? 18.24 : 21.504;
+  const showSubtitle = options.hideSubtitle ? false : width > 800;
+  const wordmark = {
+    x: padX,
+    y: padTop,
+    width: showSubtitle ? Math.max(titleWidth, HUD_METRICS.subtitleWidth) : titleWidth,
+    height: titleHeight + (showSubtitle ? HUD_METRICS.subtitleBlock : 0),
+  };
+  const menu = {
+    x: Math.max(0, width - padX - HUD_METRICS.menuWidth),
+    y: padTop,
+    width: HUD_METRICS.menuWidth,
+    height: HUD_METRICS.menuHeight,
+  };
+  const barBottom = padTop + Math.max(wordmark.height, menu.height) + padBottom;
+  return { wordmark, menu, barBottom, showSubtitle };
+}
+
+function placeClock(width, chrome, crosshair) {
+  const fullH = width <= 800 ? HUD_METRICS.clockHeightNarrow : HUD_METRICS.clockHeight;
+  const maxW = Math.min(
+    HUD_METRICS.clockWidth,
+    Math.max(HUD_METRICS.clockMinWidth, width - HUD_METRICS.safe * 2),
+  );
+  const blocked = (rect) => rectsOverlap(rect, chrome.wordmark)
+    || rectsOverlap(rect, chrome.menu)
+    || rectsOverlap(rect, crosshair);
+  for (let w = maxW; w >= HUD_METRICS.clockMinWidth; w -= 2) {
+    const rect = { x: (width - w) / 2, y: HUD_METRICS.safe, width: w, height: fullH };
+    if (!blocked(rect)) return rect;
+  }
+  return {
+    x: (width - maxW) / 2,
+    y: chrome.barBottom,
+    width: maxW,
+    height: fullH,
+  };
+}
+
+function placeObjective(width, clock, crosshair, chrome) {
+  const boxW = Math.min(HUD_METRICS.objectiveWidth, Math.max(0, width - HUD_METRICS.safe * 2));
+  const lines = HUD_METRICS.carrierTextWidth > boxW ? 2 : 1;
+  const contentH = lines * HUD_METRICS.objectiveLine;
+  const y = clock.y + clock.height + 8;
+  const blockers = [crosshair, chrome.wordmark, chrome.menu, clock];
+  const clear = (height) => {
+    const rect = { x: (width - boxW) / 2, y, width: boxW, height };
+    return height >= contentH && !blockers.some((blocker) => rectsOverlap(rect, blocker));
+  };
+  const height = clear(HUD_METRICS.objectiveMaxHeight) ? HUD_METRICS.objectiveMaxHeight : contentH;
+  return { x: (width - boxW) / 2, y, width: boxW, height };
+}
+
+function stackAttempts() {
+  const m = HUD_METRICS;
+  return [
+    {
+      tight: false, slim: false, hintOff: false, resourceH: m.compactResourceHeight, equipmentH: m.compactEquipmentHeight, gap: m.stackGap,
+    },
+    {
+      tight: false, slim: true, hintOff: false, resourceH: m.compactResourceHeight, equipmentH: m.tightEquipmentHeight, gap: 4,
+    },
+    {
+      tight: false, slim: false, hintOff: true, resourceH: m.compactResourceHeight, equipmentH: m.compactEquipmentHeight, gap: m.stackGap,
+    },
+    {
+      tight: false, slim: true, hintOff: true, resourceH: m.compactResourceHeight, equipmentH: m.tightEquipmentHeight, gap: 4,
+    },
+    {
+      tight: true, slim: true, hintOff: true, resourceH: m.tightResourceHeight, equipmentH: m.tightEquipmentHeight, gap: 4,
+    },
+  ];
+}
+
+function sideAttempt() {
+  const m = HUD_METRICS;
+  return [{
+    tight: false, slim: false, hintOff: false, resourceH: m.resourceHeight, equipmentH: m.equipmentHeight, gap: m.stackGap,
+  }];
+}
+
+function hintReserveFor(width, hintShown) {
+  if (!hintShown) return 0;
+  const hintH = hintRows(width) * HUD_METRICS.hintRowHeight;
+  const clearance = hintH + HUD_METRICS.hintBottom + HUD_METRICS.hintGap - HUD_METRICS.safe;
+  if (width > 800) return Math.max(clearance, HUD_METRICS.desktopReserveFloor);
+  return clearance;
+}
+
+function placeBottom(width, height, sideBySide, attempt, reserve, hintShown) {
+  const safe = HUD_METRICS.safe;
+  const coreWidth = Math.min(HUD_METRICS.coreMax, Math.max(0, width - safe * 2));
+  const coreLeft = (width - coreWidth) / 2;
+  const resource = {
+    x: coreLeft,
+    y: height - safe - reserve - attempt.resourceH,
+    width: sideBySide ? Math.min(HUD_METRICS.resourceWidth, coreWidth) : coreWidth,
+    height: attempt.resourceH,
+  };
+  const equipmentWidth = sideBySide ? Math.min(HUD_METRICS.equipmentWidth, coreWidth) : coreWidth;
+  const equipment = {
+    x: sideBySide ? coreLeft + coreWidth - equipmentWidth : coreLeft,
+    y: sideBySide
+      ? height - safe - reserve - attempt.equipmentH
+      : resource.y - attempt.gap - attempt.equipmentH,
+    width: equipmentWidth,
+    height: attempt.equipmentH,
+  };
+  const hintH = hintRows(width) * HUD_METRICS.hintRowHeight;
+  const hint = hintShown
+    ? {
+      x: hintInset(width) / 2,
+      y: height - HUD_METRICS.hintBottom - hintH,
+      width: Math.max(0, width - hintInset(width)),
+      height: hintH,
+    }
+    : null;
+  return {
+    resource,
+    equipment,
+    hint,
+    bottomReserve: reserve,
+    tight: attempt.tight,
+    slim: attempt.slim,
+    hintOff: !hintShown,
+    stackGap: attempt.gap,
+    sideBySide,
+    corner: false,
+    clockShort: false,
+    cornerSplit: false,
+  };
+}
+
+function bottomClears(placed, obstacles) {
+  const blocks = placed.hint ? obstacles.concat(placed.hint) : obstacles;
+  const hit = (rect) => blocks.some((obstacle) => rectsOverlap(rect, obstacle));
+  return !hit(placed.resource) && !hit(placed.equipment) && !rectsOverlap(placed.resource, placed.equipment);
+}
+
+function placeNoticeRect(width, height, clock, objective, groups, controls, crosshair, adjust) {
+  const size = noticeSize(width);
+  const fallback = width <= HUD_METRICS.noticeNarrowWidth
+    ? height * HUD_METRICS.noticeTopNarrow
+    : height * HUD_METRICS.noticeTop;
+  const at = (y) => ({
+    x: (width - size.width) / 2,
+    y,
+    width: size.width,
+    height: size.height,
+  });
+  if (!adjust) return at(fallback);
+  const onScreen = (rect) => rect.y >= 0 && rect.y + rect.height <= height + 0.5;
+  const misses = (rect, list) => !list.filter(Boolean).some((item) => rectsOverlap(rect, item));
+  const groupBottom = Math.max(
+    groups.resource.y + groups.resource.height,
+    groups.equipment.y + groups.equipment.height,
+  );
+  const controlTop = controls ? Math.min(controls.joystick.y, controls.actions.y) : null;
+  const required = [clock, objective];
+  const groupList = required.concat([groups.resource, groups.equipment]);
+  // Touch prefers the slot just under the groups, so the centred marker can sit below the toast.
+  // Desktop keeps the old order: the 22% / 24% top wins when it already misses the clock and objective.
+  const candidates = controls
+    ? [groupBottom + 8, groupBottom, objective.y + objective.height + 8, controlTop - size.height, fallback]
+    : [fallback, objective.y + objective.height + 8, groupBottom + 8];
+  const tiers = controls
+    ? [
+      groupList.concat([controls.joystick, controls.actions, crosshair]),
+      groupList.concat([controls.joystick, controls.actions]),
+      groupList,
+      required,
+    ]
+    : [
+      groupList.concat([crosshair]),
+      required,
+    ];
+  for (const tier of tiers) {
+    for (const y of candidates) {
+      const rect = at(y);
+      if (onScreen(rect) && misses(rect, tier)) return rect;
+    }
+  }
+  return at(objective.y + objective.height + 8);
+}
+
+function noteBox(x, y, width) {
+  return {
+    x,
+    y,
+    width,
+    height: HUD_METRICS.noteLine,
+  };
+}
+
+function stackNotes(x, y) {
+  const step = HUD_METRICS.noteLine + HUD_METRICS.noteGap;
+  const width = HUD_METRICS.noteRefusalWidth;
+  return {
+    objectiveNote: noteBox(x, y, width),
+    localResults: noteBox(x, y + step, width),
+    refusal: noteBox(x, y + (2 * step), width),
+  };
+}
+
+function rowNotes(x, y) {
+  const gap = HUD_METRICS.noteGap;
+  const objectiveWidth = HUD_METRICS.noteObjectiveWidth;
+  const localWidth = HUD_METRICS.noteLocalWidth;
+  return {
+    objectiveNote: noteBox(x, y, objectiveWidth),
+    localResults: noteBox(x + objectiveWidth + gap, y, localWidth),
+    refusal: noteBox(x + objectiveWidth + gap + localWidth + gap, y, HUD_METRICS.noteRefusalWidth),
+  };
+}
+
+function noteList(notes) {
+  if (!notes) return [];
+  return [notes.objectiveNote, notes.localResults, notes.refusal];
+}
+
+/**
+ * Maximum-line boxes for the three live channels.
+ * Touch landscape may enter the 35–65% band only above the crosshair.
+ */
+function placeChannelNotes(spec) {
+  const width = spec.width;
+  const height = spec.height;
+  const crosshair = spec.crosshair;
+  const coarseLandscape = spec.coarse === true && width > height;
+  const obstacles = [
+    spec.clock,
+    spec.objective,
+    spec.resource,
+    spec.equipment,
+    spec.hint,
+    spec.wordmark,
+    spec.menu,
+    spec.joystick,
+    spec.actions,
+    crosshair,
+  ].filter(Boolean);
+  const band = {
+    x: 0,
+    y: height * HUD_METRICS.aimBandTop,
+    width,
+    height: height * (HUD_METRICS.aimBandBottom - HUD_METRICS.aimBandTop),
+  };
+  const onScreen = (rect) => rect.x >= -0.5
+    && rect.y >= -0.5
+    && rect.x + rect.width <= width + 0.5
+    && rect.y + rect.height <= height + 0.5;
+  const allowed = (rect) => {
+    if (!onScreen(rect)) return false;
+    if (obstacles.some((obstacle) => rectsOverlap(rect, obstacle))) return false;
+    if (!coarseLandscape || !rectsOverlap(rect, band)) return true;
+    return rect.y + rect.height <= crosshair.y + 0.05 && !rectsOverlap(rect, crosshair);
+  };
+  const fits = (notes) => noteList(notes).every(allowed);
+  const searchX = (boxWidth, y, build) => {
+    const maxX = width - boxWidth;
+    if (maxX < -0.01 || y < -0.01 || y + HUD_METRICS.noteLine > height + 0.5) return null;
+    const centre = Math.max(0, Math.min(maxX, (width - boxWidth) / 2));
+    const steps = Math.ceil(maxX / 4);
+    for (let step = 0; step <= steps; step += 1) {
+      const delta = step * 4;
+      const xs = delta === 0 ? [centre] : [centre - delta, centre + delta];
+      for (const raw of xs) {
+        if (raw < -0.01 || raw > maxX + 0.01) continue;
+        const notes = build(Math.max(0, Math.min(maxX, raw)), y);
+        if (fits(notes)) return notes;
+      }
+    }
+    return null;
+  };
+  const stackHeight = (3 * HUD_METRICS.noteLine) + (2 * HUD_METRICS.noteGap);
+  const rowWidth = HUD_METRICS.noteObjectiveWidth
+    + HUD_METRICS.noteLocalWidth
+    + HUD_METRICS.noteRefusalWidth
+    + (2 * HUD_METRICS.noteGap);
+  const ys = [];
+  const pushY = (y) => {
+    if (Number.isFinite(y)) ys.push(y);
+  };
+  pushY(spec.objective.y + spec.objective.height + 8);
+  pushY(crosshair.y - stackHeight - 4);
+  pushY(crosshair.y + crosshair.height);
+  pushY(spec.clock.y + spec.clock.height + 8);
+  if (spec.joystick) pushY(spec.joystick.y - HUD_METRICS.noteLine - 4);
+  for (let y = 0; y <= height - HUD_METRICS.noteLine; y += 8) pushY(y);
+  for (const y of ys) {
+    const stacked = searchX(HUD_METRICS.noteRefusalWidth, y, stackNotes);
+    if (stacked) return stacked;
+    const row = searchX(rowWidth, y, rowNotes);
+    if (row) return row;
+  }
+  const fallbackY = Math.max(0, Math.min(height - HUD_METRICS.noteLine, spec.objective.y + spec.objective.height + 8));
+  return rowNotes(0, fallbackY);
+}
+
+function slotMetrics(equipWidth) {
+  const m = HUD_METRICS;
+  const wide = slotRowWidth(MEDIUM_SLOT_LABELS, m.slotAdvance12, m.slotGap);
+  if (wide <= equipWidth + 0.01) return { font: 12, advance: m.slotAdvance12 };
+  return { font: 10, advance: m.slotAdvance10 };
+}
+
+/** Name column left after the 12px slot row, the ammo count and the medkit chip. */
+function stackedNameCap(equipmentWidth) {
+  const m = HUD_METRICS;
+  const row = slotRowWidth(MEDIUM_SLOT_LABELS, m.slotAdvance12, m.slotGap);
+  const used = row + m.slotCountCap + m.medkitChip + (3 * m.slotColumnGap);
+  return Math.max(0, Math.floor(equipmentWidth - used));
+}
+
+/**
+ * Touch landscape. Resources sit under the wordmark, equipment under the Menu
+ * button, and the clock and instruction stay centred between them. Every HUD
+ * group ends at or above 35% of the height, clear of the aiming band.
+ */
+function placeLandscape(width, height, crosshair, controls) {
+  const m = HUD_METRICS;
+  const chrome = topChrome(width, { hideSubtitle: true });
+  const gap = 8;
+  const bandTop = height * m.aimBandTop;
+  const inset = chrome.wordmark.x;
+  const rightEdge = width - inset;
+  const centre = width / 2;
+  const equipFloor = Math.ceil(slotRowWidth(MEDIUM_SLOT_LABELS, m.slotAdvance10, m.slotGap));
+  const half = m.instructionMinWidth / 2 + gap;
+  const maxRes = centre - half - inset;
+  const maxEquip = rightEdge - (centre + half);
+  const resourceW = Math.min(m.resourceWidth, Math.max(equipFloor, maxRes));
+  const equipW = Math.min(m.equipmentWidth, Math.max(equipFloor, maxEquip));
+  const leftLimit = chrome.wordmark.x + chrome.wordmark.width + gap;
+  const rightLimit = chrome.menu.x - gap;
+  // The stylesheet centres the short clock. Shrink it so that centred box stays between the wordmark and the Menu button.
+  const centreRoom = Math.max(0, 2 * Math.min(centre - leftLimit, rightLimit - centre));
+  const clockW = Math.min(m.clockShortWidth, centreRoom);
+  const clock = {
+    x: (width - clockW) / 2,
+    y: chrome.wordmark.y,
+    width: clockW,
+    height: m.clockShortHeight,
+  };
+  const resRight = inset + resourceW;
+  const equipLeft = rightEdge - equipW;
+  const room = Math.max(0, Math.min(centre - gap - resRight, equipLeft - centre - gap));
+  const objectiveWidth = Math.min(m.instructionPreferWidth, room * 2);
+  let objectiveHeight = m.landscapeObjectiveLines * m.landscapeObjectiveLine;
+  let objectiveY = clock.y + clock.height + gap;
+  if (objectiveY + objectiveHeight > bandTop) objectiveHeight = m.landscapeObjectiveLine;
+  if (objectiveY + objectiveHeight > bandTop) objectiveY = Math.max(0, bandTop - objectiveHeight);
+  const objective = {
+    x: (width - objectiveWidth) / 2,
+    y: objectiveY,
+    width: objectiveWidth,
+    height: objectiveHeight,
+  };
+  const wordmarkBottom = chrome.wordmark.y + chrome.wordmark.height;
+  const menuBottom = chrome.menu.y + chrome.menu.height;
+  // 56px clears the 30px clock, which hangs below the shorter wordmark. Drop only when that top cannot fit.
+  let resourceTop = Math.max(wordmarkBottom + 4, 56);
+  let resourceH = m.landscapeResourceHeight;
+  let tight = false;
+  if (resourceTop + resourceH > bandTop) {
+    resourceH = m.landscapeResourceTight;
+    tight = true;
+  }
+  if (resourceTop + resourceH > bandTop) resourceTop = wordmarkBottom + 4;
+  if (resourceTop + resourceH > bandTop) resourceTop = wordmarkBottom;
+  if (resourceTop + resourceH > bandTop) resourceH = Math.max(0, bandTop - resourceTop);
+  let equipTop = menuBottom + 4;
+  let equipH = m.landscapeEquipmentHeight;
+  if (equipTop + equipH > bandTop) equipTop = menuBottom;
+  if (equipTop + equipH > bandTop) equipH = Math.max(0, bandTop - equipTop);
+  const resource = { x: inset, y: resourceTop, width: resourceW, height: resourceH };
+  const equipment = { x: equipLeft, y: equipTop, width: equipW, height: equipH };
+  const slots = slotMetrics(equipW);
+  const placed = {
+    resource,
+    equipment,
+    hint: null,
+    bottomReserve: 0,
+    tight,
+    slim: true,
+    hintOff: true,
+    stackGap: gap,
+    sideBySide: false,
+    corner: true,
+    clockShort: true,
+    cornerSplit: true,
+    slotFontSize: slots.font,
+    slotAdvance: slots.advance,
+  };
+  const notice = placeNoticeRect(width, height, clock, objective, placed, controls, crosshair, height <= m.shortHeight);
+  return { chrome, clock, objective, placed, notice };
+}
+
+/** Short meter names. The ink minimum is what keeps "Supply" off "Repair". */
+const STATION_LABELS = Object.freeze([
+  { key: 'supply', text: 'Supply', min: 44 },
+  { key: 'refit', text: 'Refit', min: 36 },
+  { key: 'repair', text: 'Repair', min: 44 },
+]);
+
+const STATION_PAD = 4;
+const STATION_GAP = 2;
+const STATION_LINE_H = 14;
+const STATION_LABEL_H = 12;
+const STATION_BAR_H = 4;
+
+/**
+ * A free rectangle. Sizes are tried in order. Each size tries the bottom
+ * centre, then the edges of every obstacle, so a one-pixel gap is found
+ * without scanning the whole viewport.
+ */
+function packRect(viewport, sizes, obstacles, margin) {
+  const blockers = obstacles.filter(Boolean);
+  function fits(rect) {
+    if (rect.x < margin - 0.01 || rect.y < margin - 0.01) return false;
+    if (rect.x + rect.width > viewport.width - margin + 0.01) return false;
+    if (rect.y + rect.height > viewport.height - margin + 0.01) return false;
+    return !blockers.some((obstacle) => rectsOverlap(rect, obstacle));
+  }
+  for (const spec of sizes) {
+    const width = Math.min(spec.width, Math.max(0, viewport.width - margin * 2));
+    const height = spec.height;
+    if (width + 0.01 < spec.width || height + 0.01 < spec.height) continue;
+    const maxX = viewport.width - margin - width;
+    const maxY = viewport.height - margin - height;
+    if (maxX < margin - 0.01 || maxY < margin - 0.01) continue;
+    const xs = new Set([margin, maxX, (viewport.width - width) / 2]);
+    const ys = new Set([margin, maxY]);
+    for (const obstacle of blockers) {
+      xs.add(obstacle.x - width);
+      xs.add(obstacle.x + obstacle.width);
+      ys.add(obstacle.y - height);
+      ys.add(obstacle.y + obstacle.height);
+    }
+    const yList = [...ys].filter((y) => y >= margin - 0.01 && y <= maxY + 0.01).sort((a, b) => b - a);
+    const xList = [...xs].filter((x) => x >= margin - 0.01 && x <= maxX + 0.01);
+    xList.sort((a, b) => Math.abs(a - (viewport.width - width) / 2) - Math.abs(b - (viewport.width - width) / 2));
+    for (const y of yList) {
+      for (const x of xList) {
+        const rect = { x, y, width, height, compact: spec.compact === true };
+        if (fits(rect)) return rect;
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Station prompt. Labelled sizes keep three short names on one line.
+ * When those do not fit, the prompt is one line plus thin unlabeled bars,
+ * still at least 200px wide. Nothing narrower than its content is returned.
+ */
+function placeStation(viewport, obstacles) {
+  const margin = 8;
+  const labelled = [
+    { width: 280, height: 84, compact: false },
+    { width: 260, height: 84, compact: false },
+    { width: 240, height: 76, compact: false },
+    { width: 220, height: 72, compact: false },
+  ];
+  const compact = [
+    { width: 320, height: 36, compact: true },
+    { width: 280, height: 36, compact: true },
+    { width: 240, height: 32, compact: true },
+    { width: 220, height: 32, compact: true },
+    { width: 200, height: 32, compact: true },
+  ];
+  return packRect(viewport, labelled.concat(compact), obstacles, margin);
+}
+
+/** Touch Refit. 60×44, then 44×44. It is not part of the six-button row. */
+function placeRefit(viewport, obstacles) {
+  const margin = 8;
+  return packRect(viewport, [
+    { width: 60, height: 44, compact: false },
+    { width: 44, height: 44, compact: false },
+  ], obstacles, margin);
+}
+
+/**
+ * Last slot on a short coarse landscape: the strip under the aiming band
+ * and above the touch controls. The station takes at least 200px. The three
+ * notes share what remains, narrower than their full line when they must.
+ */
+function shareStationStrip(viewport, controls, obstacles) {
+  if (!controls || !controls.joystick || !controls.actions) return null;
+  const width = viewport.width;
+  const height = viewport.height;
+  const top = height * HUD_METRICS.aimBandBottom;
+  const controlTop = controls.actions.y;
+  if (controlTop - top < 32 - 0.01) return null;
+  const left = Math.max(8, controls.joystick.x + controls.joystick.width);
+  const right = width - 8;
+  const available = right - left;
+  const gap = 4;
+  const noteGap = HUD_METRICS.noteGap;
+  const preferred = [
+    HUD_METRICS.noteObjectiveWidth,
+    HUD_METRICS.noteLocalWidth,
+    HUD_METRICS.noteRefusalWidth,
+  ];
+  const minNotes = 40 * 3 + noteGap * 2;
+  if (available < 200 + gap + minNotes) return null;
+  const maxStation = available - gap - minNotes;
+  const choices = [320, 280, 240, 220, 200].filter((value) => value <= maxStation + 0.01);
+  const stationW = choices.length ? choices[0] : maxStation;
+  if (stationW < 200 - 0.01) return null;
+  const noteRoom = available - stationW - gap;
+  const preferredSum = preferred.reduce((sum, value) => sum + value, 0) + noteGap * 2;
+  let widths = preferred.slice();
+  if (noteRoom + 0.01 < preferredSum) {
+    const scale = (noteRoom - noteGap * 2) / preferred.reduce((sum, value) => sum + value, 0);
+    widths = preferred.map((value) => value * scale);
+  }
+  const station = {
+    x: right - stationW,
+    y: top,
+    width: stationW,
+    height: 32,
+    compact: true,
+  };
+  let x = left;
+  const placed = widths.map((value) => {
+    const rect = { x, y: top, width: value, height: HUD_METRICS.noteLine };
+    x += value + noteGap;
+    return rect;
+  });
+  const blockers = obstacles.filter(Boolean);
+  const aim = {
+    x: 0,
+    y: height * HUD_METRICS.aimBandTop,
+    width,
+    height: height * (HUD_METRICS.aimBandBottom - HUD_METRICS.aimBandTop),
+  };
+  const rects = [station, ...placed];
+  if (rects.some((rect) => blockers.some((obstacle) => rectsOverlap(rect, obstacle)) || rectsOverlap(rect, aim))) {
+    return null;
+  }
+  if (rectsOverlap(station, placed[0]) || rectsOverlap(station, placed[1]) || rectsOverlap(station, placed[2])) return null;
+  if (rectsOverlap(placed[0], placed[1]) || rectsOverlap(placed[0], placed[2]) || rectsOverlap(placed[1], placed[2])) return null;
+  return {
+    station,
+    objectiveNote: placed[0],
+    localResults: placed[1],
+    refusal: placed[2],
+  };
+}
+
+function meterColumns(station) {
+  const inner = Math.max(0, station.width - STATION_PAD * 2);
+  const meterW = (inner - STATION_GAP * 2) / 3;
+  return [0, 1, 2].map((index) => ({
+    x: station.x + STATION_PAD + index * (meterW + STATION_GAP),
+    width: Math.max(0, meterW),
+  }));
+}
+
+/** Line, labels and bars from the tuned station box. They stay inside it. */
+function stampStationMeters(bands) {
+  const station = bands.station;
+  if (!station) return bands;
+  const cols = meterColumns(station);
+  const innerH = Math.max(0, station.height - STATION_PAD * 2);
+  const lineH = Math.min(STATION_LINE_H, innerH);
+  const line = {
+    x: station.x + STATION_PAD,
+    y: station.y + STATION_PAD,
+    width: Math.max(0, station.width - STATION_PAD * 2),
+    height: lineH,
+  };
+  const afterLine = Math.max(0, innerH - lineH);
+  if (station.compact) {
+    const gap = afterLine >= STATION_BAR_H + STATION_GAP ? STATION_GAP : 0;
+    const barH = Math.min(STATION_BAR_H, Math.max(0, afterLine - gap));
+    const barY = line.y + lineH + gap;
+    const bars = cols.map((col) => ({ x: col.x, y: barY, width: col.width, height: barH }));
+    return {
+      ...bands,
+      stationLineBox: line,
+      stationLabels: [],
+      supplyMeter: bars[0],
+      refitMeter: bars[1],
+      repairMeter: bars[2],
+    };
+  }
+  const labelGap = afterLine >= STATION_LABEL_H + STATION_GAP ? STATION_GAP : 0;
+  const labelH = Math.min(STATION_LABEL_H, Math.max(0, afterLine - labelGap));
+  const labelY = line.y + lineH + labelGap;
+  const afterLabel = Math.max(0, afterLine - labelGap - labelH);
+  const barGap = afterLabel >= STATION_BAR_H + STATION_GAP ? STATION_GAP : 0;
+  const barH = Math.max(0, afterLabel - barGap);
+  const barY = labelY + labelH + barGap;
+  const labels = cols.map((col, index) => ({
+    key: STATION_LABELS[index].key,
+    text: STATION_LABELS[index].text,
+    min: STATION_LABELS[index].min,
+    x: col.x,
+    y: labelY,
+    width: col.width,
+    height: labelH,
+  }));
+  const bars = cols.map((col) => ({ x: col.x, y: barY, width: col.width, height: barH }));
+  return {
+    ...bands,
+    stationLineBox: line,
+    stationLabels: labels,
+    supplyMeter: bars[0],
+    refitMeter: bars[1],
+    repairMeter: bars[2],
+  };
+}
+
+/**
+ * Reserved rectangles for the live groups. Marker labels stay outside them.
+ * Desktop and phone portrait keep the bottom stack. Touch landscape
+ * (`pointer: coarse` and width > height) anchors both groups under the top bar.
+ */
+export function layoutBands(viewport, options = {}) {
+  const width = Math.max(0, viewport.width || 0);
+  const height = Math.max(0, viewport.height || 0);
+  const coarse = options.coarse === true;
+  const safe = HUD_METRICS.safe;
+  const coreWidth = Math.min(HUD_METRICS.coreMax, Math.max(0, width - safe * 2));
+  const coreLeft = (width - coreWidth) / 2;
+  let chrome = topChrome(width);
+  const crosshair = crosshairExclusion({ width, height });
+  let clock = placeClock(width, chrome, crosshair);
+  let objective = placeObjective(width, clock, crosshair, chrome);
+  const wide = width >= safe * 2 + HUD_METRICS.resourceWidth + HUD_METRICS.equipmentWidth + 16;
+  const controls = coarse ? touchControlRects({ width, height }) : null;
+  const obstacles = [crosshair, clock, objective, chrome.wordmark, chrome.menu];
+  if (controls) obstacles.push(controls.joystick, controls.actions);
+  const attempts = wide ? sideAttempt() : stackAttempts();
+  let chosen = null;
+  let clear = false;
+  let notice = null;
+  if (coarse && width > height && controls) {
+    const landscape = placeLandscape(width, height, crosshair, controls);
+    chosen = landscape.placed;
+    clock = landscape.clock;
+    objective = landscape.objective;
+    chrome = landscape.chrome;
+    notice = landscape.notice;
+    clear = true;
+  }
+  for (const attempt of attempts) {
+    if (clear) break;
+    const hintShown = !coarse && !attempt.hintOff;
+    const reserve = coarse ? HUD_METRICS.touchReserve : hintReserveFor(width, hintShown);
+    chosen = placeBottom(width, height, wide, attempt, reserve, hintShown);
+    if (bottomClears(chosen, obstacles)) {
+      clear = true;
+      break;
+    }
+  }
+  if (!clear && coarse && controls) {
+    const controlTop = Math.min(controls.joystick.y, controls.actions.y);
+    const reserve = Math.max(0, height - controlTop + HUD_METRICS.controlGap - safe);
+    const second = wide
+      ? sideAttempt().map((attempt) => ({ attempt, side: true })).concat(stackAttempts().map((attempt) => ({ attempt, side: false })))
+      : stackAttempts().map((attempt) => ({ attempt, side: false }));
+    for (const entry of second) {
+      chosen = placeBottom(width, height, entry.side, entry.attempt, reserve, false);
+      if (bottomClears(chosen, obstacles)) {
+        clear = true;
+        break;
+      }
+    }
+  }
+  if (!notice) {
+    notice = placeNoticeRect(
+      width,
+      height,
+      clock,
+      objective,
+      chosen,
+      controls,
+      crosshair,
+      height <= HUD_METRICS.shortHeight,
+    );
+  }
+  let notes = placeChannelNotes({
+    width,
+    height,
+    coarse,
+    clock,
+    objective,
+    resource: chosen.resource,
+    equipment: chosen.equipment,
+    hint: chosen.hint,
+    wordmark: chrome.wordmark,
+    menu: chrome.menu,
+    crosshair,
+    joystick: controls ? controls.joystick : null,
+    actions: controls ? controls.actions : null,
+  });
+
+  const buttonObstacles = controls && controls.buttons ? controls.buttons : [];
+  const sharedObstacles = [
+    chrome.wordmark,
+    chrome.menu,
+    clock,
+    objective,
+    chosen.resource,
+    chosen.equipment,
+    chosen.hint,
+    controls ? controls.joystick : null,
+    controls ? controls.actions : null,
+    ...buttonObstacles,
+    crosshair,
+    notice,
+    notes.objectiveNote,
+    notes.localResults,
+    notes.refusal,
+  ].filter(Boolean);
+  const aimBand = coarse ? {
+    x: 0,
+    y: height * HUD_METRICS.aimBandTop,
+    width,
+    height: height * (HUD_METRICS.aimBandBottom - HUD_METRICS.aimBandTop),
+  } : null;
+  const stationObstacles = aimBand ? sharedObstacles.concat(aimBand) : sharedObstacles;
+  let station = placeStation({ width, height }, stationObstacles);
+  let refit = null;
+  if (coarse) {
+    refit = station ? placeRefit({ width, height }, sharedObstacles.concat(station)) : null;
+    if (!refit) {
+      const parked = placeRefit({ width, height }, sharedObstacles);
+      if (parked) {
+        const again = placeStation({ width, height }, stationObstacles.concat(parked));
+        if (again) {
+          station = again;
+          refit = parked;
+        }
+      }
+    }
+  }
+  if (!station && controls) {
+    const sharedStrip = shareStationStrip({ width, height }, controls, stationObstacles.filter((obstacle) => (
+      obstacle !== notes.objectiveNote
+      && obstacle !== notes.localResults
+      && obstacle !== notes.refusal
+    )));
+    if (sharedStrip) {
+      station = sharedStrip.station;
+      notes = {
+        objectiveNote: sharedStrip.objectiveNote,
+        localResults: sharedStrip.localResults,
+        refusal: sharedStrip.refusal,
+      };
+      refit = placeRefit({ width, height }, [
+        ...sharedObstacles.filter((obstacle) => obstacle !== notes.objectiveNote),
+        station,
+        notes.objectiveNote,
+        notes.localResults,
+        notes.refusal,
+      ]);
+    }
+  }
+  return stampStationMeters(applyLayoutTune({
+    clock,
+    objective,
+    wordmark: chrome.wordmark,
+    menu: chrome.menu,
+    resource: chosen.resource,
+    equipment: chosen.equipment,
+    hint: chosen.hint,
+    crosshair,
+    joystick: controls ? controls.joystick : null,
+    actions: controls ? controls.actions : null,
+    touchButtons: controls ? controls.buttons : [],
+    refit,
+    notice,
+    objectiveNote: notes.objectiveNote,
+    localResults: notes.localResults,
+    refusal: notes.refusal,
+    station,
+    coreLeft,
+    coreWidth,
+    bottomReserve: chosen.bottomReserve,
+    sideBySide: chosen.sideBySide,
+    tight: chosen.tight,
+    slim: chosen.slim,
+    hintOff: chosen.hintOff,
+    corner: chosen.corner,
+    clockShort: chosen.clockShort,
+    cornerSplit: chosen.cornerSplit,
+    slotFontSize: chosen.slotFontSize || (chosen.sideBySide ? 16 : 12),
+    slotAdvance: chosen.slotAdvance || (chosen.sideBySide ? HUD_METRICS.slotAdvance16 : HUD_METRICS.slotAdvance12),
+    titleCompact: !chrome.showSubtitle,
+    stackGap: chosen.stackGap,
+    medkitOnRow: !chosen.corner && !chosen.sideBySide && (chosen.slim || chosen.tight),
+    nameCap: (!chosen.corner && !chosen.sideBySide && (chosen.slim || chosen.tight))
+      ? stackedNameCap(chosen.equipment.width)
+      : HUD_METRICS.slotNameCap,
+    safe,
+  }, { width, height }, options));
+}
+
+const TUNE_BOXES = ['clock', 'objective', 'resource', 'equipment', 'hint', 'notice', 'objectiveNote', 'localResults', 'refusal', 'station'];
+
+function scaleAboutCenter(rect, sx, sy) {
+  const width = rect.width * sx;
+  const height = rect.height * sy;
+  return {
+    ...rect,
+    x: rect.x + (rect.width - width) / 2,
+    y: rect.y + (rect.height - height) / 2,
+    width,
+    height,
+  };
+}
+
+/** Cut the part of a box that sits outside the safe margin. The rest stays put. */
+function pullInside(rect, viewport, margin) {
+  let { x, y, width, height } = rect;
+  if (x < margin) {
+    width -= margin - x;
+    x = margin;
+  }
+  const right = viewport.width - margin;
+  if (x + width > right) width = right - x;
+  if (y < margin) {
+    height -= margin - y;
+    y = margin;
+  }
+  const bottom = viewport.height - margin;
+  if (y + height > bottom) height = bottom - y;
+  return {
+    ...rect,
+    x,
+    y,
+    width: Math.max(0, width),
+    height: Math.max(0, height),
+  };
+}
+
+/**
+ * Identity tune (scale 1, text 1, inset 0) returns the same object.
+ * Factors below 1 only shrink a box about its centre, which cannot create
+ * an overlap. The inset only removes the outer strip.
+ */
+export function applyLayoutTune(bands, viewport, options = {}) {
+  const hudScale = options.hudScale == null ? 1 : options.hudScale;
+  const textScale = options.textScale == null ? 1 : options.textScale;
+  const safeInset = options.safeInset == null ? 0 : options.safeInset;
+  if (hudScale === 1 && textScale === 1 && safeInset === 0) return bands;
+  const next = { ...bands };
+  const sx = hudScale;
+  const sy = hudScale * textScale;
+  for (const key of TUNE_BOXES) {
+    if (!next[key]) continue;
+    next[key] = scaleAboutCenter(next[key], sx, sy);
+    if (safeInset) next[key] = pullInside(next[key], viewport, HUD_METRICS.safe + safeInset);
+  }
+  const text = hudScale * textScale;
+  next.slotFontSize = bands.slotFontSize * text;
+  next.slotAdvance = bands.slotAdvance * text;
+  return next;
+}
+
+function clamp(value, min, max) {
+  if (max < min) return min;
+  return Math.min(max, Math.max(min, value));
+}
+
+/**
+ * Place the marker stack so its label box misses the resource group.
+ * `desired` is a screen point in CSS pixels (the projected goal).
+ */
+export function placeMarker(desired, viewport, options = {}) {
+  const bands = layoutBands(viewport, options);
+  const labelW = options.labelWidth || HUD_METRICS.markerLabelWidth;
+  const labelH = options.labelHeight || HUD_METRICS.markerLabelHeight;
+  const stackH = labelH + HUD_METRICS.markerShape + HUD_METRICS.markerGap;
+  const obstacles = [
+    bands.resource,
+    bands.equipment,
+    bands.clock,
+    bands.objective,
+    bands.hint,
+    bands.wordmark,
+    bands.menu,
+    bands.joystick,
+    bands.actions,
+    bands.notice,
+    bands.station,
+  ].filter(Boolean);
+  const margin = 8;
+  const minX = margin;
+  const maxX = Math.max(margin, viewport.width - labelW - margin);
+  const minY = margin;
+  const maxY = Math.max(margin, viewport.height - stackH - margin);
+  const boxAt = (x, y) => ({
+    x: clamp(x, minX, maxX),
+    y: clamp(y, minY, maxY),
+    width: labelW,
+    height: stackH,
+  });
+  const hits = (box) => obstacles.some((obstacle) => rectsOverlap(box, obstacle));
+  const anchorX = (desired && Number.isFinite(desired.x) ? desired.x : viewport.width / 2) - labelW / 2;
+  const anchorY = (desired && Number.isFinite(desired.y) ? desired.y : viewport.height / 2) - HUD_METRICS.markerShape / 2;
+  let box = boxAt(anchorX, anchorY);
+  if (hits(box)) {
+    const candidates = [
+      boxAt(anchorX, bands.resource.y - stackH - 8),
+      boxAt(anchorX, bands.equipment.y - stackH - 8),
+      boxAt(bands.resource.x + bands.resource.width + 8, anchorY),
+      boxAt(bands.equipment.x - labelW - 8, anchorY),
+      boxAt((viewport.width - labelW) / 2, bands.objective.y + bands.objective.height + 12),
+      boxAt(margin, viewport.height * 0.5 - stackH / 2),
+      boxAt(viewport.width - labelW - margin, viewport.height * 0.5 - stackH / 2),
+    ];
+    let best = null;
+    let bestDist = Infinity;
+    for (const candidate of candidates) {
+      if (hits(candidate)) continue;
+      const dx = candidate.x - box.x;
+      const dy = candidate.y - box.y;
+      const dist = dx * dx + dy * dy;
+      if (dist < bestDist) {
+        best = candidate;
+        bestDist = dist;
+      }
+    }
+    if (best) box = best;
+  }
+  if (rectsOverlap(box, bands.resource)) {
+    const above = boxAt(box.x, bands.resource.y - stackH - 8);
+    if (!rectsOverlap(above, bands.resource)) box = above;
+    else box = boxAt(bands.resource.x + bands.resource.width + 8, bands.resource.y);
+  }
+  if (bands.notice && rectsOverlap(box, bands.notice)) {
+    const notice = bands.notice;
+    const options = [
+      boxAt(box.x, notice.y + notice.height + 8),
+      boxAt(box.x, notice.y - stackH - 8),
+      boxAt((viewport.width - labelW) / 2, notice.y + notice.height + 8),
+      boxAt((viewport.width - labelW) / 2, notice.y - stackH - 8),
+      boxAt(margin, notice.y + notice.height + 8),
+      boxAt(viewport.width - labelW - margin, notice.y + notice.height + 8),
+    ];
+    for (const option of options) {
+      if (!hits(option)) {
+        box = option;
+        break;
+      }
+    }
+  }
+  // A 50px label does not fit the +8 gap under the notice on a 320px landscape.
+  // Sit flush in that gap, and step aside from Refit, the notes and the buttons.
+  if (bands.notice && rectsOverlap(box, bands.notice)) {
+    const notice = bands.notice;
+    const xs = [
+      box.x,
+      (viewport.width - labelW) / 2,
+      margin,
+      viewport.width - labelW - margin,
+    ];
+    if (bands.refit) {
+      xs.push(bands.refit.x + bands.refit.width);
+      xs.push(bands.refit.x - labelW);
+    }
+    if (bands.joystick) xs.push(bands.joystick.x + bands.joystick.width);
+    if (bands.station) xs.push(bands.station.x - labelW);
+    const ys = [notice.y + notice.height];
+    if (bands.station) ys.push(bands.station.y - stackH);
+    const extras = [
+      bands.refit,
+      bands.objectiveNote,
+      bands.localResults,
+      bands.refusal,
+    ].concat(bands.touchButtons || []).filter(Boolean);
+    const flush = [];
+    for (const y of ys) {
+      for (const x of xs) flush.push(boxAt(x, y));
+    }
+    const missesExtras = (candidate) => !extras.some((item) => rectsOverlap(candidate, item));
+    const strict = flush.find((candidate) => !hits(candidate) && missesExtras(candidate));
+    const loose = flush.find((candidate) => !hits(candidate));
+    if (strict) box = strict;
+    else if (loose) box = loose;
+  }
+  return {
+    left: box.x,
+    top: box.y,
+    rect: box,
+    overlapsResource: rectsOverlap(box, bands.resource),
+  };
+}
+
+function slotProjection(slot) {
+  return {
+    slot: slot.slot,
+    id: slot.id,
+    name: slot.name || slot.id || '',
+    abbr: abbreviate(slot),
+    selected: slot.selected === true,
+    empty: slot.resource && slot.resource.kind === 'ammo' && slot.resource.count === 0,
+  };
+}
+
+function noteLines(frame, channel) {
+  const notes = frame && frame.notifications;
+  const list = notes && Array.isArray(notes[channel]) ? notes[channel] : [];
+  return list.map((item) => (item && item.text ? String(item.text) : ''));
+}
+
+/**
+ * Flat display record for one view. `frame` carries viewport and menu state.
+ * The same view and frame always return the same record.
+ */
+export function projectHud(view, frame = {}) {
+  const source = view || {};
+  const health = source.health || {};
+  const energy = source.energy || {};
+  const movement = source.movement || {};
+  const equipment = source.equipment || {};
+  const objective = source.objective || {};
+  const suit = source.suit || {};
+  const selected = equipment.selected || null;
+  const result = objective.result || null;
+  const exclusive = frame.exclusive === true;
+  const viewport = frame.viewport || { width: 1280, height: 720 };
+  const coarse = frame.coarse === true;
+  const showMarker = !exclusive && objective.marker && !result;
+  const layout = { coarse };
+  if (Number.isFinite(frame.hudScale)) layout.hudScale = frame.hudScale;
+  if (Number.isFinite(frame.textScale)) layout.textScale = frame.textScale;
+  if (Number.isFinite(frame.safeInset)) layout.safeInset = frame.safeInset;
+  const placement = showMarker
+    ? placeMarker(frame.markerScreen || null, viewport, layout)
+    : null;
+  const distance = markerDistance(objective.marker);
+  const markerLabel = objective.marker
+    ? (distance ? `${objective.marker.label} · ${distance}` : objective.marker.label)
+    : '';
+  const bands = layoutBands(viewport, layout);
+  const station = frame.station || null;
+  const stationVisible = Boolean(station && station.visible && !exclusive);
+  const movementHidden = Boolean(result);
+  return {
+    exerciseHidden: objective.mode != null && objective.mode !== 'exercise',
+    clockText: objective.clock || '',
+    clockHidden: objective.clock == null,
+    hitsText: objective.hits == null ? '—' : String(objective.hits),
+    suitText: suit.name ? String(suit.name).toUpperCase() : '',
+    movementHidden,
+    speedText: movementHidden ? '' : speedText(movement),
+    motionText: movementHidden ? '' : motionText(movement),
+    hpValue: health.label || '—',
+    hpScale: health.fraction,
+    hpKnown: health.fraction != null,
+    hpNow: health.hp,
+    hpMax: health.maxHp,
+    critical: health.critical === true,
+    energyValue: formatEnergy(energy),
+    energyScale: energy.fraction,
+    energyKnown: energy.fraction != null,
+    energyNow: energy.percent,
+    lowEnergy: energy.low === true,
+    packText: packText(equipment),
+    selectedName: selected && selected.name ? selected.name : '',
+    resourceValue: resourceValue(selected),
+    resourceKind: resourceKindLabel(selected),
+    readiness: movementHidden ? '' : readinessText(selected),
+    slots: (equipment.slots || []).map(slotProjection),
+    medkitText: medkitText(equipment.medkit),
+    medkitShort: medkitShort(equipment.medkit),
+    medkitCompact: Boolean(bands.slim || bands.tight || bands.corner),
+    carrierHidden: objective.carrier !== true || Boolean(result),
+    carrierText: objective.carrierInstruction || '',
+    instructionHidden: !objective.instruction || objective.carrier === true || Boolean(result),
+    instructionText: objective.instruction || '',
+    markerHidden: !showMarker,
+    markerText: markerLabel,
+    markerHome: Boolean(objective.marker && objective.marker.role === 'home'),
+    markerLeft: placement ? placement.left : 0,
+    markerTop: placement ? placement.top : 0,
+    resultOpen: Boolean(result),
+    resultTitle: result ? result.title : '',
+    resultTime: result && result.time ? result.time : '',
+    resultCause: result ? causeText(result.cause) : '',
+    resultCauseHidden: !result || !result.cause,
+    restartLabel: result && result.actions && result.actions[0] ? result.actions[0].label : 'Restart',
+    shieldPressed: Boolean(equipment.shield && equipment.shield.active),
+    bottomReserve: bands.bottomReserve,
+    sideBySide: bands.sideBySide,
+    tight: bands.tight,
+    slim: bands.slim,
+    hintOff: bands.hintOff,
+    corner: bands.corner,
+    clockShort: bands.clockShort,
+    cornerSplit: bands.cornerSplit,
+    titleCompact: bands.titleCompact,
+    clockTop: bands.clock.y,
+    clockWidth: bands.clock.width,
+    objectiveTop: bands.objective.y,
+    objectiveWidth: bands.objective.width,
+    objectiveLeft: bands.objective.x,
+    compactResource: bands.resource.height,
+    stackGap: bands.stackGap,
+    noticeTop: bands.notice.y,
+    objectiveNote: bands.objectiveNote,
+    localResults: bands.localResults,
+    refusal: bands.refusal,
+    noteObjective: noteLines(frame, 'objective'),
+    noteLocal: noteLines(frame, 'localResult'),
+    noteRefusal: noteLines(frame, 'refusal'),
+    noteRecovery: noteLines(frame, 'recovery'),
+    hitFlash: Boolean(frame.notifications && frame.notifications.hit),
+    resourceTop: bands.resource.y,
+    resourceLeft: bands.resource.x,
+    resourceWidth: bands.resource.width,
+    equipmentTop: bands.equipment.y,
+    equipmentLeft: bands.equipment.x,
+    equipmentWidth: bands.equipment.width,
+    equipmentBlock: bands.equipment.height,
+    slotFontSize: bands.slotFontSize,
+    slotAdvance: bands.slotAdvance,
+    nameCap: bands.nameCap,
+    stationHidden: !stationVisible,
+    stationLine: stationVisible && station ? station.line : '',
+    stationReason: stationVisible && station ? station.reason : '',
+    supplyText: stationVisible && station && station.supply ? station.supply.text : '',
+    supplyScale: stationVisible && station && station.supply ? station.supply.fraction : 0,
+    refitText: stationVisible && station && station.refit ? station.refit.text : '',
+    refitScale: stationVisible && station && station.refit ? station.refit.fraction : 0,
+    repairText: stationVisible && station && station.repair ? station.repair.text : '',
+    repairScale: stationVisible && station && station.repair ? station.repair.fraction : 0,
+    stationTop: bands.station ? bands.station.y : 0,
+    stationLeft: bands.station ? bands.station.x : 0,
+    stationWidth: bands.station ? bands.station.width : 0,
+    stationHeight: bands.station ? bands.station.height : 0,
+    stationCompact: Boolean(bands.station && bands.station.compact),
+    touchButtons: bands.touchButtons || [],
+    refitButton: bands.refit || null,
+    joystickRect: bands.joystick || null,
+    coarse,
+  };
+}
+
+export function changedHudFields(previous, next) {
+  if (!next) return [];
+  if (!previous) return Object.keys(next);
+  const changed = [];
+  const keys = new Set([...Object.keys(previous), ...Object.keys(next)]);
+  for (const key of keys) {
+    if (JSON.stringify(previous[key]) !== JSON.stringify(next[key])) changed.push(key);
+  }
+  return changed;
+}
+
+function writeText(node, value) {
+  if (!node) return;
+  const next = value == null ? '' : String(value);
+  if (node.textContent !== next) node.textContent = next;
+}
+
+function writeHidden(node, hidden) {
+  if (!node) return;
+  const next = Boolean(hidden);
+  if (node.hidden !== next) node.hidden = next;
+}
+
+function writeAttr(node, name, value) {
+  if (!node) return;
+  if (value == null || value === false) {
+    if (node.getAttribute(name) != null) node.removeAttribute(name);
+    return;
+  }
+  const next = String(value);
+  if (node.getAttribute(name) !== next) node.setAttribute(name, next);
+}
+
+function writeClass(node, className, on) {
+  if (!node) return;
+  const has = node.classList.contains(className);
+  if (on && !has) node.classList.add(className);
+  if (!on && has) node.classList.remove(className);
+}
+
+function writeStyle(node, prop, value) {
+  if (!node) return;
+  if (node.style[prop] !== value) node.style[prop] = value;
+}
+
+function writeCssVar(doc, name, value) {
+  const style = doc.documentElement && doc.documentElement.style;
+  if (!style || !style.getPropertyValue || !style.setProperty) return;
+  if (style.getPropertyValue(name) !== value) style.setProperty(name, value);
+}
+
+function element(doc, tag, className) {
+  const node = doc.createElement(tag);
+  if (className) node.className = className;
+  return node;
+}
+
+function backing(doc, badge) {
+  const node = element(doc, 'div', badge ? 'hud-backing hud-badge-backing' : 'hud-backing');
+  node.setAttribute('aria-hidden', 'true');
+  return node;
+}
+
+function group(doc, id, className) {
+  const root = element(doc, 'section', className || 'hud-group');
+  root.id = id;
+  const fore = element(doc, 'div', 'hud-foreground');
+  root.append(backing(doc, false), fore);
+  return { root, fore };
+}
+
+function labelledValue(doc, labelText, valueClass) {
+  const row = element(doc, 'div', 'hud-row');
+  const label = element(doc, 'span', 'hud-label');
+  label.textContent = labelText;
+  const value = element(doc, 'strong', `hud-value ${valueClass || ''}`.trim());
+  row.append(label, value);
+  return { row, value };
+}
+
+function meter(doc, label) {
+  const track = element(doc, 'div', 'hud-track');
+  track.setAttribute('role', 'progressbar');
+  track.setAttribute('aria-label', label);
+  track.setAttribute('aria-valuemin', '0');
+  const fill = element(doc, 'div', 'hud-fill');
+  track.append(fill);
+  return { track, fill };
+}
+
+function buildSlot(doc) {
+  const cell = element(doc, 'span', 'hud-slot');
+  cell.setAttribute('role', 'listitem');
+  const plate = element(doc, 'span', 'hud-slot-backing');
+  plate.setAttribute('aria-hidden', 'true');
+  const fore = element(doc, 'span', 'hud-slot-foreground');
+  const key = element(doc, 'span', 'hud-slot-key');
+  const name = element(doc, 'span', 'hud-slot-name');
+  const underline = element(doc, 'span', 'hud-slot-underline');
+  underline.setAttribute('aria-hidden', 'true');
+  fore.append(key, name, underline);
+  cell.append(plate, fore);
+  cell._key = key;
+  cell._name = name;
+  return cell;
+}
+
+function syncSlots(container, doc, slots, advance) {
+  const signature = slots.map((slot) => `${slot.slot}:${slot.id}`).join('|');
+  if (container.dataset.signature !== signature) {
+    container.dataset.signature = signature;
+    container.replaceChildren(...slots.map(() => buildSlot(doc)));
+  }
+  const cells = container.children || container.childNodes;
+  for (let index = 0; index < slots.length; index += 1) {
+    const slot = slots[index];
+    const cell = cells[index];
+    if (!cell) continue;
+    writeText(cell._key, String(slot.slot));
+    writeText(cell._name, slot.abbr);
+    const minWidth = advance ? `${String(slot.abbr).length * advance}px` : '';
+    writeStyle(cell, 'minWidth', minWidth);
+    writeClass(cell, 'is-selected', slot.selected);
+    writeClass(cell, 'is-empty', slot.empty);
+    writeAttr(cell, 'aria-current', slot.selected ? 'true' : null);
+    const detail = `${slot.name}${slot.selected ? ', selected' : ''}${slot.empty ? ', empty' : ''}`;
+    writeAttr(cell, 'aria-label', `Slot ${slot.slot} ${detail}`);
+  }
+}
+
+function scaleOf(fraction) {
+  if (fraction == null || !Number.isFinite(fraction)) return 'scaleX(0)';
+  const clamped = Math.max(0, Math.min(1, fraction));
+  return `scaleX(${clamped})`;
+}
+
+/**
+ * Build the HUD inside `#hud` and return a render function.
+ * `onRestart` is presentation orchestration owned by main.js.
+ */
+export function createHud(doc, options = {}) {
+  const mount = doc.getElementById('hud');
+  const onRestart = options.onRestart;
+  const shieldButton = doc.getElementById('touch-shield');
+
+  const clockGroup = group(doc, 'hud-clock', 'hud-group hud-clock');
+  const mode = element(doc, 'span', 'hud-kicker');
+  mode.id = 'hud-mode';
+  mode.textContent = 'FIELD EXERCISE';
+  const clockLabel = element(doc, 'span', 'hud-label');
+  clockLabel.textContent = 'RUN TIME';
+  const clockValue = element(doc, 'strong', 'hud-clock-value');
+  clockValue.id = 'hud-run-time';
+  const hits = element(doc, 'span', 'hud-optional hud-hits');
+  hits.id = 'hud-hits';
+  clockGroup.fore.append(mode, clockLabel, clockValue, hits);
+
+  const objective = group(doc, 'hud-objective', 'hud-group hud-objective');
+  objective.root.replaceChildren(backing(doc, true), objective.fore);
+  const carrier = element(doc, 'p', 'hud-carrier');
+  carrier.id = 'hud-carrier';
+  const instruction = element(doc, 'p', 'hud-instruction');
+  instruction.id = 'hud-instruction';
+  objective.fore.append(carrier, instruction);
+
+  const resources = group(doc, 'hud-resources', 'hud-group hud-resources');
+  const suitRow = element(doc, 'div', 'hud-row hud-suit-row');
+  const suitValue = element(doc, 'span', 'hud-suit');
+  suitValue.id = 'hud-suit';
+  const speedValue = element(doc, 'strong', 'hud-speed');
+  speedValue.id = 'hud-speed';
+  const speedUnit = element(doc, 'span', 'hud-unit');
+  speedUnit.textContent = 'KM/H';
+  suitRow.append(suitValue, speedValue, speedUnit);
+  const motion = element(doc, 'p', 'hud-motion');
+  motion.id = 'hud-motion';
+  const hp = labelledValue(doc, 'HP', 'hud-hp-value');
+  hp.value.id = 'hud-hp-value';
+  const critical = element(doc, 'span', 'hud-flag');
+  critical.id = 'hud-critical';
+  critical.textContent = 'CRITICAL';
+  hp.row.firstChild.append(critical);
+  const hpMeter = meter(doc, 'Health');
+  hpMeter.track.id = 'hud-hp-track';
+  hpMeter.fill.id = 'hud-hp-fill';
+  hpMeter.fill.classList.add('hud-hp-fill');
+  const energy = labelledValue(doc, 'ENERGY', 'hud-energy-value');
+  energy.value.id = 'hud-energy-value';
+  const low = element(doc, 'span', 'hud-flag');
+  low.id = 'hud-low-energy';
+  low.textContent = 'LOW ENERGY';
+  energy.row.firstChild.append(low);
+  const energyMeter = meter(doc, 'Energy');
+  energyMeter.track.id = 'hud-energy-track';
+  energyMeter.fill.id = 'hud-energy-fill';
+  energyMeter.fill.classList.add('hud-energy-fill');
+  const pack = element(doc, 'p', 'hud-pack');
+  pack.id = 'hud-pack';
+  resources.fore.append(suitRow, motion, hp.row, hpMeter.track, energy.row, energyMeter.track, pack);
+
+  const equipment = group(doc, 'hud-equipment', 'hud-group hud-equipment');
+  const selectedRow = element(doc, 'div', 'hud-row');
+  const selectedName = element(doc, 'strong', 'hud-selected-name');
+  selectedName.id = 'hud-selected-name';
+  const readiness = element(doc, 'span', 'hud-readiness');
+  readiness.id = 'hud-readiness';
+  selectedRow.append(selectedName, readiness);
+  const resourceRow = element(doc, 'div', 'hud-row');
+  const resourceValueNode = element(doc, 'strong', 'hud-resource-value');
+  resourceValueNode.id = 'hud-resource-value';
+  const resourceKind = element(doc, 'span', 'hud-resource-kind');
+  resourceKind.id = 'hud-resource-kind';
+  resourceRow.append(resourceValueNode, resourceKind);
+  const slots = element(doc, 'div', 'hud-slots');
+  slots.id = 'hud-slots';
+  slots.setAttribute('role', 'list');
+  slots.setAttribute('aria-label', 'Equipped items');
+  const medkit = element(doc, 'p', 'hud-medkit');
+  medkit.id = 'hud-medkit';
+  equipment.fore.append(selectedRow, resourceRow, slots, medkit);
+
+  const marker = element(doc, 'div', 'hud-marker');
+  marker.id = 'hud-marker';
+  marker.setAttribute('aria-hidden', 'true');
+  const shape = element(doc, 'div', 'hud-marker-shape');
+  shape.setAttribute('aria-hidden', 'true');
+  const markerLabel = element(doc, 'div', 'hud-marker-label');
+  const markerText = element(doc, 'span', 'hud-foreground');
+  markerText.id = 'hud-marker-text';
+  markerLabel.append(backing(doc, true), markerText);
+  marker.append(shape, markerLabel);
+
+  const result = element(doc, 'section', 'hud-group hud-result');
+  result.id = 'hud-result';
+  result.setAttribute('role', 'dialog');
+  result.setAttribute('aria-modal', 'true');
+  result.setAttribute('aria-labelledby', 'hud-result-title');
+  const resultFore = element(doc, 'div', 'hud-foreground');
+  const resultKicker = element(doc, 'span', 'hud-kicker');
+  resultKicker.textContent = 'FIELD EXERCISE';
+  const resultTitle = element(doc, 'h2');
+  resultTitle.id = 'hud-result-title';
+  const resultTimeRow = element(doc, 'p', 'hud-result-time');
+  const resultTimeLabel = element(doc, 'span', 'hud-label');
+  resultTimeLabel.textContent = 'RUN TIME';
+  const resultTime = element(doc, 'strong', 'hud-value');
+  resultTime.id = 'hud-result-time';
+  resultTimeRow.append(resultTimeLabel, resultTime);
+  const resultCause = element(doc, 'p', 'hud-result-cause');
+  resultCause.id = 'hud-result-cause';
+  const restart = element(doc, 'button', 'hud-restart');
+  restart.id = 'hud-restart';
+  restart.type = 'button';
+  restart.textContent = 'Restart';
+  if (onRestart) restart.addEventListener('click', () => onRestart());
+  resultFore.append(resultKicker, resultTitle, resultTimeRow, resultCause, restart);
+  result.append(backing(doc, true), resultFore);
+  result.hidden = true;
+  marker.hidden = true;
+  carrier.hidden = true;
+  instruction.hidden = true;
+  critical.hidden = true;
+  low.hidden = true;
+
+  function noteGroup(id, lines) {
+    const root = element(doc, 'div', 'hud-note');
+    root.id = id;
+    root.setAttribute('role', 'status');
+    root.setAttribute('aria-live', 'polite');
+    root.append(backing(doc, true));
+    const texts = lines.map((lineId) => {
+      const node = element(doc, 'span', 'hud-foreground hud-note-line');
+      node.id = lineId;
+      root.append(node);
+      return node;
+    });
+    root.hidden = true;
+    return { root, texts };
+  }
+
+  const objectiveNote = noteGroup('hud-objective-note', ['hud-objective-note-text']);
+  const localResults = noteGroup('hud-local-results', ['hud-local-result-0', 'hud-local-result-1']);
+  const refusal = noteGroup('hud-refusal', ['hud-refusal-text', 'hud-recovery']);
+
+  const stationGroup = group(doc, 'hud-station', 'hud-group hud-station');
+  if (stationGroup.root.children[0]) stationGroup.root.children[0].classList.add('hud-station-backing');
+  const stationLine = element(doc, 'p', 'hud-station-line');
+  stationLine.id = 'hud-station-line';
+  stationLine.setAttribute('aria-live', 'polite');
+  function stationMeter(id, label) {
+    const wrap = element(doc, 'div', 'hud-station-meter');
+    wrap.id = id;
+    const name = element(doc, 'span', 'hud-station-meter-label');
+    const track = meter(doc, label);
+    wrap.append(name, track.track);
+    return { wrap, name, fill: track.fill, track: track.track };
+  }
+  const supplyMeterNode = stationMeter('hud-supply-meter', 'Supply');
+  const refitMeterNode = stationMeter('hud-refit-meter', 'Refit');
+  const repairMeterNode = stationMeter('hud-repair-meter', 'Station repair');
+  const stationMeters = element(doc, 'div', 'hud-station-meters');
+  stationMeters.append(supplyMeterNode.wrap, refitMeterNode.wrap, repairMeterNode.wrap);
+  stationGroup.fore.append(stationLine, stationMeters);
+  stationGroup.root.hidden = true;
+
+  mount.replaceChildren(
+    clockGroup.root,
+    objective.root,
+    resources.root,
+    equipment.root,
+    objectiveNote.root,
+    localResults.root,
+    refusal.root,
+    stationGroup.root,
+    marker,
+    result,
+  );
+
+  const editor = element(doc, 'div', 'hud-loadout');
+  editor.id = 'hud-loadout';
+  editor.hidden = true;
+  const panel = element(doc, 'div', 'hud-loadout-panel');
+  panel.id = 'hud-loadout-panel';
+  panel.setAttribute('role', 'dialog');
+  panel.setAttribute('aria-modal', 'true');
+  panel.setAttribute('aria-labelledby', 'hud-loadout-title');
+  panel.tabIndex = -1;
+  const editorTitle = element(doc, 'h2', '');
+  editorTitle.id = 'hud-loadout-title';
+  editorTitle.textContent = 'Loadout';
+  const columns = element(doc, 'div', 'loadout-columns');
+  const equippedCol = element(doc, 'section', 'loadout-column');
+  equippedCol.setAttribute('aria-label', 'EQUIPPED');
+  const equippedHeading = element(doc, 'h3', '');
+  equippedHeading.textContent = 'EQUIPPED';
+  const equippedBody = element(doc, 'p', 'loadout-equipped');
+  equippedBody.id = 'loadout-equipped';
+  equippedCol.append(equippedHeading, equippedBody);
+  const nextCol = element(doc, 'section', 'loadout-column');
+  nextCol.setAttribute('aria-label', 'NEXT AT STATION');
+  const nextHeading = element(doc, 'h3', '');
+  nextHeading.textContent = 'NEXT AT STATION';
+  const suitLabel = element(doc, 'label', 'loadout-field');
+  suitLabel.textContent = 'Suit';
+  const suitSelect = element(doc, 'select', '');
+  suitSelect.id = 'loadout-suit';
+  const suitIssue = element(doc, 'span', 'loadout-issue');
+  suitIssue.id = 'loadout-suit-issue';
+  suitLabel.append(suitSelect);
+  const slotHost = element(doc, 'div', 'loadout-slots');
+  slotHost.id = 'loadout-slots';
+  const packLabel = element(doc, 'label', 'loadout-field');
+  packLabel.textContent = 'Pack';
+  const packSelect = element(doc, 'select', '');
+  packSelect.id = 'loadout-pack';
+  const packIssue = element(doc, 'span', 'loadout-issue');
+  packIssue.id = 'loadout-pack-issue';
+  packLabel.append(packSelect);
+  const slotIssue = element(doc, 'p', 'loadout-issue');
+  slotIssue.id = 'loadout-slot-issue';
+  nextCol.append(nextHeading, suitLabel, suitIssue, slotHost, slotIssue, packLabel, packIssue);
+  columns.append(equippedCol, nextCol);
+  const presetHost = element(doc, 'div', 'loadout-presets');
+  presetHost.id = 'loadout-presets';
+  const nameLabel = element(doc, 'label', 'loadout-field');
+  nameLabel.textContent = 'Preset name';
+  const nameInput = element(doc, 'input', '');
+  nameInput.id = 'loadout-name';
+  nameInput.type = 'text';
+  nameInput.maxLength = 32;
+  nameLabel.append(nameInput);
+  const autoLabel = element(doc, 'label', 'loadout-field loadout-auto');
+  const autoInput = element(doc, 'input', '');
+  autoInput.id = 'loadout-auto';
+  autoInput.type = 'checkbox';
+  const autoText = doc.createTextNode ? doc.createTextNode(' Automatic refit') : element(doc, 'span', '');
+  if (!doc.createTextNode) autoText.textContent = ' Automatic refit';
+  autoLabel.append(autoInput, autoText);
+  const createButton = element(doc, 'button', '');
+  createButton.id = 'loadout-create';
+  createButton.type = 'button';
+  createButton.textContent = 'Create preset';
+  const duplicateButton = element(doc, 'button', '');
+  duplicateButton.id = 'loadout-duplicate';
+  duplicateButton.type = 'button';
+  duplicateButton.textContent = 'Duplicate';
+  const deleteButton = element(doc, 'button', '');
+  deleteButton.id = 'loadout-delete';
+  deleteButton.type = 'button';
+  deleteButton.textContent = 'Delete';
+  const deleteIssue = element(doc, 'span', 'loadout-issue');
+  deleteIssue.id = 'loadout-delete-issue';
+  const resetButton = element(doc, 'button', '');
+  resetButton.id = 'loadout-reset';
+  resetButton.type = 'button';
+  resetButton.textContent = 'Reset to defaults';
+  const closeButton = element(doc, 'button', '');
+  closeButton.id = 'loadout-close';
+  closeButton.type = 'button';
+  closeButton.textContent = 'Back';
+  panel.append(editorTitle, columns, presetHost, nameLabel, autoLabel, createButton, duplicateButton, deleteButton, deleteIssue, resetButton, closeButton);
+  editor.append(panel);
+  if (doc.body) doc.body.append(editor);
+
+  let editorViewModel = null;
+  let focusReturn = null;
+  const onEditorCommand = options.onEditorCommand;
+  const onEditorClose = options.onEditorClose;
+
+  function optionNode(value, label) {
+    const node = element(doc, 'option', '');
+    node.value = value;
+    node.textContent = label;
+    return node;
+  }
+
+  function fillSelect(select, optionsList, value) {
+    const signature = optionsList.map((row) => row.id).join('|');
+    if (select.dataset.signature !== signature) {
+      select.dataset.signature = signature;
+      select.replaceChildren(...optionsList.map((row) => optionNode(row.id, row.name)));
+    }
+    if (select.value !== value) select.value = value == null ? '' : String(value);
+  }
+
+  function bindIssue(controlNode, issueNode, on, message) {
+    writeText(issueNode, on ? message : '');
+    writeAttr(controlNode, 'aria-invalid', on ? 'true' : null);
+    writeAttr(controlNode, 'aria-describedby', on ? issueNode.id : null);
+  }
+
+  function showEditorIssue(issue) {
+    const message = issue && issue.message ? issue.message : '';
+    const control = issue && issue.control ? issue.control : '';
+    bindIssue(suitSelect, suitIssue, control === 'suit' && message !== '', message);
+    bindIssue(packSelect, packIssue, control === 'pack' && message !== '', message);
+    const slotOn = message !== '' && (control === 'slots' || String(control).startsWith('slot:'));
+    writeText(slotIssue, slotOn ? message : '');
+    const slotSelects = slotHost.querySelectorAll ? [...slotHost.querySelectorAll('select')] : [];
+    for (const select of slotSelects) {
+      const match = control === 'slots' || control === `slot:${select.value}`;
+      writeAttr(select, 'aria-invalid', slotOn && match ? 'true' : null);
+      writeAttr(select, 'aria-describedby', slotOn && match ? slotIssue.id : null);
+    }
+    writeText(deleteIssue, control === 'delete' ? message : '');
+    writeAttr(deleteButton, 'aria-describedby', control === 'delete' && message ? deleteIssue.id : null);
+  }
+
+  function draftFromControls() {
+    const slots = [];
+    const selects = slotHost.children || [];
+    for (const child of selects) {
+      const pick = child.querySelector ? child.querySelector('select') : child._select;
+      if (pick && pick.value) slots.push(pick.value);
+    }
+    return {
+      id: editorViewModel && editorViewModel.next ? editorViewModel.next.id : '',
+      armourId: suitSelect.value,
+      items: slots,
+      packId: packSelect.value,
+      name: nameInput.value,
+    };
+  }
+
+  function paintEditor(view) {
+    editorViewModel = view;
+    if (!view) return;
+    const equipped = view.equipped;
+    const equippedSlots = (equipped.slots || []).map((slot) => (slot.empty ? `${slot.slot} Empty` : `${slot.slot} ${slot.name}`)).join(', ');
+    writeText(equippedBody, `${equipped.suitName} · ${equipped.packName} · ${equippedSlots}`);
+    fillSelect(suitSelect, view.suits || [], view.next.armourId);
+    fillSelect(packSelect, view.packs || [], view.next.packId);
+    const slotSignature = `${view.next.capacity}:${(view.next.slots || []).map((slot) => slot.id).join('|')}`;
+    if (slotHost.dataset.signature !== slotSignature) {
+      slotHost.dataset.signature = slotSignature;
+      slotHost.replaceChildren();
+      for (const slot of view.next.slots || []) {
+        const label = element(doc, 'label', 'loadout-field');
+        label.textContent = `Slot ${slot.slot}`;
+        const select = element(doc, 'select', '');
+        select.id = `loadout-slot-${slot.slot}`;
+        select._empty = true;
+        const choices = [{ id: '', name: 'Empty' }, ...(view.items || [])];
+        select.replaceChildren(...choices.map((row) => optionNode(row.id, row.name)));
+        select.value = slot.id || '';
+        select.addEventListener('change', () => submitEdit());
+        label.append(select);
+        label._select = select;
+        slotHost.append(label);
+      }
+    } else {
+      const labels = slotHost.children || [];
+      for (let index = 0; index < (view.next.slots || []).length; index += 1) {
+        const select = labels[index] && (labels[index]._select || null);
+        const slot = view.next.slots[index];
+        if (select && slot && select.value !== (slot.id || '')) select.value = slot.id || '';
+      }
+    }
+    if (doc.activeElement !== nameInput && nameInput.value !== view.next.name) nameInput.value = view.next.name;
+    autoInput.checked = view.autoRefit === true;
+    const presetSignature = (view.presets || []).map((preset) => `${preset.id}:${preset.name}:${preset.selected}`).join('|');
+    if (presetHost.dataset.signature !== presetSignature) {
+      presetHost.dataset.signature = presetSignature;
+      presetHost.replaceChildren();
+      for (const preset of view.presets || []) {
+        const button = element(doc, 'button', '');
+        button.type = 'button';
+        button.textContent = preset.selected ? `${preset.name} selected` : preset.name;
+        button.setAttribute('aria-pressed', preset.selected ? 'true' : 'false');
+        button.addEventListener('click', () => {
+          if (onEditorCommand) onEditorCommand('select', { id: preset.id });
+        });
+        presetHost.append(button);
+      }
+    }
+    showEditorIssue(view.issue);
+  }
+
+  function submitEdit() {
+    if (!onEditorCommand || !editorViewModel) return;
+    onEditorCommand('edit', draftFromControls());
+  }
+
+  suitSelect.addEventListener('change', () => submitEdit());
+  packSelect.addEventListener('change', () => submitEdit());
+  nameInput.addEventListener('change', () => submitEdit());
+  autoInput.addEventListener('change', () => {
+    if (onEditorCommand) onEditorCommand('autoRefit', { value: autoInput.checked === true });
+  });
+  createButton.addEventListener('click', () => { if (onEditorCommand) onEditorCommand('create', {}); });
+  duplicateButton.addEventListener('click', () => { if (onEditorCommand) onEditorCommand('duplicate', {}); });
+  deleteButton.addEventListener('click', () => {
+    if (onEditorCommand && editorViewModel) onEditorCommand('delete', { id: editorViewModel.selectedId });
+  });
+  resetButton.addEventListener('click', () => { if (onEditorCommand) onEditorCommand('reset', {}); });
+  closeButton.addEventListener('click', (event) => {
+    if (onEditorClose) onEditorClose(event);
+  });
+  panel.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      if (event.stopPropagation) event.stopPropagation();
+      if (onEditorClose) onEditorClose(event);
+      return;
+    }
+    if (event.key !== 'Tab' || !panel.querySelectorAll) return;
+    const items = [...panel.querySelectorAll('button, input, select, textarea')].filter((node) => node.hidden !== true && node.disabled !== true);
+    if (!items.length) return;
+    const first = items[0];
+    const last = items[items.length - 1];
+    const inside = items.includes(doc.activeElement);
+    const atStart = doc.activeElement === first;
+    const atEnd = doc.activeElement === last;
+    if (!inside || (event.shiftKey && atStart) || (!event.shiftKey && atEnd)) {
+      event.preventDefault();
+      (event.shiftKey ? last : first).focus();
+    }
+  });
+
+  function openEditor(view) {
+    focusReturn = doc.activeElement && doc.activeElement !== doc.body ? doc.activeElement : null;
+    paintEditor(view);
+    editor.hidden = false;
+    const first = panel.querySelector ? panel.querySelector('select, input, button') : null;
+    if (first && first.focus) first.focus();
+    else if (panel.focus) panel.focus();
+  }
+
+  function closeEditor() {
+    editor.hidden = true;
+    const back = focusReturn;
+    focusReturn = null;
+    if (back && back.focus) back.focus();
+  }
+
+  let resultFocused = false;
+  const nodes = {
+    clockGroup: clockGroup.root,
+    clockValue,
+    hits,
+    objective: objective.root,
+    carrier,
+    instruction,
+    resources: resources.root,
+    suitValue,
+    speedValue,
+    speedUnit,
+    motion,
+    hpValue: hp.value,
+    hpTrack: hpMeter.track,
+    hpFill: hpMeter.fill,
+    critical,
+    energyValue: energy.value,
+    energyTrack: energyMeter.track,
+    energyFill: energyMeter.fill,
+    low,
+    pack,
+    selectedName,
+    readiness,
+    resourceValue: resourceValueNode,
+    resourceKind,
+    slots,
+    medkit,
+    objectiveNote: objectiveNote.root,
+    objectiveNoteText: objectiveNote.texts[0],
+    localResults: localResults.root,
+    localResultText: localResults.texts,
+    refusal: refusal.root,
+    refusalText: refusal.texts[0],
+    recoveryText: refusal.texts[1],
+    marker,
+    markerText,
+    result,
+    resultTitle,
+    resultTime,
+    resultCause,
+    restart,
+    shieldButton,
+    station: stationGroup.root,
+    stationLine,
+    supplyName: supplyMeterNode.name,
+    supplyFill: supplyMeterNode.fill,
+    supplyTrack: supplyMeterNode.track,
+    refitName: refitMeterNode.name,
+    refitFill: refitMeterNode.fill,
+    refitTrack: refitMeterNode.track,
+    repairName: repairMeterNode.name,
+    repairFill: repairMeterNode.fill,
+    repairTrack: repairMeterNode.track,
+    editor,
+    editorPanel: panel,
+  };
+
+  function render(view, frame = {}) {
+    const projected = projectHud(view, frame);
+    writeCssVar(doc, '--hud-bottom-reserve', `${projected.bottomReserve}px`);
+    writeCssVar(doc, '--hud-clock-top', `${projected.clockTop}px`);
+    writeCssVar(doc, '--hud-clock-width', `${projected.clockWidth}px`);
+    writeCssVar(doc, '--hud-objective-top', `${projected.objectiveTop}px`);
+    writeCssVar(doc, '--hud-objective-width', `${projected.objectiveWidth}px`);
+    writeCssVar(doc, '--hud-corner-objective-left', `${projected.objectiveLeft}px`);
+    writeCssVar(doc, '--hud-compact-resource', `${projected.compactResource}px`);
+    writeCssVar(doc, '--hud-stack-gap', `${projected.stackGap}px`);
+    writeCssVar(doc, '--hud-notice-top', `${projected.noticeTop}px`);
+    writeCssVar(doc, '--hud-corner-resource-top', `${projected.resourceTop}px`);
+    writeCssVar(doc, '--hud-corner-resource-left', `${projected.resourceLeft}px`);
+    writeCssVar(doc, '--hud-corner-resource-width', `${projected.resourceWidth}px`);
+    writeCssVar(doc, '--hud-corner-equipment-top', `${projected.equipmentTop}px`);
+    writeCssVar(doc, '--hud-corner-equipment-left', `${projected.equipmentLeft}px`);
+    writeCssVar(doc, '--hud-corner-equipment-width', `${projected.equipmentWidth}px`);
+    writeCssVar(doc, '--hud-corner-equipment-height', `${projected.equipmentBlock}px`);
+    writeCssVar(doc, '--hud-slot-size', `${projected.slotFontSize}px`);
+    writeCssVar(doc, '--hud-name-cap', `${projected.nameCap}px`);
+    writeCssVar(doc, '--hud-resource-width', `${projected.resourceWidth}px`);
+    writeCssVar(doc, '--hud-equipment-width', `${projected.equipmentWidth}px`);
+    const pin = projected.corner;
+    writeStyle(nodes.resources, 'top', pin ? `${projected.resourceTop}px` : '');
+    writeStyle(nodes.resources, 'left', pin ? `${projected.resourceLeft}px` : '');
+    writeStyle(nodes.resources, 'width', pin ? `${projected.resourceWidth}px` : '');
+    writeStyle(nodes.resources, 'height', pin ? `${projected.compactResource}px` : '');
+    writeStyle(nodes.resources, 'right', pin ? 'auto' : '');
+    writeStyle(nodes.resources, 'bottom', pin ? 'auto' : '');
+    writeStyle(equipment.root, 'top', pin ? `${projected.equipmentTop}px` : '');
+    writeStyle(equipment.root, 'left', pin ? `${projected.equipmentLeft}px` : '');
+    writeStyle(equipment.root, 'width', pin ? `${projected.equipmentWidth}px` : '');
+    writeStyle(equipment.root, 'height', pin ? `${projected.equipmentBlock}px` : '');
+    writeStyle(equipment.root, 'right', pin ? 'auto' : '');
+    writeStyle(equipment.root, 'bottom', pin ? 'auto' : '');
+    writeStyle(objective.root, 'top', pin ? `${projected.objectiveTop}px` : '');
+    writeStyle(objective.root, 'left', pin ? `${projected.objectiveLeft}px` : '');
+    writeStyle(objective.root, 'width', pin ? `${projected.objectiveWidth}px` : '');
+    writeStyle(objective.root, 'transform', pin ? 'none' : '');
+    writeClass(doc.body, 'hud-stacked', !projected.sideBySide && !projected.corner);
+    writeClass(doc.body, 'hud-stack-slim', projected.slim);
+    writeClass(doc.body, 'hud-tight', projected.tight);
+    writeClass(doc.body, 'hud-hint-off', projected.hintOff);
+    writeClass(doc.body, 'hud-corner', projected.corner);
+    writeClass(doc.body, 'hud-clock-short', projected.clockShort);
+    writeClass(doc.body, 'hud-corner-split', projected.cornerSplit);
+    writeClass(doc.body, 'hud-title-compact', projected.titleCompact);
+    writeHidden(nodes.clockGroup, projected.exerciseHidden || projected.clockHidden);
+    writeText(nodes.clockValue, projected.clockText);
+    writeText(nodes.hits, projected.hitsText === '—' ? '' : `TARGETS DESTROYED ${projected.hitsText}`);
+    writeHidden(nodes.hits, projected.hitsText === '—');
+    writeHidden(nodes.objective, projected.exerciseHidden || (projected.carrierHidden && projected.instructionHidden));
+    writeHidden(nodes.carrier, projected.carrierHidden);
+    writeText(nodes.carrier, projected.carrierText);
+    writeHidden(nodes.instruction, projected.instructionHidden);
+    writeText(nodes.instruction, projected.instructionText);
+    writeText(nodes.suitValue, projected.suitText);
+    writeHidden(nodes.speedValue, projected.movementHidden);
+    writeText(nodes.speedValue, projected.speedText);
+    writeHidden(nodes.speedUnit, projected.movementHidden);
+    writeHidden(nodes.motion, projected.movementHidden);
+    writeText(nodes.motion, projected.motionText);
+    writeText(nodes.hpValue, projected.hpValue);
+    writeClass(nodes.resources, 'is-critical', projected.critical);
+    writeHidden(nodes.critical, !projected.critical);
+    writeStyle(nodes.hpFill, 'transform', scaleOf(projected.hpKnown ? projected.hpScale : null));
+    writeAttr(nodes.hpTrack, 'aria-valuenow', projected.hpKnown ? projected.hpNow : null);
+    writeAttr(nodes.hpTrack, 'aria-valuemax', projected.hpKnown ? projected.hpMax : null);
+    writeText(nodes.energyValue, projected.energyValue);
+    writeClass(nodes.resources, 'is-low', projected.lowEnergy);
+    writeHidden(nodes.low, !projected.lowEnergy);
+    writeStyle(nodes.energyFill, 'transform', scaleOf(projected.energyKnown ? projected.energyScale : null));
+    writeAttr(nodes.energyTrack, 'aria-valuenow', projected.energyKnown ? projected.energyNow : null);
+    writeAttr(nodes.energyTrack, 'aria-valuemax', projected.energyKnown ? 100 : null);
+    writeText(nodes.pack, projected.packText);
+    writeHidden(nodes.pack, !projected.packText);
+    writeText(nodes.selectedName, projected.selectedName);
+    writeText(nodes.readiness, projected.readiness);
+    writeHidden(nodes.readiness, projected.movementHidden || !projected.readiness);
+    writeText(nodes.resourceValue, projected.resourceValue);
+    writeText(nodes.resourceKind, projected.resourceKind === projected.resourceValue ? '' : projected.resourceKind);
+    syncSlots(nodes.slots, doc, projected.slots, pin ? projected.slotAdvance : 0);
+    writeText(nodes.medkit, projected.medkitCompact ? projected.medkitShort : projected.medkitText);
+    writeHidden(nodes.marker, projected.markerHidden);
+    writeText(nodes.markerText, projected.markerText);
+    writeClass(nodes.marker, 'is-home', projected.markerHome);
+    writeClass(nodes.marker, 'is-enemy', !projected.markerHidden && !projected.markerHome);
+    if (!projected.markerHidden) {
+      writeStyle(nodes.marker, 'left', `${projected.markerLeft}px`);
+      writeStyle(nodes.marker, 'top', `${projected.markerTop}px`);
+    }
+    writeHidden(nodes.result, !projected.resultOpen);
+    writeText(nodes.resultTitle, projected.resultTitle);
+    writeText(nodes.resultTime, projected.resultTime);
+    writeHidden(nodes.resultCause, projected.resultCauseHidden);
+    writeText(nodes.resultCause, projected.resultCause);
+    writeText(nodes.restart, projected.restartLabel);
+    if (projected.resultOpen && !resultFocused && nodes.restart.focus) {
+      resultFocused = true;
+      nodes.restart.focus();
+    }
+    if (!projected.resultOpen) resultFocused = false;
+    if (nodes.shieldButton) writeAttr(nodes.shieldButton, 'aria-pressed', projected.shieldPressed ? 'true' : 'false');
+    placeNote(nodes.objectiveNote, projected.objectiveNote, projected.noteObjective.length > 0);
+    writeText(nodes.objectiveNoteText, projected.noteObjective[0] || '');
+    placeNote(nodes.localResults, projected.localResults, projected.noteLocal.some((line) => line));
+    writeText(nodes.localResultText[0], projected.noteLocal[0] || '');
+    writeText(nodes.localResultText[1], projected.noteLocal[1] || '');
+    writeHidden(nodes.localResultText[1], !projected.noteLocal[1]);
+    const refusalShown = projected.noteRefusal.some((line) => line) || projected.noteRecovery.some((line) => line);
+    placeNote(nodes.refusal, projected.refusal, refusalShown);
+    writeText(nodes.refusalText, projected.noteRefusal[0] || '');
+    writeHidden(nodes.refusalText, !projected.noteRefusal[0]);
+    writeText(nodes.recoveryText, projected.noteRecovery[0] || '');
+    writeHidden(nodes.recoveryText, !projected.noteRecovery[0]);
+    writeHidden(nodes.station, projected.stationHidden);
+    writeClass(nodes.station, 'is-compact', projected.stationCompact);
+    writeText(nodes.stationLine, projected.stationLine);
+    const meterLabel = projected.stationCompact ? '' : null;
+    writeText(nodes.supplyName, meterLabel == null ? 'Supply' : '');
+    writeText(nodes.refitName, meterLabel == null ? 'Refit' : '');
+    writeText(nodes.repairName, meterLabel == null ? 'Repair' : '');
+    writeStyle(nodes.supplyFill, 'transform', scaleOf(projected.stationHidden ? null : projected.supplyScale));
+    writeStyle(nodes.refitFill, 'transform', scaleOf(projected.stationHidden ? null : projected.refitScale));
+    writeStyle(nodes.repairFill, 'transform', scaleOf(projected.stationHidden ? null : projected.repairScale));
+    const meterNow = (scale) => (projected.stationHidden ? null : Math.round(scale * 100));
+    const meterText = (text) => (projected.stationHidden || !text ? null : text);
+    writeAttr(nodes.supplyTrack, 'aria-valuemax', projected.stationHidden ? null : 100);
+    writeAttr(nodes.supplyTrack, 'aria-valuenow', meterNow(projected.supplyScale));
+    writeAttr(nodes.supplyTrack, 'aria-valuetext', meterText(projected.supplyText));
+    writeAttr(nodes.refitTrack, 'aria-valuemax', projected.stationHidden ? null : 100);
+    writeAttr(nodes.refitTrack, 'aria-valuenow', meterNow(projected.refitScale));
+    writeAttr(nodes.refitTrack, 'aria-valuetext', meterText(projected.refitText));
+    writeAttr(nodes.repairTrack, 'aria-valuemax', projected.stationHidden ? null : 100);
+    writeAttr(nodes.repairTrack, 'aria-valuenow', meterNow(projected.repairScale));
+    writeAttr(nodes.repairTrack, 'aria-valuetext', meterText(projected.repairText));
+    if (!projected.stationHidden) {
+      writeStyle(nodes.station, 'left', `${projected.stationLeft}px`);
+      writeStyle(nodes.station, 'top', `${projected.stationTop}px`);
+      writeStyle(nodes.station, 'width', `${projected.stationWidth}px`);
+      writeStyle(nodes.station, 'height', `${projected.stationHeight}px`);
+    }
+    if (projected.coarse) pinTouchControls(doc, projected);
+    const refitButton = doc.getElementById('touch-refit');
+    writeHidden(refitButton, !projected.coarse || projected.stationHidden);
+    return projected;
+  }
+
+  function pinBox(node, rect) {
+    if (!node || !rect) return;
+    writeStyle(node, 'left', `${rect.x}px`);
+    writeStyle(node, 'top', `${rect.y}px`);
+    writeStyle(node, 'width', `${rect.width}px`);
+    writeStyle(node, 'height', `${rect.height}px`);
+    writeStyle(node, 'right', 'auto');
+    writeStyle(node, 'bottom', 'auto');
+  }
+
+  function pinTouchControls(doc, projected) {
+    pinBox(doc.getElementById('move-pad'), projected.joystickRect);
+    for (const button of projected.touchButtons || []) pinBox(doc.getElementById(button.id), button);
+    pinBox(doc.getElementById('touch-refit'), projected.refitButton);
+  }
+
+  function placeNote(node, rect, shown) {
+    writeHidden(node, !shown);
+    if (!shown || !rect) return;
+    writeStyle(node, 'left', `${rect.x}px`);
+    writeStyle(node, 'top', `${rect.y}px`);
+    writeStyle(node, 'width', `${rect.width}px`);
+    writeStyle(node, 'height', `${rect.height}px`);
+  }
+
+  return {
+    render,
+    nodes,
+    project: projectHud,
+    openEditor,
+    closeEditor,
+    syncEditor: paintEditor,
+  };
+}

@@ -11,32 +11,23 @@
 <body>
 <main id="game" aria-label="Relay Valley game">
   <canvas id="world" aria-label="First person view of Relay Valley"></canvas>
-  <div id="vignette" aria-hidden="true"></div>
   <header id="topbar">
     <div class="wordmark">THE LONG FEUD<span>RELAY VALLEY / MOVEMENT PROTOTYPE</span></div>
     <button id="pause-button" class="quiet-button" aria-label="Pause and open controls">Menu <kbd>Esc</kbd></button>
+    <button id="open-settings" class="quiet-button" type="button" aria-haspopup="dialog" aria-controls="hud-settings-panel">Settings</button>
   </header>
-  <section id="objective" aria-label="Current objective">
-    <span class="eyebrow">FIELD EXERCISE</span>
-    <strong id="objective-title">Recover the enemy standard</strong>
-    <span id="objective-distance">Enemy outpost · 1,800 m</span>
-  </section>
-  <div id="objective-marker" aria-hidden="true"><span class="marker-diamond"></span><span id="marker-label">STANDARD</span></div>
+  <div id="hud" aria-label="Exercise status"></div>
   <div id="crosshair" aria-hidden="true"><span></span><span></span><i id="spread-cone" hidden></i></div>
   <div id="hit-flash" aria-hidden="true">×</div>
-  <div id="notice" role="status" aria-live="polite"></div>
+  <!-- Moved into #hud by main.js after ui/hud.js builds the mount. -->
   <div id="boundary-warning" hidden>
     <strong id="boundary-message" role="status" aria-live="polite">Return to the mission area</strong>
     <span id="boundary-time" aria-hidden="true">6.0</span>
   </div>
-  <section id="telemetry" aria-label="Suit telemetry">
-    <div class="speed-block"><span id="speed">0</span><span class="unit">KM/H</span><span id="motion-state">STANDING BY</span></div>
-    <div class="vitals"><div class="energy-block"><div class="energy-label"><span>HEALTH</span><span id="hp-value">100 / 100</span></div><div id="hp-track" class="energy-track" role="progressbar" aria-label="Health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><div id="hp-bar"></div></div></div><div class="energy-block"><div class="energy-label"><span>JET ENERGY</span><span id="energy-value">100%</span></div><div id="energy-track" class="energy-track" role="progressbar" aria-label="Jet energy" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><div id="energy-bar"></div></div><span id="shield-state">Energy pack</span></div><div class="resource-row" aria-label="Selected item and medkit"><span id="weapon-label">DISC <strong id="weapon-ammo">15</strong></span><span>MEDKIT <strong id="medkit-count">1</strong><span id="medkit-progress"></span></span></div><div id="slot-strip" role="list" aria-label="Held items"><span role="listitem" aria-current="true">1</span><span role="listitem">2</span><span role="listitem">3</span><span role="listitem" data-empty="true">–</span><span role="listitem" data-empty="true">–</span></div><span class="suit-label" id="suit-label">LIGHT / PATHFINDER</span><span class="pack-label" id="pack-label">PACK · ENERGY</span></div>
-  </section>
-  <section id="run-stats" aria-label="Exercise results"><div><span>RUN TIME</span><strong id="run-time">00:00.0</strong></div><div><span>TARGETS DESTROYED</span><strong id="hit-count">0</strong></div></section>
-  <div id="desktop-hint"><kbd>WASD</kbd> Move <kbd>Space</kbd> Ski <kbd>RMB / E</kbd> Jets <kbd>LMB</kbd> Fire <kbd>1–5</kbd> Weapon <kbd>Q</kbd> Shield <kbd>H</kbd> Medkit <kbd>R</kbd> Reset <span class="equipment-legend"><kbd>G</kbd> Grenade <kbd>M</kbd> Mine <kbd>B</kbd> Beacon <kbd>F</kbd> Station or beacon</span></div>
+  <div id="desktop-hint"><kbd>WASD</kbd> Move <kbd>Space</kbd> Ski <kbd>RMB / E</kbd> Jets <kbd>LMB</kbd> Fire <kbd>1–5</kbd> Weapon <kbd>Q</kbd> Shield <kbd>H</kbd> Medkit <kbd>G</kbd> Grenade <kbd>M</kbd> Mine <kbd>B</kbd> Beacon <kbd>F</kbd> Refit / beacon <kbd>I</kbd> Loadout <kbd>R</kbd> Reset</div>
   <!-- equipment-view: start -->
   <p id="dev-loadout-notice" hidden></p>
+  <!-- #gear-readout and #gear-charge are moved into #hud by main.js. -->
   <div id="gear-readout" aria-live="polite">
     <p id="gear-counts"><span id="gear-gren">GREN 0</span> · <span id="gear-mine">MINE 0</span> · <span id="gear-beacon">BCN 0</span></p>
     <p id="gear-status" hidden></p>
@@ -50,7 +41,7 @@
   <!-- equipment-view: end -->
   <div id="touch-controls" aria-label="Touch controls">
     <div id="move-pad" role="group" aria-label="Movement joystick"><span id="move-knob"></span><span class="pad-label">MOVE</span></div>
-    <div class="touch-actions"><button id="touch-ski" aria-pressed="false">Ski</button><button id="touch-jet">Jets</button><button id="touch-fire">Fire</button><button id="touch-cycle" type="button">Next</button><button id="touch-shield" type="button" aria-pressed="false">Shield</button><button id="touch-medkit" type="button">Medkit</button></div>
+    <div class="touch-actions"><button id="touch-ski" aria-pressed="false">Ski</button><button id="touch-jet">Jets</button><button id="touch-fire">Fire</button><button id="touch-cycle" type="button">Next</button><button id="touch-shield" type="button" aria-pressed="false">Shield</button><button id="touch-medkit" type="button">Medkit</button><button id="touch-refit" type="button" hidden>Refit</button></div>
   </div>
   <section id="menu" aria-labelledby="menu-title">
     <img class="menu-art" src="./art/images/01-relay-valley-v1.png" width="1672" height="941" alt="" decoding="async" fetchpriority="high">
@@ -60,8 +51,10 @@
       <p class="intro">Cross Relay Valley, recover the enemy standard, and bring it home.</p>
       <p class="subintro" id="menu-description">Ski the slopes. Pulse your jets over the ridges. Keep enough energy for the journey back.</p>
       <fieldset class="suit-picker"><legend>Choose your suit</legend><div><button data-suit="light" aria-pressed="true"><strong>Light</strong><span>Agile runner</span></button><button data-suit="medium" aria-pressed="false"><strong>Medium</strong><span>Balanced handling</span></button><button data-suit="heavy" aria-pressed="false"><strong>Heavy</strong><span>Weighty momentum</span></button></div></fieldset>
+      <p class="suit-note" id="suit-note">Choosing a suit sets the next preset. It does not start a fresh exercise. A fresh start or Restart applies that preset.</p>
       <button id="start-button" class="primary-button">Enter the valley</button>
       <button id="restart-button" class="quiet-button" hidden>Restart exercise</button>
+      <button id="open-loadout" class="quiet-button" type="button">Loadout</button>
       <div class="sound-controls" aria-label="Sound settings">
         <button id="sound-toggle" class="quiet-button" aria-pressed="true" type="button">Sound on</button>
         <label for="sound-volume">Volume <output id="sound-volume-value" for="sound-volume">60%</output></label>
@@ -69,14 +62,14 @@
       </div>
       <a class="quiet-button" data-site-link href="./audio/">Listen to the sound pack</a>
       <p id="sound-status" role="status" aria-live="polite"></p>
-      <div class="control-grid" id="control-grid"><span><kbd>W A S D</kbd> Move / release Ski to walk</span><span><kbd>Mouse</kbd> Look and aim</span><span><kbd>Space</kbd> Jump / hold to ski</span><span><kbd>RMB / E</kbd> Hold for jets</span><span><kbd>LMB</kbd> Fire the selected item</span><span><kbd>1 2 3 4 5</kbd> Select that weapon slot</span><span><kbd>Wheel</kbd> Cycle the equipped weapon</span><span><kbd>Q</kbd> Toggle the shield pack</span><span><kbd>H</kbd> Use medkit</span><span><kbd>R</kbd> Restart the exercise</span><span><!-- equipment-view legend --><kbd>G</kbd> Hold, release to throw</span><span><kbd>M</kbd> Place a mine</span><span><kbd>B</kbd> Place a beacon</span><span><kbd>F</kbd> Station, or remove a beacon</span></div>
+      <div class="control-grid" id="control-grid"><span><kbd>W A S D</kbd> Move / release Ski to walk</span><span><kbd>Mouse</kbd> Look and aim</span><span><kbd>Space</kbd> Jump / hold to ski</span><span><kbd>RMB / E</kbd> Hold for jets</span><span><kbd>LMB</kbd> Fire the selected item</span><span><kbd>1 2 3 4 5</kbd> Select that weapon slot</span><span><kbd>Wheel</kbd> Cycle the equipped weapon</span><span><kbd>Q</kbd> Toggle the shield pack</span><span><kbd>H</kbd> Use medkit</span><span><kbd>G</kbd> Hold, release to throw a grenade</span><span><kbd>M</kbd> Place a mine</span><span><kbd>B</kbd> Place a beacon</span><span><kbd>F</kbd> Refit at a friendly station, or remove an aimed beacon</span><span><kbd>I</kbd> Open the loadout editor</span><span><kbd>R</kbd> Restart the exercise</span></div>
       <p id="touch-instructions">Touch: left pad to move, drag the scene to look. Toggle Ski, hold Jets, tap Fire, tap Next to cycle weapons, tap Shield, and tap Medkit.</p>
       <details class="equipment-study">
         <summary>Pressure armour · view the suit concept</summary>
         <img src="./art/images/05-three-suits-v1.png" width="1672" height="941" loading="lazy" decoding="async" alt="Light, medium and heavy pressure armour share pale protective shells, flexible dark joints and compact jet units.">
         <p>Concept equipment study. Suit choice changes health, weight and jet handling. These full-body models are planned assets.</p>
       </details>
-      <p class="prototype-note">Solo movement and flag-return prototype. A disc, grenade or mortar fired into the ground spends health and throws you outward. Keys 1 to 5 select the equipped weapon. Choose a suit in this menu; restart applies that suit's default loadout. Repair and medical tools can be selected, and using them is not in this build. Skiing is a tunable approximation. Multiplayer comes later.</p>
+      <p class="prototype-note">Solo movement and flag-return prototype. A disc, grenade or mortar fired into the ground spends health and throws you outward. Keys 1 to 5 select the equipped weapon. Choosing a suit in this menu sets the next preset and does not start a fresh exercise. A fresh start or Restart applies that preset. Repair and medical tools spend suit energy on a valid target. Skiing is a tunable approximation. Multiplayer comes later.</p>
       <nav data-site-nav class="project-links" aria-label="Explore The Long Feud">
         <a data-site-link href="./lore/">Lore guide</a>
         <a data-site-link href="./art/">Concept art</a>
@@ -90,6 +83,48 @@
       <nav data-site-nav aria-label="Landscape reference"><a data-site-link href="./art/#relay-valley">View the landscape study</a></nav>
     </aside>
   </section>
+  <div id="hud-settings" hidden>
+    <div id="hud-settings-panel" role="dialog" aria-modal="true" aria-labelledby="hud-settings-title">
+      <h2 id="hud-settings-title">Settings</h2>
+      <div class="hud-settings-group">
+        <label for="hud-scale">HUD scale <output id="hud-scale-value" for="hud-scale">100%</output></label>
+        <input id="hud-scale" type="range" min="94" max="100" step="1" value="100">
+        <label for="hud-text">Text size <output id="hud-text-value" for="hud-text">100%</output></label>
+        <input id="hud-text" type="range" min="85" max="100" step="1" value="100">
+        <label for="hud-safe">Safe-area inset <output id="hud-safe-value" for="hud-safe">0 px</output></label>
+        <input id="hud-safe" type="range" min="0" max="12" step="1" value="0">
+        <label for="hud-opacity">HUD background opacity <output id="hud-opacity-value" for="hud-opacity">18%</output></label>
+        <input id="hud-opacity" type="range" min="0" max="60" step="1" value="18">
+      </div>
+      <div class="hud-settings-group">
+        <label for="hud-palette">Palette</label>
+        <select id="hud-palette">
+          <option value="field">Field</option>
+          <option value="night">Night</option>
+          <option value="high">High contrast</option>
+        </select>
+        <label for="hud-reticle">Reticle</label>
+        <select id="hud-reticle">
+          <option value="cross">Cross</option>
+          <option value="dot">Dot</option>
+          <option value="chevron">Chevron</option>
+        </select>
+      </div>
+      <div class="hud-settings-group">
+        <label class="hud-settings-check" for="hud-reduced-motion"><input id="hud-reduced-motion" type="checkbox"> Reduced motion</label>
+        <label class="hud-settings-check" for="hud-reduced-flash"><input id="hud-reduced-flash" type="checkbox"> Reduced flash</label>
+      </div>
+      <div class="hud-settings-group">
+        <button id="settings-sound-toggle" class="quiet-button" type="button" aria-pressed="true">Sound on</button>
+        <label for="settings-volume">Volume <output id="settings-volume-value" for="settings-volume">60%</output></label>
+        <input id="settings-volume" type="range" min="0" max="100" step="5" value="60" aria-label="Sound volume">
+      </div>
+      <div class="hud-settings-actions">
+        <button id="settings-back" type="button">Back</button>
+        <button id="settings-reset" type="button">Reset defaults</button>
+      </div>
+    </div>
+  </div>
   <section id="failure" role="alert" hidden>
     <div class="failure-card">
       <span class="eyebrow">THE LONG FEUD · RELAY VALLEY</span>

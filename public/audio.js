@@ -98,6 +98,35 @@ export function movementAudioTargets(player, ski, normal = { x: 0, y: 1, z: 0 },
   };
 }
 
+/** Objective assets only. Firing, impact and movement stay on their own paths. */
+export function objectiveCueAsset(cue) {
+  if (!cue) return null;
+  if (cue.type === 'flag.local_pickup') return { id: 'flag-pickup', gain: .65 };
+  if (cue.type === 'exercise.complete') return { id: 'flag-capture', gain: .7 };
+  return null;
+}
+
+/** One play per event id. A second claim for the same id returns null. */
+export function claimObjectiveCue(seen, cue) {
+  const asset = objectiveCueAsset(cue);
+  if (!asset || !cue || cue.id == null) return null;
+  if (seen.has(cue.id)) return null;
+  seen.add(cue.id);
+  return asset;
+}
+
+/** Muted playback returns no cues. `seen` records ids that actually play. */
+export function audibleObjectiveCues(cues, options = {}) {
+  if (options.enabled === false) return [];
+  const seen = options.seen || new Set();
+  const played = [];
+  for (const cue of cues || []) {
+    const asset = claimObjectiveCue(seen, cue);
+    if (asset) played.push({ id: asset.id, gain: asset.gain, eventId: cue.id });
+  }
+  return played;
+}
+
 /** Incoming speed perpendicular to a landing surface; horizontal slope impacts count. */
 export function landingAudioGain(velocity, normal) {
   const normalLength = Math.hypot(normal.x, normal.y, normal.z) || 1;
@@ -203,8 +232,7 @@ export function routeGameEvent(event, player = { id: 'player', position: { x: 0,
     add(play('rifle-shot', 'weapons', .6, { budget: 'weapon-heavy', cooldownKey: 'shot:laserRifle', cooldownSeconds: .4 }));
   }
 
-  if (type === 'pickup') add(play('flag-pickup', 'objectives', .65, { priority: 2, budget: 'objectives' }));
-  if (type === 'complete') add(play('flag-capture', 'objectives', .7, { priority: 2, budget: 'objectives' }));
+  // Flag pickup and capture play once from present() via the presentation log, not here.
 
   const practiceHit = type === 'damage_applied' && event.kind === 'practice' && event.hpDamage > 0;
   const worldImpact = type === 'impact' || type === 'hit';
@@ -374,6 +402,7 @@ export function createGameAudio({ onStatus = () => {} } = {}) {
   const gate = createCueGate();
   const buses = {}, buffers = new Map(), loops = new Map(), voices = new Set();
   const equipmentLoops = new Map();
+  const playedObjectiveIds = new Set();
   const report = () => onStatus({
     ...settings, status, loaded: buffers.size, total: Object.keys(AUDIO_ASSETS).length,
     finderSlot: MUSIC_SLOTS['laser-finder-haddaway-cue'].status,
@@ -601,6 +630,13 @@ export function createGameAudio({ onStatus = () => {} } = {}) {
     previous = { jetting: Boolean(player.jetting) };
   }
 
+  function present(cues) {
+    if (!ready()) return [];
+    const played = audibleObjectiveCues(cues, { seen: playedObjectiveIds });
+    for (const asset of played) makeVoice(asset.id, 'objectives', asset.gain, false, 0, 2, { budget: 'objectives' });
+    return played;
+  }
+
   function landing(incomingVelocity, contactNormal) {
     if (!ready()) return;
     const gain = landingAudioGain(incomingVelocity, contactNormal), now = context.currentTime;
@@ -612,10 +648,27 @@ export function createGameAudio({ onStatus = () => {} } = {}) {
 
   report();
   return {
-    unlock, event, update, landing,
+    unlock, event, update, landing, present,
     start() { active = true; previous = null; gate.resume(); return unlock(); },
     pause() { active = false; gate.pause(); silence(); },
-    reset() { gate.reset(); silence(); },
+    /**
+     * Stop held loops once per exclusive transition: movement loops and the
+     * equipment loops (drain beam) whose held fire the transition also clears.
+     * One-shot voices stay so a capture cue started on the completion frame can finish.
+     * pause() still silences everything, for hide and page teardown.
+     */
+    stopLoops() {
+      if (context) {
+        for (const voice of loops.values()) stopVoice(voice);
+        for (const voice of equipmentLoops.values()) stopVoice(voice, .03);
+      }
+      loops.clear();
+      equipmentLoops.clear();
+      previous = null;
+      lastJetEdge = -Infinity;
+      active = false;
+    },
+    reset() { gate.reset(); silence(); playedObjectiveIds.clear(); },
     setEnabled(value) {
       settings.enabled = Boolean(value);
       if (!settings.enabled) { gate.mute(); silence(); }

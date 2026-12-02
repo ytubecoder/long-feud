@@ -1,4 +1,7 @@
 /** Browser input layer. Physics consumes immutable samples at fixed ticks. */
+import { bindingHas, browserShortcut, createBindingMap, createController, focusOwnsGameplay } from './ui/controller.js';
+
+const LOCK_NOTICE = 'Mouse capture unavailable. Drag the scene to look; use E for jets.';
 
 /** Rising-edge latch. A frame that never samples leaves `pending` set. */
 export function armEdge(latch) {
@@ -13,136 +16,429 @@ export function consumeEdge(latch) {
   return pressed;
 }
 
-export function createInput(canvas, callbacks = {}) {
+export function createInput(canvas, callbacks = {}, options = {}) {
+  const root = globalThis;
+  const doc = root.document;
+  const win = root.window || root;
+  const bindings = options.bindings || createBindingMap();
+  const controller = options.controller || createController('menu');
   const keys = new Set();
+  const suppressed = new Set();
   const state = { active: false, yaw: -Math.PI / 2, pitch: -0.035, forward: 0, right: 0, ski: false, jet: false, fire: false };
   let jumpPending = false, medkitPending = false, rightMouse = false, leftMouse = false, wasLocked = false;
   const fireLatch = { pending: false };
-  let movePointer=null;
+  let movePointer = null;
   let drag = null, touchMove = { forward: 0, right: 0 }, touchJet = false, touchSki = false, touchFire = false;
-  let slotPending = 0, cyclePending = 0, shieldPending = false;
+  let slotPending = 0, cyclePending = 0, shieldPending = false, refitPending = false;
   let grenadePressPending = false, grenadeReleasePending = false, grenadeTracking = false;
-  let minePressPending = false, beaconPressPending = false, refitPressPending = false;
-  const coarse = matchMedia('(pointer: coarse)').matches;
-  const knob = document.querySelector('#move-knob');
-  const skiButton = document.querySelector('#touch-ski');
+  let minePressPending = false, beaconPressPending = false;
+  let consumePointerId = null;
+  let activePointerId = null;
+  const coarse = root.matchMedia('(pointer: coarse)').matches;
+  const knob = doc.querySelector('#move-knob');
+  const skiButton = doc.querySelector('#touch-ski');
+
   function orient(dx, dy) {
     state.yaw -= dx * .0022;
     state.pitch = Math.max(-1.45, Math.min(1.45, state.pitch - dy * .0022));
   }
-  function clear() {
-    keys.clear(); rightMouse = leftMouse = touchJet = touchFire = touchSki = false; jumpPending = medkitPending = false; fireLatch.pending = false; drag = null; movePointer = null;
-    slotPending = 0; cyclePending = 0; shieldPending = false;
-    grenadePressPending = false; grenadeReleasePending = false; grenadeTracking = false;
-    minePressPending = false; beaconPressPending = false; refitPressPending = false;
-    touchMove = {forward: 0, right: 0}; state.forward = state.right = 0; state.ski = state.jet = state.fire = false;
-    knob.style.transform = ''; skiButton.setAttribute('aria-pressed', 'false');
+
+  function clearPointerHold() {
+    rightMouse = leftMouse = false;
+    drag = null;
+    touchJet = touchFire = false;
   }
-  function pause() {
-    state.active = false; clear();
-    if (document.pointerLockElement === canvas) document.exitPointerLock();
+
+  function clearHeld() {
+    for (const code of keys) suppressed.add(code);
+    keys.clear();
+    clearPointerHold();
+    touchSki = false;
+    jumpPending = medkitPending = false;
+    movePointer = null;
+    slotPending = 0;
+    cyclePending = 0;
+    shieldPending = false;
+    refitPending = false;
+    fireLatch.pending = false;
+    grenadePressPending = grenadeReleasePending = grenadeTracking = false;
+    minePressPending = beaconPressPending = false;
+    touchMove = { forward: 0, right: 0 };
+    state.forward = state.right = 0;
+    state.ski = state.jet = state.fire = false;
+    if (knob) knob.style.transform = '';
+    if (skiButton) skiButton.setAttribute('aria-pressed', 'false');
   }
-  async function start() {
-    clear(); state.active = true;
+
+  function releaseLock() {
+    if (doc.pointerLockElement === canvas && doc.exitPointerLock) doc.exitPointerLock();
+  }
+
+  /**
+   * Mode is committed inside request() before this releases pointer lock,
+   * so the lock callback cannot open the menu a second time.
+   */
+  function enterExclusive(next) {
+    const effect = controller.request(next);
+    if (!effect.accepted || !effect.changed) return effect;
+    if (effect.clearInput) clearHeld();
+    state.active = false;
+    if (effect.releasePointerLock) releaseLock();
+    if (effect.stopLoops) callbacks.onStopLoops?.(effect);
+    if (next === 'menu') callbacks.onPause?.(effect);
+    if (next === 'editor') callbacks.onEditor?.(effect);
+    return effect;
+  }
+
+  function rememberPointer(event) {
+    if (event && event.pointerId != null) activePointerId = event.pointerId;
+  }
+
+  function armConsume(event) {
+    const id = event && event.pointerId != null ? event.pointerId : activePointerId;
+    if (id == null) return;
+    consumePointerId = id;
+  }
+
+  function start(event) {
+    const effect = controller.request('gameplay');
+    clearHeld();
+    state.active = true;
+    if (effect.consumeClick) armConsume(event);
     if (!coarse && canvas.requestPointerLock) {
-      try { await canvas.requestPointerLock(); }
-      catch { callbacks.onNotice?.('Mouse capture unavailable. Drag the scene to look; use E for jets.'); }
+      return Promise.resolve(canvas.requestPointerLock()).catch(() => {
+        clearPointerHold();
+        callbacks.onNotice?.(LOCK_NOTICE);
+      });
     }
+    return Promise.resolve();
   }
-  document.addEventListener('pointerlockchange', () => {
-    const locked = document.pointerLockElement === canvas;
-    if (wasLocked && !locked && state.active) { pause(); callbacks.onPause?.(); }
+
+  function pause() {
+    return enterExclusive('menu');
+  }
+
+  doc.addEventListener('pointerlockchange', () => {
+    const locked = doc.pointerLockElement === canvas;
+    const was = wasLocked;
     wasLocked = locked;
+    if (was && !locked && controller.mode() === 'gameplay') enterExclusive('menu');
   });
-  document.addEventListener('pointerlockerror', () => callbacks.onNotice?.('Mouse capture unavailable. Drag the scene to look; use E for jets.'));
-  document.addEventListener('mousemove', e => {
-    if (state.active && document.pointerLockElement === canvas) orient(e.movementX, e.movementY);
+  doc.addEventListener('pointerlockerror', () => {
+    clearPointerHold();
+    callbacks.onNotice?.(LOCK_NOTICE);
   });
-  canvas.addEventListener('pointerdown', e => {
-    if (!state.active) return;
-    if (e.pointerType === 'touch' || document.pointerLockElement !== canvas) {
-      drag = {id:e.pointerId,x:e.clientX,y:e.clientY}; canvas.setPointerCapture?.(e.pointerId);
+  doc.addEventListener('mousemove', (event) => {
+    if (state.active && controller.mode() === 'gameplay' && doc.pointerLockElement === canvas) orient(event.movementX, event.movementY);
+  });
+
+  function onCanvasPointerDown(event) {
+    if (!state.active || controller.mode() !== 'gameplay') return;
+    if (consumePointerId != null && event.pointerId === consumePointerId) {
+      consumePointerId = null;
+      return;
     }
-    if (e.pointerType !== 'touch') {
-      if (e.button === 0) {
+    if (event.pointerType === 'touch' || doc.pointerLockElement !== canvas) {
+      drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
+      canvas.setPointerCapture?.(event.pointerId);
+    }
+    if (event.pointerType !== 'touch') {
+      if (event.button === 0) {
         if (!leftMouse) armEdge(fireLatch);
         leftMouse = true;
       }
-      if(e.button === 2) rightMouse = true;
+      if (event.button === 2) rightMouse = true;
     }
-  });
-  canvas.addEventListener('pointermove', e => {
-    if(!state.active || !drag || drag.id !== e.pointerId || document.pointerLockElement === canvas) return;
-    orient(e.clientX-drag.x,e.clientY-drag.y); drag.x=e.clientX;drag.y=e.clientY;
-  });
-  function releasePointer(e) {
-    if(e.button===0) leftMouse=false;
-    if(e.button===2) rightMouse=false;
-    if(drag?.id===e.pointerId) drag=null;
   }
-  window.addEventListener('pointerup',releasePointer);
-  window.addEventListener('pointercancel',()=>clear());
-  canvas.addEventListener('contextmenu',e=>e.preventDefault());
-  window.addEventListener('keydown',e=>{
-    if(!state.active){
-      if(e.code==='KeyR'&&!e.repeat){e.preventDefault();callbacks.onReset?.();}
+  canvas.addEventListener('pointerdown', onCanvasPointerDown);
+  canvas.addEventListener('pointermove', (event) => {
+    if (!state.active || controller.mode() !== 'gameplay' || !drag || drag.id !== event.pointerId || doc.pointerLockElement === canvas) return;
+    orient(event.clientX - drag.x, event.clientY - drag.y);
+    drag.x = event.clientX;
+    drag.y = event.clientY;
+  });
+  function releasePointer(event) {
+    if (event.button === 0) leftMouse = false;
+    if (event.button === 2) rightMouse = false;
+    if (drag && drag.id === event.pointerId) drag = null;
+    if (event.pointerId === consumePointerId) consumePointerId = null;
+    if (event.pointerId === activePointerId) activePointerId = null;
+  }
+  win.addEventListener('pointerdown', rememberPointer, true);
+  win.addEventListener('pointerup', releasePointer);
+  win.addEventListener('pointercancel', () => clearHeld());
+  canvas.addEventListener('lostpointercapture', () => clearPointerHold());
+  canvas.addEventListener('contextmenu', (event) => event.preventDefault());
+
+  function onKeyDown(event) {
+    if (browserShortcut(event)) return;
+    if (focusOwnsGameplay(doc.activeElement)) return;
+    if (!state.active || controller.mode() !== 'gameplay') {
+      if (controller.mode() === 'editor') {
+        if (bindingHas(bindings, 'menu', event.code)) {
+          event.preventDefault();
+          callbacks.onEditorClose?.();
+        }
+        return;
+      }
+      if (bindingHas(bindings, 'reset', event.code) && !event.repeat && controller.mode() !== 'gameplay') {
+        event.preventDefault();
+        callbacks.onReset?.();
+      }
       return;
     }
-    if(['KeyW','KeyA','KeyS','KeyD','Space','KeyE','KeyH','KeyQ','KeyR','KeyG','KeyM','KeyB','KeyF','Digit1','Digit2','Digit3','Digit4','Digit5','Escape'].includes(e.code)) e.preventDefault();
-    if(e.code==='Escape'){pause();callbacks.onPause?.();return;}
-    if(e.code==='KeyR'&&!e.repeat){clear();callbacks.onReset?.();return;}
-    if(!e.repeat && /^Digit[1-5]$/.test(e.code)){slotPending=Number(e.code.slice(5));return;}
-    if(e.code==='KeyQ'&&!e.repeat){shieldPending=true;return;}
-    if(e.code==='Space'&&!keys.has('Space')) jumpPending=true;
-    if(e.code==='KeyH'&&!e.repeat) medkitPending=true;
-    if(e.code==='KeyG'&&!e.repeat&&!grenadeTracking) grenadePressPending=true;
-    if(e.code==='KeyG') grenadeTracking=true;
-    if(e.code==='KeyM'&&!e.repeat) minePressPending=true;
-    if(e.code==='KeyB'&&!e.repeat) beaconPressPending=true;
-    if(e.code==='KeyF'&&!e.repeat) refitPressPending=true;
-    keys.add(e.code);
-  });
-  window.addEventListener('keyup', e => {
-    if (e.code === 'KeyG' && grenadeTracking) grenadeReleasePending = true;
-    if (e.code === 'KeyG') grenadeTracking = false;
-    keys.delete(e.code);
-  });
-  function loseFocus(){if(state.active){pause();callbacks.onPause?.();}else clear();}
-  window.addEventListener('blur',loseFocus);
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)loseFocus();});
-  const pad=document.querySelector('#move-pad');
-  function movePad(e){
-    const r=pad.getBoundingClientRect();let x=(e.clientX-r.left-r.width/2)/38,y=(e.clientY-r.top-r.height/2)/38;
-    const m=Math.hypot(x,y);if(m>1){x/=m;y/=m;}
-    touchMove={forward:-y,right:x};knob.style.transform=`translate(${x*30}px,${y*30}px)`;
+    if (suppressed.has(event.code)) return;
+    const gameplayCode = ['move', 'ski', 'jets', 'medkit', 'shield', 'reset', 'weapon', 'menu', 'refit', 'loadout', 'grenade', 'mine', 'beacon'].some((action) => bindingHas(bindings, action, event.code));
+    if (gameplayCode) event.preventDefault();
+    if (bindingHas(bindings, 'menu', event.code)) { enterExclusive('menu'); return; }
+    if (bindingHas(bindings, 'loadout', event.code)) {
+      if (event.repeat) return;
+      callbacks.onLoadout?.();
+      return;
+    }
+    if (bindingHas(bindings, 'reset', event.code)) {
+      if (event.repeat) return;
+      clearHeld();
+      callbacks.onReset?.();
+      return;
+    }
+    if (bindingHas(bindings, 'grenade', event.code)) {
+      // Hold to cook, release to throw. Repeats only keep the hold alive.
+      if (!event.repeat && !grenadeTracking) grenadePressPending = true;
+      grenadeTracking = true;
+      keys.add(event.code);
+      return;
+    }
+    if (event.repeat) return;
+    // One F edge: game.js gives it to station refit when a station claims use, else to beacon removal.
+    if (bindingHas(bindings, 'refit', event.code)) { refitPending = true; return; }
+    if (bindingHas(bindings, 'mine', event.code)) { minePressPending = true; return; }
+    if (bindingHas(bindings, 'beacon', event.code)) { beaconPressPending = true; return; }
+    if (bindingHas(bindings, 'weapon', event.code)) { slotPending = Number(event.code.slice(5)); return; }
+    if (bindingHas(bindings, 'shield', event.code)) { shieldPending = true; return; }
+    if (bindingHas(bindings, 'ski', event.code) && !keys.has(event.code)) jumpPending = true;
+    if (bindingHas(bindings, 'medkit', event.code)) medkitPending = true;
+    keys.add(event.code);
   }
-  pad.addEventListener('pointerdown',e=>{if(!state.active)return;e.preventDefault();movePointer=e.pointerId;pad.setPointerCapture(e.pointerId);movePad(e);});
-  pad.addEventListener('pointermove',e=>{if(e.pointerId===movePointer)movePad(e);});
-  function releasePad(){movePointer=null;touchMove={forward:0,right:0};knob.style.transform='';}
-  pad.addEventListener('pointerup',releasePad);pad.addEventListener('pointercancel',releasePad);pad.addEventListener('lostpointercapture',releasePad);
-  skiButton.addEventListener('click',()=>{if(!state.active)return;touchSki=!touchSki;if(touchSki)jumpPending=true;skiButton.setAttribute('aria-pressed',String(touchSki));});
-  function holdButton(id,set){const b=document.getElementById(id);if(!b)return;b.addEventListener('pointerdown',e=>{if(!state.active)return;e.preventDefault();b.setPointerCapture(e.pointerId);set(true);});for(const event of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(event,()=>set(false));}
-  holdButton('touch-jet',v=>touchJet=v);
-  holdButton('touch-fire', v => {
-    if (v && !touchFire) armEdge(fireLatch);
-    touchFire = v;
+  win.addEventListener('keydown', onKeyDown);
+  win.addEventListener('keyup', (event) => {
+    if (bindingHas(bindings, 'grenade', event.code) && grenadeTracking) {
+      grenadeTracking = false;
+      grenadeReleasePending = true;
+    }
+    suppressed.delete(event.code);
+    keys.delete(event.code);
   });
-  const medkitButton=document.getElementById('touch-medkit');
-  medkitButton?.addEventListener('pointerdown',e=>{if(!state.active)return;e.preventDefault();medkitPending=true;});
-  document.getElementById('touch-cycle')?.addEventListener('pointerdown',e=>{if(!state.active)return;e.preventDefault();cyclePending+=1;});
-  document.getElementById('touch-shield')?.addEventListener('pointerdown',e=>{if(!state.active)return;e.preventDefault();shieldPending=true;});
-  window.addEventListener('wheel',e=>{
-    if(!state.active)return;
-    e.preventDefault();
-    if(e.deltaY>0)cyclePending+=1;
-    else if(e.deltaY<0)cyclePending-=1;
-  },{passive:false});
-  function sample(){
-    state.forward=(keys.has('KeyW')?1:0)-(keys.has('KeyS')?1:0)+touchMove.forward;
-    state.right=(keys.has('KeyD')?1:0)-(keys.has('KeyA')?1:0)+touchMove.right;
-    state.ski=keys.has('Space')||touchSki;state.jet=keys.has('KeyE')||rightMouse||touchJet;state.fire=leftMouse||touchFire;
-    const s={forward:state.forward,right:state.right,yaw:state.yaw,ski:state.ski,jet:state.jet,jumpPressed:jumpPending,fire:state.fire,firePressed:consumeEdge(fireLatch),pitch:state.pitch,medkitPressed:medkitPending,slotPressed:slotPending,cycle:cyclePending,shieldPressed:shieldPending,grenadeHeld:grenadeTracking,grenadePressed:grenadePressPending,grenadeReleased:grenadeReleasePending,refitPressed:refitPressPending,autoRefit:false,presetId:null,pendingPreset:null,minePressed:minePressPending,beaconPressed:beaconPressPending,beaconRemovePressed:false};
-    jumpPending=false;medkitPending=false;slotPending=0;cyclePending=0;shieldPending=false;grenadePressPending=false;grenadeReleasePending=false;minePressPending=false;beaconPressPending=false;refitPressPending=false;return s;
+
+  function loseFocus() {
+    if (controller.mode() === 'gameplay') enterExclusive('menu');
+    else clearHeld();
   }
-  return {state,sample,start,pause,clear,coarse,setOrientation(yaw,pitch=-.035){state.yaw=yaw;state.pitch=pitch;}};
+  win.addEventListener('blur', loseFocus);
+  doc.addEventListener('visibilitychange', () => { if (doc.hidden) loseFocus(); });
+
+  const pad = doc.querySelector('#move-pad');
+  function movePad(event) {
+    const rect = pad.getBoundingClientRect();
+    let x = (event.clientX - rect.left - rect.width / 2) / 38;
+    let y = (event.clientY - rect.top - rect.height / 2) / 38;
+    const magnitude = Math.hypot(x, y);
+    if (magnitude > 1) { x /= magnitude; y /= magnitude; }
+    touchMove = { forward: -y, right: x };
+    knob.style.transform = `translate(${x * 30}px,${y * 30}px)`;
+  }
+  pad.addEventListener('pointerdown', (event) => {
+    if (!state.active || controller.mode() !== 'gameplay') return;
+    event.preventDefault();
+    movePointer = event.pointerId;
+    pad.setPointerCapture(event.pointerId);
+    movePad(event);
+  });
+  pad.addEventListener('pointermove', (event) => { if (event.pointerId === movePointer) movePad(event); });
+  function releasePad() {
+    movePointer = null;
+    touchMove = { forward: 0, right: 0 };
+    knob.style.transform = '';
+  }
+  pad.addEventListener('pointerup', releasePad);
+  pad.addEventListener('pointercancel', releasePad);
+  pad.addEventListener('lostpointercapture', releasePad);
+  skiButton.addEventListener('click', () => {
+    if (!state.active || controller.mode() !== 'gameplay') return;
+    touchSki = !touchSki;
+    if (touchSki) jumpPending = true;
+    skiButton.setAttribute('aria-pressed', String(touchSki));
+  });
+  function holdButton(id, set) {
+    const button = doc.getElementById(id);
+    if (!button) return;
+    button.addEventListener('pointerdown', (event) => {
+      if (!state.active || controller.mode() !== 'gameplay') return;
+      event.preventDefault();
+      button.setPointerCapture(event.pointerId);
+      set(true);
+    });
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) button.addEventListener(type, () => set(false));
+  }
+  holdButton('touch-jet', (value) => { touchJet = value; });
+  holdButton('touch-fire', (value) => {
+    if (value && !touchFire) armEdge(fireLatch);
+    touchFire = value;
+  });
+  const medkitButton = doc.getElementById('touch-medkit');
+  medkitButton?.addEventListener('pointerdown', (event) => {
+    if (!state.active || controller.mode() !== 'gameplay') return;
+    event.preventDefault();
+    medkitPending = true;
+  });
+  doc.getElementById('touch-cycle')?.addEventListener('pointerdown', (event) => {
+    if (!state.active || controller.mode() !== 'gameplay') return;
+    event.preventDefault();
+    cyclePending += 1;
+  });
+  doc.getElementById('touch-shield')?.addEventListener('pointerdown', (event) => {
+    if (!state.active || controller.mode() !== 'gameplay') return;
+    event.preventDefault();
+    shieldPending = true;
+  });
+  const refitButton = doc.getElementById('touch-refit');
+  if (refitButton) {
+    let refitPointer = null;
+    let refitCancelled = false;
+    refitButton.addEventListener('pointerdown', (event) => {
+      if (!state.active || controller.mode() !== 'gameplay') return;
+      if (options.refitAvailable && !options.refitAvailable()) return;
+      event.preventDefault();
+      refitPointer = event.pointerId;
+      refitCancelled = false;
+      refitButton.setPointerCapture?.(event.pointerId);
+    });
+    refitButton.addEventListener('pointerup', (event) => {
+      if (event.pointerId !== refitPointer) return;
+      refitPointer = null;
+      if (refitCancelled) return;
+      if (!state.active || controller.mode() !== 'gameplay') return;
+      refitPending = true;
+    });
+    refitButton.addEventListener('pointercancel', () => {
+      refitCancelled = true;
+      refitPointer = null;
+    });
+  }
+  win.addEventListener('wheel', (event) => {
+    if (!state.active || controller.mode() !== 'gameplay') return;
+    if (focusOwnsGameplay(doc.activeElement)) return;
+    event.preventDefault();
+    if (event.deltaY > 0) cyclePending += 1;
+    else if (event.deltaY < 0) cyclePending -= 1;
+  }, { passive: false });
+
+  function emptySample() {
+    return {
+      forward: 0,
+      right: 0,
+      yaw: state.yaw,
+      ski: false,
+      jet: false,
+      jumpPressed: false,
+      fire: false,
+      pitch: state.pitch,
+      medkitPressed: false,
+      slotPressed: 0,
+      cycle: 0,
+      shieldPressed: false,
+      refitPressed: false,
+      autoRefit: false,
+      presetId: null,
+      pendingPreset: null,
+      firePressed: false,
+      grenadeHeld: false,
+      grenadePressed: false,
+      grenadeReleased: false,
+      minePressed: false,
+      beaconPressed: false,
+      beaconRemovePressed: false,
+    };
+  }
+
+  function sample() {
+    if (!state.active || controller.mode() !== 'gameplay') {
+      jumpPending = medkitPending = false;
+      slotPending = 0;
+      cyclePending = 0;
+      shieldPending = false;
+      refitPending = false;
+      fireLatch.pending = false;
+      grenadePressPending = grenadeReleasePending = false;
+      minePressPending = beaconPressPending = false;
+      return emptySample();
+    }
+    const moveCodes = bindings.move.codes || [];
+    const forwardKey = (keys.has(moveCodes[0]) ? 1 : 0) - (keys.has(moveCodes[2]) ? 1 : 0);
+    const rightKey = (keys.has(moveCodes[3]) ? 1 : 0) - (keys.has(moveCodes[1]) ? 1 : 0);
+    const skiDown = (bindings.ski.codes || []).some((code) => keys.has(code));
+    const jetDown = (bindings.jets.codes || []).some((code) => keys.has(code));
+    state.forward = forwardKey + touchMove.forward;
+    state.right = rightKey + touchMove.right;
+    state.ski = skiDown || touchSki;
+    state.jet = jetDown || rightMouse || touchJet;
+    state.fire = leftMouse || touchFire;
+    const source = typeof options.loadoutSource === 'function' ? (options.loadoutSource() || {}) : {};
+    const pendingPreset = source.pendingPreset
+      ? { ...source.pendingPreset, items: Array.isArray(source.pendingPreset.items) ? source.pendingPreset.items.slice() : [] }
+      : null;
+    const sampled = {
+      forward: state.forward,
+      right: state.right,
+      yaw: state.yaw,
+      ski: state.ski,
+      jet: state.jet,
+      jumpPressed: jumpPending,
+      fire: state.fire,
+      pitch: state.pitch,
+      medkitPressed: medkitPending,
+      slotPressed: slotPending,
+      cycle: cyclePending,
+      shieldPressed: shieldPending,
+      refitPressed: refitPending,
+      autoRefit: source.autoRefit === true,
+      presetId: source.presetId ?? null,
+      pendingPreset,
+      firePressed: consumeEdge(fireLatch),
+      grenadeHeld: grenadeTracking,
+      grenadePressed: grenadePressPending,
+      grenadeReleased: grenadeReleasePending,
+      minePressed: minePressPending,
+      beaconPressed: beaconPressPending,
+      // game.js withUsePress derives beacon removal from refitPressed.
+      beaconRemovePressed: false,
+    };
+    jumpPending = false;
+    medkitPending = false;
+    slotPending = 0;
+    cyclePending = 0;
+    shieldPending = false;
+    refitPending = false;
+    grenadePressPending = false;
+    grenadeReleasePending = false;
+    minePressPending = false;
+    beaconPressPending = false;
+    return sampled;
+  }
+
+  return {
+    state,
+    sample,
+    start,
+    pause,
+    clear: clearHeld,
+    coarse,
+    bindings,
+    controller,
+    enterMenu() { return enterExclusive('menu'); },
+    enterEditor() { return enterExclusive('editor'); },
+    enterDead() { return enterExclusive('dead'); },
+    enterError() { return enterExclusive('error'); },
+    setOrientation(yaw, pitch = -0.035) { state.yaw = yaw; state.pitch = pitch; },
+  };
 }
