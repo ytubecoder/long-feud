@@ -7,6 +7,7 @@ import { HOME, ENEMY } from '../terrain.js';
 import { SUITS, WEAPONS, MEDKIT } from '../weapons.js';
 import { PACKS } from '../loadouts.js';
 import { energyPercent } from '../resources.js';
+import { STATION_REENABLE_HP } from '../world-layout.js';
 
 /** Presentation flags. Station facts stay read-only; the prompt is drawn elsewhere. */
 export const CAPABILITIES = Object.freeze({
@@ -41,6 +42,16 @@ const OBJECTIVE_TEXT = Object.freeze({
   complete: 'FLAG SECURED · RUN COMPLETE',
   failed: 'SUIT LOST · ATTEMPT FAILED',
 });
+
+const DRILL_TEXT = Object.freeze({
+  kicker: 'REPAIR DRILL',
+  restore: 'RESTORE HOME STATION',
+  online: 'STATION ONLINE · CONTINUE TO FULL REPAIR OR RESTART',
+  full: 'STATION FULLY REPAIRED',
+  release: 'Release to recharge',
+});
+
+const ENERGY_REASONS = new Set(['energy', 'no_energy']);
 
 function finite(value) {
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
@@ -329,6 +340,18 @@ function describeItem(id, index, player, snapshot) {
   };
 }
 
+/** One line, and only while a funded repair beam is held on a valid target with an empty pool. */
+function releaseLine(player, snapshot, selected) {
+  if (!selected || selected.id !== 'repair') return null;
+  if (!snapshot.input || snapshot.input.fire !== true) return null;
+  const reason = selected.resource && selected.resource.rejectionReason;
+  if (reason && TOOL_REASONS.has(reason)) return null;
+  const empty = player.energy != null && player.energy <= 1e-9;
+  const aimed = Boolean(snapshot.toolPlan && snapshot.toolPlan.weaponId === 'repair');
+  if (ENERGY_REASONS.has(reason) || (empty && aimed && !reason)) return DRILL_TEXT.release;
+  return null;
+}
+
 function equipmentView(player, snapshot) {
   const source = Array.isArray(player.slots) ? player.slots : [];
   const slots = [];
@@ -337,12 +360,14 @@ function equipmentView(player, snapshot) {
     if (id == null || id === '') continue;
     slots.push(describeItem(id, index, player, snapshot));
   }
+  const selected = slots.find((slot) => slot.selected) || null;
   const packId = player.pack;
   const packRecord = packId ? PACKS[packId] : null;
   const shieldEquipped = packId === 'shield';
   return {
     slots,
-    selected: slots.find((slot) => slot.selected) || null,
+    selected,
+    rechargeText: releaseLine(player, snapshot, selected),
     pack: {
       id: packId,
       name: packRecord ? packRecord.name : null,
@@ -393,6 +418,79 @@ function exerciseResult(key, title, elapsed, cause) {
   };
 }
 
+function homeStation(snapshot) {
+  const stations = snapshot && Array.isArray(snapshot.stations) ? snapshot.stations : [];
+  return stations.find((station) => station && station.id === 'home') || null;
+}
+
+/** Real station numbers. Operational is the latch, never inferred from HP. */
+export function drillStationRecord(snapshot) {
+  if (!snapshot || snapshot.mode !== 'repair-drill') return null;
+  const home = homeStation(snapshot);
+  if (!home) return null;
+  const hp = home.hp;
+  const maxHp = home.maxHp;
+  const operational = home.operational === true;
+  const threshold = STATION_REENABLE_HP;
+  const fraction = hp != null && maxHp != null && maxHp > 0 ? Math.max(0, Math.min(1, hp / maxHp)) : 0;
+  const tick = maxHp != null && maxHp > 0 ? threshold / maxHp : null;
+  const hpText = shownStationHp(hp, maxHp, operational);
+  const maxText = maxHp == null ? '—' : String(maxHp);
+  const shown = hpText == null ? '—' : String(hpText);
+  return {
+    id: 'home',
+    hp,
+    maxHp,
+    operational,
+    threshold,
+    text: `Station ${shown} / ${maxText} · Online at ${threshold}`,
+    compactText: `${shown} / ${maxText} · online ${threshold}`,
+    fraction,
+    tick,
+  };
+}
+
+/**
+ * Whole hit points for the station line. Floor, so a value under the
+ * reactivation threshold never prints as that threshold. A full station
+ * prints its maximum, not the floor of a fraction just under it.
+ */
+function shownStationHp(hp, maxHp, operational) {
+  if (hp == null) return null;
+  if (maxHp != null && hp >= maxHp - 1e-6) return maxHp;
+  let shown = Math.floor(hp);
+  if (shown < 0) shown = 0;
+  if (operational !== true && shown >= STATION_REENABLE_HP) shown = STATION_REENABLE_HP - 1;
+  return shown;
+}
+
+function drillObjective(snapshot, view) {
+  const home = homeStation(snapshot);
+  const hp = home ? home.hp : null;
+  const maxHp = home ? home.maxHp : null;
+  const full = hp != null && maxHp != null && hp >= maxHp - 1e-6;
+  const online = snapshot.drillComplete === true || (home != null && home.operational === true);
+  view.kicker = DRILL_TEXT.kicker;
+  view.carrier = false;
+  view.carrierInstruction = null;
+  view.marker = null;
+  view.elapsed = null;
+  view.clock = null;
+  view.hits = null;
+  view.result = null;
+  if (full) {
+    view.instructionKey = 'drill.full';
+    view.instruction = DRILL_TEXT.full;
+  } else if (online) {
+    view.instructionKey = 'drill.online';
+    view.instruction = DRILL_TEXT.online;
+  } else {
+    view.instructionKey = 'drill.restore';
+    view.instruction = DRILL_TEXT.restore;
+  }
+  return view;
+}
+
 function objectiveView(snapshot) {
   const player = snapshot.player;
   const mode = snapshot.mode;
@@ -402,6 +500,7 @@ function objectiveView(snapshot) {
   const view = {
     mode,
     phase,
+    kicker: exercise ? 'FIELD EXERCISE' : null,
     carrier: false,
     carrierInstruction: null,
     instructionKey: null,
@@ -412,7 +511,8 @@ function objectiveView(snapshot) {
     hits: snapshot.hits,
     result: null,
   };
-  // Repair drill and any other mode do not inherit the flag instruction.
+  if (mode === 'repair-drill') return drillObjective(snapshot, view);
+  // Any other non-exercise mode does not inherit the flag instruction.
   if (!exercise) return view;
   const dead = player.alive === false || phase === 'failed';
   if (dead) {
@@ -493,6 +593,7 @@ export function adaptSnapshot(snapshot) {
       presented: flags.stations,
       drillComplete: source.drillComplete === true,
       facts: Array.isArray(source.stations) ? source.stations.map((station) => ({ ...station })) : [],
+      drill: drillStationRecord(source),
     },
     online: { enabled: flags.online, connection: null },
     roster: flags.roster ? [] : null,

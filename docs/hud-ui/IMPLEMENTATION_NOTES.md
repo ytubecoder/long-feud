@@ -67,7 +67,7 @@ From `public/ui/events.js`:
 
 `view.stations.presented` is that `stations` flag, so it is `false`. `view.stations.facts` is a copy of `{ id, teamId, hp, maxHp, operational, claimantId }`. `view.stations.drillComplete` reads `game.drillComplete`. `view.loadout.queued` copies `player.pendingPreset`. `view.loadout.editor` is false. `view.online`, `view.roster` and `view.chat` stay disabled.
 
-Repair-drill mode (`mode !== 'exercise'`) suppresses the flag instruction, marker and run clock. It does not draw a drill HUD.
+Repair-drill mode (`mode !== 'exercise'`) suppresses the flag instruction, marker and run clock. UI-5 draws the drill label, objective and station bar on the existing HUD groups. See the UI-5 section.
 
 ## View fields
 
@@ -323,7 +323,7 @@ UI-3 was not opened in a browser. Playwright did not connect, and no local brows
 
 ## UI-4 station prompt, saved presets and the loadout editor
 
-Built. A foreman browser review of the first build found seven presentation defects. This revision fixes those defects. Headless Chrome cannot start in this sandbox (`bootstrap_check_in` permission denied), so this revision was not opened in a browser here. `npm test` passed in this worktree: 192 tests, 0 failures (the previous 188 plus the review-layout test, the pressed-preset test, the offer-line test and the refit-result lifetime test). `node_modules/esbuild` is absent. `import('esbuild')` throws `ERR_MODULE_NOT_FOUND`. `npm run export` was not run. `public/standalone.html` was not regenerated and was not hand-edited. UI-5 and UI-6 were not started. `public/stations.js` and `public/loadouts.js` were not modified. No export was added to either module.
+Built. A foreman browser review of the first build found seven presentation defects. This revision fixes those defects. Headless Chrome cannot start in this sandbox (`bootstrap_check_in` permission denied), so this revision was not opened in a browser here. `npm test` passed in this worktree: 192 tests, 0 failures (the previous 188 plus the review-layout test, the pressed-preset test, the offer-line test and the refit-result lifetime test). `node_modules/esbuild` is absent. `import('esbuild')` throws `ERR_MODULE_NOT_FOUND`. `npm run export` was not run. `public/standalone.html` was not regenerated and was not hand-edited. UI-5 and UI-6 were not started in the UI-4 pass. `public/stations.js` and `public/loadouts.js` were not modified. No export was added to either module.
 
 ### Saved presets
 
@@ -345,7 +345,7 @@ The one line comes from `getStationEligibility` and, when that report is ok, fro
 
 `sample()` sends `refitPressed`, `autoRefit`, `presetId` and the full `pendingPreset` from `options.loadoutSource`. Preset id alone would rebuild the suit default and drop a saved edit. F sets one refit edge in gameplay. Repeat does not set another. I opens the editor only in gameplay. I does nothing while the menu, the editor or an editable element owns input. The menu Loadout button (`#open-loadout`) opens the same editor. `#touch-refit` is hidden until a station prompt is active. `placeRefit` gives it a 60×44 box, then 44×44, clear of the six touch buttons and the HUD groups. A cancelled pointer does not raise the edge.
 
-Menu suit buttons call `queueMenuSuit` only. Enter the valley, Restart and R call `restartExercise` with the selected preset. `restart` does not replace the player object.
+Menu suit buttons call `queueMenuSuit` only. Enter the valley calls `restartExercise` with the selected preset when it starts a fresh attempt. UI-5 branches Restart and R while `game.mode` is `repair-drill`: those calls run `startRepairDrill` instead. Return to flag exercise calls `restartExercise(player, game, book.selected())`. `restart` does not replace the player object.
 
 ### Layout
 
@@ -364,4 +364,41 @@ These were not watched on a painted page:
 - Touch Refit show, press and cancel on a device.
 - Whether the prompt collides with painted HUD pixels rather than the layout rectangles.
 - Keyboard-only travel into a bay, the 42-tick refit and the committed equipment row.
+- `public/standalone.html`, because `esbuild` is absent.
+
+## UI-5 repair drill presentation
+
+Built. The simulation is unchanged. `public/stations.js`, `public/combat.js` and `public/game.js` were not modified. No second repair simulation was added. UI-6 was not started. This pass was not opened in a browser. `node_modules/esbuild` is absent. `import('esbuild')` throws `ERR_MODULE_NOT_FOUND`. `npm run export` was not run. `public/standalone.html` was not regenerated and was not hand-edited.
+
+### Menu
+
+`#open-repair-drill` is the quiet button `Repair drill`, placed immediately after `#open-loadout`. `#return-exercise` is the quiet button `Return to flag exercise`. It is hidden in the HTML. It is shown only while the briefing is open, the result is not open, and `game.mode === 'repair-drill'`. Every other `#menu` element, class and sentence is unchanged, including the control-grid sentence `<kbd>R</kbd> Restart the exercise`. The two new buttons have their own rule, `#open-repair-drill,#return-exercise{min-width:44px;min-height:44px}`. `.quiet-button` is unchanged.
+
+`beginDrill` closes settings, clears the result, calls `startRepairDrill`, then `clearRunPresentation` (`input.clear()`, projectile and effect cleanup, `startSession`). It faces yaw 0 and pitch 0, resumes stations, and enters play the way Start does. Suit buttons stay on `book.selected()`, not on the Medium kit the drill spawns. `returnToExercise` calls `restartExercise(player, game, book.selected())`, uses the same presentation clear, faces the exercise yaw, and stays on the briefing. `restart` uses `startRepairDrill` only while the mode is already `repair-drill`. A death in the drill calls `input.pause()` and does not open the flag result.
+
+### View
+
+`adaptState` is still pure. In `repair-drill` the kicker is `REPAIR DRILL`. The objective is `RESTORE HOME STATION`, then `STATION ONLINE · CONTINUE TO FULL REPAIR OR RESTART` once `drillComplete` or `station.operational` is true, then `STATION FULLY REPAIRED` when `hp >= maxHp`. Clock, elapsed, hits, marker and result are null. `stations.drill` copies the live home station every frame. The painted reading is whole hit points: floor, except a full station prints `maxHp`, and a station that is not operational never prints the online threshold before the latch is true. The full reading is `Station <shown> / <maxHp> · Online at 150`. A narrow viewport uses the compact reading `<shown> / <maxHp> · online 150`. `hp` on the view stays the raw station value. Operational is the station latch. It is not inferred from HP. `equipment.rechargeText` is `Release to recharge` only while the repair tool is selected, fire is held, energy is empty or the tool refused for energy, and the refusal is not an aim refusal. Off target still uses `No target`. The string is one view field. The HUD paints it in the readiness slot and does not also toast it. On the corner and stacked equipment rows it sits on the name line, clear of the slot labels.
+
+`repair_drill_complete` is the only new presented event. It becomes one `drill.online` local result, `Home station online`, for 2.5 seconds. `repair_drill_started`, `station_repaired` and `station_enabled` stay unpresented. The drill does not write a flag time or a stored result.
+
+`layoutBands` gains a drill station only when `options.drill === true`, and only after the identity tune. A tall clock splits into a 20px mode line and the station bar and leaves the objective where the exercise put it. Touch landscape packs the mode line, the wrapped objective and the station reading into the gutter between the resource group and the equipment group. The packer uses the same word widths as the test and keeps the full objective sentences. It uses the compact station reading only when the full line does not fit. The equipment box and its label row stay on the exercise rectangles. The default call is unchanged: `layoutBands({width:1280,height:720}).resource.y === 408`. The new station, its line, its bar and its threshold tick miss the other HUD groups, the slot-label row, the real touch-control rectangles and the 35–65% aiming band at 1280×720, 1920×1080, 667×375, 390×780, 844×390, 932×430 and 568×320. The objective already overlapped the notice before this pass. The drill does not add that pair.
+
+`longFeudDiagnostics()` adds `drillComplete`. It already returned `mode` and each station's `hp` and `operational`.
+
+While the pause menu is open in a drill, `main.js` sets the start button to `Resume drill` and the restart button to `Restart drill`. Return to the flag exercise, and the briefing restore, set the restart button back to `Restart exercise` and the start button back to `Enter the valley`. The HTML defaults are unchanged.
+
+### Verified
+
+`npm test` (`node --test tests/*.test.mjs`) passed in this worktree: 205 tests, 0 failures, `duration_ms` 580.864. The tail is in `PEON_REPORT.md`. The previous 194 tests were not edited. `tests/ui-repair-drill.test.mjs` now has 11 tests. One assertion in that file was edited: the held-repair step no longer expects `Station ${String(station.hp)}`. It expects the floored whole-number reading. The file steps `stepSimulation` and `startRepairDrill`. It does not mock stations or combat. It checks the live HP, a fractional HP reading, the one recharge line, the one online notification, hysteresis after reactivation, the full-station reading, the absence of a flag result, drill restart, return onto the selected NEXT preset, the UI-4 refit commit, and the seven drill layouts including objective and station ink.
+
+### Not verified in a browser
+
+A headless Chrome launch in this sandbox died before the debugging port opened (`bootstrap_check_in` permission denied). The painted clip was not remeasured here. The layout test measures the same strings the HUD paints.
+
+These were not watched on a painted page:
+
+- The drill button, the return button, and whether the CSS 44px minimum is the painted size.
+- Pointer aim, the recharge line, and the station bar during a real repair.
+- The pause menu showing Return to flag exercise only during the drill.
 - `public/standalone.html`, because `esbuild` is absent.

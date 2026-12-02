@@ -1,3 +1,5 @@
+import { STATION_MAX_HP, STATION_REENABLE_HP } from '../world-layout.js';
+
 /**
  * Live exercise HUD. Reads a UI-0 view and writes cached DOM text.
  * It does not import the simulation and it does not change gameplay.
@@ -1247,7 +1249,7 @@ export function layoutBands(viewport, options = {}) {
       ]);
     }
   }
-  return stampStationMeters(applyLayoutTune({
+  const tuned = stampEquipmentLabel(stampStationMeters(applyLayoutTune({
     clock,
     objective,
     wordmark: chrome.wordmark,
@@ -1284,10 +1286,336 @@ export function layoutBands(viewport, options = {}) {
       ? stackedNameCap(chosen.equipment.width)
       : HUD_METRICS.slotNameCap,
     safe,
-  }, { width, height }, options));
+  }, { width, height }, options)));
+  if (options.drill !== true) return tuned;
+  return applyDrillLayout(tuned, { width, height });
 }
 
 const TUNE_BOXES = ['clock', 'objective', 'resource', 'equipment', 'hint', 'notice', 'objectiveNote', 'localResults', 'refusal', 'station'];
+
+const DRILL_MODE_H = 20;
+const DRILL_LINE_H = 16;
+const DRILL_GAP = 4;
+const DRILL_BAR_H = 8;
+const DRILL_TICK_W = 2;
+/** Corner equipment: name line 18, then the slot key, name and underline. */
+const DRILL_LABEL_ROW = 25;
+
+/**
+ * The three drill objectives, in priority order. Wrapping is allowed.
+ * Widths are the SF system font at semibold, no tracking, rounded up so a
+ * box that passes this model holds the painted line.
+ */
+export const DRILL_OBJECTIVES = Object.freeze([
+  'RESTORE HOME STATION',
+  'STATION ONLINE · CONTINUE TO FULL REPAIR OR RESTART',
+  'STATION FULLY REPAIRED',
+]);
+
+const DRILL_WORD_WIDTH = {
+  12: { STATION: 53, ONLINE: 46, '·': 4, CONTINUE: 65, TO: 17, FULL: 31, REPAIR: 44, OR: 18, RESTART: 55, RESTORE: 56, HOME: 37, FULLY: 38, REPAIRED: 60 },
+  14: { STATION: 60, ONLINE: 53, '·': 5, CONTINUE: 74, TO: 20, FULL: 35, REPAIR: 50, OR: 21, RESTART: 63, RESTORE: 65, HOME: 43, FULLY: 43, REPAIRED: 69 },
+  16: { STATION: 68, ONLINE: 59, '·': 5, CONTINUE: 84, TO: 22, FULL: 39, REPAIR: 56, OR: 23, RESTART: 71, RESTORE: 73, HOME: 48, FULLY: 49, REPAIRED: 77 },
+  18: { STATION: 76, ONLINE: 66, '·': 6, CONTINUE: 93, TO: 25, FULL: 44, REPAIR: 62, OR: 26, RESTART: 79, RESTORE: 81, HOME: 54, FULLY: 54, REPAIRED: 86 },
+};
+const DRILL_SPACE = { 12: 4, 14: 4, 16: 4, 18: 5 };
+const DRILL_OBJECTIVE_LINE = { 12: 16, 14: 18, 16: 20, 18: 24 };
+/** "REPAIR DRILL" at weight 650 with .08em tracking, rounded up. */
+const DRILL_MODE_WIDTH = { 12: 95, 14: 109, 16: 122, 18: 136 };
+const DRILL_MODE_LINE = { 12: 16, 14: 18, 16: 20, 18: 20 };
+/**
+ * Station line at regular weight with tabular figures.
+ * Compact 12 drops tracking so the widest reading fits a 136px gutter.
+ */
+const DRILL_STATION_METRICS = {
+  full: {
+    14: { width: 232, tracking: 0.04, line: 16 },
+    12: { width: 203, tracking: 0.04, line: 14 },
+  },
+  compact: {
+    14: { width: 158, tracking: 0.04, line: 16 },
+    12: { width: 128, tracking: 0, line: 14 },
+  },
+};
+
+function drillWordWidth(word, font) {
+  const table = DRILL_WORD_WIDTH[font];
+  const width = table && table[word];
+  return width == null ? String(word).length * font : width;
+}
+
+/** Width of one unwrapped line at a drill objective size. */
+export function drillLineWidth(text, font) {
+  const space = DRILL_SPACE[font] || 4;
+  const parts = String(text).split(' ');
+  let width = 0;
+  for (let index = 0; index < parts.length; index += 1) {
+    if (index > 0) width += space;
+    width += drillWordWidth(parts[index], font);
+  }
+  return width;
+}
+
+/** Word wrap used by the drill layout. A line never exceeds `width` unless one word does. */
+export function drillWrappedLines(text, width, font) {
+  const words = String(text).split(' ').filter((word) => word.length > 0);
+  const lines = [];
+  let current = '';
+  for (const word of words) {
+    const next = current ? `${current} ${word}` : word;
+    if (current && drillLineWidth(next, font) > width) {
+      lines.push(current);
+      current = word;
+    } else current = next;
+  }
+  if (current) lines.push(current);
+  return lines.length ? lines : [''];
+}
+
+export function drillObjectiveLine(font) {
+  return DRILL_OBJECTIVE_LINE[font] || 0;
+}
+
+/** Ink width of the station reading the layout actually paints. */
+export function drillStationInk(form, font) {
+  const row = DRILL_STATION_METRICS[form] && DRILL_STATION_METRICS[form][font];
+  return row ? row.width : Infinity;
+}
+
+function drillStationMetrics(form, font) {
+  return (DRILL_STATION_METRICS[form] && DRILL_STATION_METRICS[form][font]) || null;
+}
+
+function objectiveBlock(width, font) {
+  const line = drillObjectiveLine(font);
+  let count = 0;
+  let widest = 0;
+  let overflow = false;
+  for (const sentence of DRILL_OBJECTIVES) {
+    const lines = drillWrappedLines(sentence, width, font);
+    count = Math.max(count, lines.length);
+    for (const row of lines) {
+      const ink = drillLineWidth(row, font);
+      widest = Math.max(widest, ink);
+      if (ink > width) overflow = true;
+    }
+  }
+  return { line, count, height: count * line, widest, overflow };
+}
+
+/**
+ * Slot-label strip. Corner keeps the bottom 25px of the equipment box.
+ * Every other arrangement uses the whole equipment group. Drill layout
+ * does not move the equipment, so this strip matches the exercise.
+ */
+function stampEquipmentLabel(bands) {
+  const equipment = bands.equipment;
+  if (!equipment) return { ...bands, labelRow: null };
+  if (bands.corner === true) {
+    const height = Math.min(DRILL_LABEL_ROW, equipment.height);
+    return {
+      ...bands,
+      labelRow: {
+        x: equipment.x,
+        y: equipment.y + equipment.height - height,
+        width: equipment.width,
+        height,
+      },
+    };
+  }
+  return {
+    ...bands,
+    labelRow: {
+      x: equipment.x,
+      y: equipment.y,
+      width: equipment.width,
+      height: equipment.height,
+    },
+  };
+}
+
+function xRangesOverlap(a, b) {
+  return a.x < b.x + b.width && a.x + a.width > b.x;
+}
+
+/**
+ * Drill station children. Stamped after the tune, so a scale factor cannot
+ * pull the tick off the bar. The default layout never calls this.
+ */
+function stampDrillStation(station, lineH = DRILL_LINE_H, gap = DRILL_GAP) {
+  if (!station || !(station.width > 0) || !(station.height > 0)) return null;
+  const usedLine = Math.min(lineH, station.height);
+  const usedGap = station.height >= usedLine + gap + 1 ? gap : 0;
+  const barH = Math.min(DRILL_BAR_H, Math.max(0, station.height - usedLine - usedGap));
+  const line = { x: station.x, y: station.y, width: station.width, height: usedLine };
+  const bar = {
+    x: station.x,
+    y: station.y + usedLine + usedGap,
+    width: station.width,
+    height: barH,
+  };
+  const fraction = STATION_MAX_HP > 0 ? STATION_REENABLE_HP / STATION_MAX_HP : 0;
+  const tickW = Math.min(DRILL_TICK_W, bar.width);
+  let tickX = bar.x + fraction * bar.width - tickW / 2;
+  if (tickX < bar.x) tickX = bar.x;
+  if (tickX + tickW > bar.x + bar.width) tickX = bar.x + bar.width - tickW;
+  const tick = { x: tickX, y: bar.y, width: tickW, height: bar.height };
+  return { ...station, line, bar, tick, tickFraction: fraction };
+}
+
+function drillCopyFrom(spec, block) {
+  return {
+    objectiveFont: spec.objectiveFont,
+    objectiveLine: block.line,
+    objectiveLines: block.count,
+    stationForm: spec.form,
+    stationFont: spec.stationFont,
+    stationLine: spec.stationLine,
+    stationTextWidth: spec.stationWidth,
+    stationTracking: spec.stationTracking,
+    modeFont: spec.modeFont,
+    modeLine: spec.modeLine,
+    modeTextWidth: spec.modeWidth,
+    fits: spec.fits === true,
+  };
+}
+
+/** Larger type and the full station reading win. Tracking and line height come from the same tables the test uses. */
+function drillCandidates() {
+  const list = [];
+  for (const objectiveFont of [18, 16, 14, 12]) {
+    for (const form of ['full', 'compact']) {
+      for (const stationFont of [14, 12]) {
+        for (const modeFont of [18, 16, 14, 12]) {
+          const modeLines = [DRILL_MODE_LINE[modeFont]];
+          if (modeFont >= 16 && modeFont < DRILL_MODE_LINE[modeFont]) modeLines.push(modeFont);
+          for (const modeLine of modeLines) {
+            for (const gap of [2, 1]) {
+              const station = drillStationMetrics(form, stationFont);
+              if (!station) continue;
+              list.push({
+                objectiveFont,
+                form,
+                stationFont,
+                stationLine: station.line,
+                stationWidth: station.width,
+                stationTracking: station.tracking,
+                modeFont,
+                modeLine,
+                modeWidth: DRILL_MODE_WIDTH[modeFont],
+                gap,
+              });
+            }
+          }
+        }
+      }
+    }
+  }
+  return list;
+}
+
+function gutterColumn(bands, viewport) {
+  const left = Math.max(bands.resource.x + bands.resource.width, bands.wordmark.x + bands.wordmark.width);
+  const right = Math.min(bands.equipment.x, bands.menu.x);
+  const top = Math.min(bands.wordmark.y, bands.clock.y);
+  let bottom = viewport.height * HUD_METRICS.aimBandTop;
+  const column = { x: left, y: top, width: right - left };
+  const obstacles = [
+    bands.notice, bands.objectiveNote, bands.localResults, bands.refusal,
+    bands.station, bands.refit, bands.crosshair, bands.joystick, bands.actions, bands.hint,
+    ...(bands.touchButtons || []),
+  ];
+  for (const obstacle of obstacles) {
+    if (!obstacle || !(obstacle.width > 0) || !(obstacle.height > 0)) continue;
+    if (!xRangesOverlap(column, obstacle)) continue;
+    if (obstacle.y > top && obstacle.y < bottom) bottom = obstacle.y;
+  }
+  return { x: left, y: top, width: right - left, height: bottom - top };
+}
+
+function packGutter(bands, viewport) {
+  const column = gutterColumn(bands, viewport);
+  if (!(column.width > 0) || !(column.height > 0)) return null;
+  for (const spec of drillCandidates()) {
+    if (spec.modeWidth > column.width) continue;
+    if (spec.stationWidth > column.width) continue;
+    const block = objectiveBlock(column.width, spec.objectiveFont);
+    if (block.overflow || !(block.height > 0)) continue;
+    const total = spec.modeLine + spec.gap + block.height + spec.gap + spec.stationLine + spec.gap + DRILL_BAR_H;
+    if (total > column.height + 0.01) continue;
+    let y = column.y;
+    const clock = { x: column.x, y, width: column.width, height: spec.modeLine };
+    y += spec.modeLine + spec.gap;
+    const objective = { x: column.x, y, width: column.width, height: block.height };
+    y += block.height + spec.gap;
+    const station = {
+      x: column.x,
+      y,
+      width: column.width,
+      height: spec.stationLine + spec.gap + DRILL_BAR_H,
+    };
+    return {
+      clock,
+      objective,
+      station,
+      gap: spec.gap,
+      line: spec.stationLine,
+      copy: drillCopyFrom({ ...spec, fits: true }, block),
+    };
+  }
+  return null;
+}
+
+function fitWide(bands) {
+  const sourceClock = bands.clock;
+  const objective = { ...bands.objective };
+  const modeHeight = Math.min(DRILL_MODE_H, sourceClock.height);
+  const clock = { ...sourceClock, height: modeHeight };
+  const station = {
+    x: sourceClock.x,
+    y: sourceClock.y + modeHeight,
+    width: sourceClock.width,
+    height: Math.max(0, sourceClock.height - modeHeight),
+  };
+  for (const spec of drillCandidates()) {
+    if (spec.modeWidth > clock.width || spec.modeLine > clock.height) continue;
+    if (spec.stationWidth > station.width || spec.stationLine > station.height) continue;
+    const block = objectiveBlock(objective.width, spec.objectiveFont);
+    if (block.overflow || block.height > objective.height + 0.01) continue;
+    const copy = drillCopyFrom({ ...spec, fits: true }, block);
+    return { clock, objective, station, gap: DRILL_GAP, line: spec.stationLine, copy };
+  }
+  const fallback = drillCandidates()[drillCandidates().length - 1];
+  const block = objectiveBlock(objective.width, fallback.objectiveFont);
+  return {
+    clock,
+    objective,
+    station,
+    gap: DRILL_GAP,
+    line: fallback.stationLine,
+    copy: drillCopyFrom({ ...fallback, fits: false }, block),
+  };
+}
+
+/**
+ * Drill geometry after the tune. A tall clock keeps the objective where the
+ * exercise put it and gives the station the rest of the clock. Touch landscape
+ * packs the mode, the wrapped objective and the station line into the gutter
+ * between the resource group and the equipment group, stopping at the aim
+ * band or the first note that sits in that column. Equipment does not move.
+ */
+function applyDrillLayout(bands, viewport) {
+  const gutter = bands.corner === true ? packGutter(bands, viewport) : null;
+  const packed = gutter || fitWide(bands);
+  const copy = gutter || bands.corner !== true ? packed.copy : { ...packed.copy, fits: false };
+  return {
+    ...bands,
+    clock: packed.clock,
+    objective: packed.objective,
+    drillStation: stampDrillStation(packed.station, packed.line, packed.gap),
+    drillCopy: copy,
+  };
+}
 
 function scaleAboutCenter(rect, sx, sy) {
   const width = rect.width * sx;
@@ -1375,6 +1703,7 @@ export function placeMarker(desired, viewport, options = {}) {
     bands.actions,
     bands.notice,
     bands.station,
+    bands.drillStation,
   ].filter(Boolean);
   const margin = 8;
   const minX = margin;
@@ -1513,8 +1842,9 @@ export function projectHud(view, frame = {}) {
   const exclusive = frame.exclusive === true;
   const viewport = frame.viewport || { width: 1280, height: 720 };
   const coarse = frame.coarse === true;
+  const drill = objective.mode === 'repair-drill';
   const showMarker = !exclusive && objective.marker && !result;
-  const layout = { coarse };
+  const layout = { coarse, drill };
   if (Number.isFinite(frame.hudScale)) layout.hudScale = frame.hudScale;
   if (Number.isFinite(frame.textScale)) layout.textScale = frame.textScale;
   if (Number.isFinite(frame.safeInset)) layout.safeInset = frame.safeInset;
@@ -1529,10 +1859,16 @@ export function projectHud(view, frame = {}) {
   const station = frame.station || null;
   const stationVisible = Boolean(station && station.visible && !exclusive);
   const movementHidden = Boolean(result);
+  const drillStation = source.stations && source.stations.drill;
+  const exerciseHidden = objective.mode != null && objective.mode !== 'exercise' && !drill;
   return {
-    exerciseHidden: objective.mode != null && objective.mode !== 'exercise',
+    drill,
+    exerciseHidden,
+    modeText: objective.kicker || (drill ? 'REPAIR DRILL' : 'FIELD EXERCISE'),
     clockText: objective.clock || '',
     clockHidden: objective.clock == null,
+    clockGroupHidden: exerciseHidden || (!drill && objective.clock == null),
+    timerHidden: drill || objective.clock == null,
     hitsText: objective.hits == null ? '—' : String(objective.hits),
     suitText: suit.name ? String(suit.name).toUpperCase() : '',
     movementHidden,
@@ -1553,7 +1889,8 @@ export function projectHud(view, frame = {}) {
     selectedName: selected && selected.name ? selected.name : '',
     resourceValue: resourceValue(selected),
     resourceKind: resourceKindLabel(selected),
-    readiness: movementHidden ? '' : readinessText(selected),
+    readiness: movementHidden ? '' : ((equipment && equipment.rechargeText) || readinessText(selected)),
+    recharge: Boolean(equipment && equipment.rechargeText),
     slots: (equipment.slots || []).map(slotProjection),
     medkitText: medkitText(equipment.medkit),
     medkitShort: medkitShort(equipment.medkit),
@@ -1584,9 +1921,12 @@ export function projectHud(view, frame = {}) {
     cornerSplit: bands.cornerSplit,
     titleCompact: bands.titleCompact,
     clockTop: bands.clock.y,
+    clockLeft: bands.clock.x,
     clockWidth: bands.clock.width,
+    clockHeight: bands.clock.height,
     objectiveTop: bands.objective.y,
     objectiveWidth: bands.objective.width,
+    objectiveHeight: bands.objective.height,
     objectiveLeft: bands.objective.x,
     compactResource: bands.resource.height,
     stackGap: bands.stackGap,
@@ -1627,6 +1967,23 @@ export function projectHud(view, frame = {}) {
     refitButton: bands.refit || null,
     joystickRect: bands.joystick || null,
     coarse,
+    drillHidden: !drill || !drillStation || !bands.drillStation,
+    drillText: drillStation
+      ? ((bands.drillCopy && bands.drillCopy.stationForm === 'compact' && drillStation.compactText) || drillStation.text || '')
+      : '',
+    drillObjectiveFont: bands.drillCopy ? bands.drillCopy.objectiveFont : 18,
+    drillObjectiveLine: bands.drillCopy ? bands.drillCopy.objectiveLine : 24,
+    drillStationFont: bands.drillCopy ? bands.drillCopy.stationFont : 14,
+    drillStationLine: bands.drillCopy ? bands.drillCopy.stationLine : 16,
+    drillStationTracking: bands.drillCopy && bands.drillCopy.stationTracking === 0 ? '0em' : '.04em',
+    drillModeFont: bands.drillCopy ? bands.drillCopy.modeFont : 18,
+    drillModeLine: bands.drillCopy ? bands.drillCopy.modeLine : 20,
+    drillFraction: drillStation && drillStation.fraction != null ? drillStation.fraction : 0,
+    drillHp: drillStation ? drillStation.hp : null,
+    drillMax: drillStation ? drillStation.maxHp : null,
+    drillStationRect: bands.drillStation || null,
+    drillBar: bands.drillStation ? bands.drillStation.bar : null,
+    drillTickRect: bands.drillStation ? bands.drillStation.tick : null,
   };
 }
 
@@ -1780,6 +2137,7 @@ export function createHud(doc, options = {}) {
   mode.id = 'hud-mode';
   mode.textContent = 'FIELD EXERCISE';
   const clockLabel = element(doc, 'span', 'hud-label');
+  clockLabel.id = 'hud-run-label';
   clockLabel.textContent = 'RUN TIME';
   const clockValue = element(doc, 'strong', 'hud-clock-value');
   clockValue.id = 'hud-run-time';
@@ -1935,8 +2293,26 @@ export function createHud(doc, options = {}) {
   stationGroup.fore.append(stationLine, stationMeters);
   stationGroup.root.hidden = true;
 
+  const drillStation = group(doc, 'hud-drill-station', 'hud-group hud-drill-station');
+  const drillLine = element(doc, 'p', 'hud-drill-line');
+  drillLine.id = 'hud-drill-line';
+  const drillBar = element(doc, 'div', 'hud-drill-bar');
+  drillBar.id = 'hud-drill-bar';
+  drillBar.setAttribute('role', 'progressbar');
+  drillBar.setAttribute('aria-label', 'Home station repair');
+  drillBar.setAttribute('aria-valuemin', '0');
+  const drillFill = element(doc, 'div', 'hud-drill-fill');
+  drillFill.id = 'hud-drill-fill';
+  const drillTick = element(doc, 'i', 'hud-drill-tick');
+  drillTick.id = 'hud-drill-tick';
+  drillTick.setAttribute('aria-hidden', 'true');
+  drillBar.append(drillFill, drillTick);
+  drillStation.fore.append(drillLine, drillBar);
+  drillStation.root.hidden = true;
+
   mount.replaceChildren(
     clockGroup.root,
+    drillStation.root,
     objective.root,
     resources.root,
     equipment.root,
@@ -2208,6 +2584,8 @@ export function createHud(doc, options = {}) {
   let resultFocused = false;
   const nodes = {
     clockGroup: clockGroup.root,
+    mode,
+    clockLabel,
     clockValue,
     hits,
     objective: objective.root,
@@ -2259,6 +2637,11 @@ export function createHud(doc, options = {}) {
     repairName: repairMeterNode.name,
     repairFill: repairMeterNode.fill,
     repairTrack: repairMeterNode.track,
+    drillStation: drillStation.root,
+    drillLine,
+    drillBar,
+    drillFill,
+    drillTick,
     editor,
     editorPanel: panel,
   };
@@ -2268,6 +2651,13 @@ export function createHud(doc, options = {}) {
     writeCssVar(doc, '--hud-bottom-reserve', `${projected.bottomReserve}px`);
     writeCssVar(doc, '--hud-clock-top', `${projected.clockTop}px`);
     writeCssVar(doc, '--hud-clock-width', `${projected.clockWidth}px`);
+    writeCssVar(doc, '--hud-drill-objective-size', `${projected.drillObjectiveFont}px`);
+    writeCssVar(doc, '--hud-drill-objective-line', `${projected.drillObjectiveLine}px`);
+    writeCssVar(doc, '--hud-drill-line-size', `${projected.drillStationFont}px`);
+    writeCssVar(doc, '--hud-drill-line-line', `${projected.drillStationLine}px`);
+    writeCssVar(doc, '--hud-drill-line-track', projected.drillStationTracking || '.04em');
+    writeCssVar(doc, '--hud-drill-mode-size', `${projected.drillModeFont}px`);
+    writeCssVar(doc, '--hud-drill-mode-line', `${projected.drillModeLine}px`);
     writeCssVar(doc, '--hud-objective-top', `${projected.objectiveTop}px`);
     writeCssVar(doc, '--hud-objective-width', `${projected.objectiveWidth}px`);
     writeCssVar(doc, '--hud-corner-objective-left', `${projected.objectiveLeft}px`);
@@ -2301,7 +2691,12 @@ export function createHud(doc, options = {}) {
     writeStyle(objective.root, 'top', pin ? `${projected.objectiveTop}px` : '');
     writeStyle(objective.root, 'left', pin ? `${projected.objectiveLeft}px` : '');
     writeStyle(objective.root, 'width', pin ? `${projected.objectiveWidth}px` : '');
+    writeStyle(objective.root, 'height', projected.drill ? `${projected.objectiveHeight}px` : '');
     writeStyle(objective.root, 'transform', pin ? 'none' : '');
+    writeStyle(nodes.clockGroup, 'left', projected.drill ? `${projected.clockLeft}px` : '');
+    writeStyle(nodes.clockGroup, 'transform', projected.drill ? 'none' : '');
+    writeStyle(nodes.clockGroup, 'width', projected.drill ? `${projected.clockWidth}px` : '');
+    writeStyle(nodes.clockGroup, 'height', projected.drill ? `${projected.clockHeight}px` : '');
     writeClass(doc.body, 'hud-stacked', !projected.sideBySide && !projected.corner);
     writeClass(doc.body, 'hud-stack-slim', projected.slim);
     writeClass(doc.body, 'hud-tight', projected.tight);
@@ -2310,10 +2705,14 @@ export function createHud(doc, options = {}) {
     writeClass(doc.body, 'hud-clock-short', projected.clockShort);
     writeClass(doc.body, 'hud-corner-split', projected.cornerSplit);
     writeClass(doc.body, 'hud-title-compact', projected.titleCompact);
-    writeHidden(nodes.clockGroup, projected.exerciseHidden || projected.clockHidden);
+    writeClass(doc.body, 'hud-drill', projected.drill);
+    writeHidden(nodes.clockGroup, projected.clockGroupHidden);
+    writeText(nodes.mode, projected.modeText);
+    writeHidden(nodes.clockLabel, projected.timerHidden);
+    writeHidden(nodes.clockValue, projected.timerHidden);
     writeText(nodes.clockValue, projected.clockText);
     writeText(nodes.hits, projected.hitsText === '—' ? '' : `TARGETS DESTROYED ${projected.hitsText}`);
-    writeHidden(nodes.hits, projected.hitsText === '—');
+    writeHidden(nodes.hits, projected.drill || projected.hitsText === '—');
     writeHidden(nodes.objective, projected.exerciseHidden || (projected.carrierHidden && projected.instructionHidden));
     writeHidden(nodes.carrier, projected.carrierHidden);
     writeText(nodes.carrier, projected.carrierText);
@@ -2341,6 +2740,7 @@ export function createHud(doc, options = {}) {
     writeHidden(nodes.pack, !projected.packText);
     writeText(nodes.selectedName, projected.selectedName);
     writeText(nodes.readiness, projected.readiness);
+    writeClass(nodes.readiness, 'is-recharge', projected.recharge);
     writeHidden(nodes.readiness, projected.movementHidden || !projected.readiness);
     writeText(nodes.resourceValue, projected.resourceValue);
     writeText(nodes.resourceKind, projected.resourceKind === projected.resourceValue ? '' : projected.resourceKind);
@@ -2378,6 +2778,32 @@ export function createHud(doc, options = {}) {
     writeHidden(nodes.refusalText, !projected.noteRefusal[0]);
     writeText(nodes.recoveryText, projected.noteRecovery[0] || '');
     writeHidden(nodes.recoveryText, !projected.noteRecovery[0]);
+    writeHidden(nodes.drillStation, projected.drillHidden);
+    if (!projected.drillHidden && projected.drillStationRect) {
+      const stationRect = projected.drillStationRect;
+      const bar = projected.drillBar;
+      const tick = projected.drillTickRect;
+      writeStyle(nodes.drillStation, 'left', `${stationRect.x}px`);
+      writeStyle(nodes.drillStation, 'top', `${stationRect.y}px`);
+      writeStyle(nodes.drillStation, 'width', `${stationRect.width}px`);
+      writeStyle(nodes.drillStation, 'height', `${stationRect.height}px`);
+      writeText(nodes.drillLine, projected.drillText);
+      if (bar) {
+        writeStyle(nodes.drillBar, 'left', `${bar.x - stationRect.x}px`);
+        writeStyle(nodes.drillBar, 'top', `${bar.y - stationRect.y}px`);
+        writeStyle(nodes.drillBar, 'width', `${bar.width}px`);
+        writeStyle(nodes.drillBar, 'height', `${bar.height}px`);
+      }
+      if (bar && tick) {
+        writeStyle(nodes.drillTick, 'left', `${tick.x - bar.x}px`);
+        writeStyle(nodes.drillTick, 'width', `${tick.width}px`);
+        writeStyle(nodes.drillTick, 'height', `${tick.height}px`);
+      }
+      writeStyle(nodes.drillFill, 'transform', scaleOf(projected.drillFraction));
+      writeAttr(nodes.drillBar, 'aria-valuemax', projected.drillMax);
+      writeAttr(nodes.drillBar, 'aria-valuenow', projected.drillHp);
+      writeAttr(nodes.drillBar, 'aria-valuetext', projected.drillText || null);
+    }
     writeHidden(nodes.station, projected.stationHidden);
     writeClass(nodes.station, 'is-compact', projected.stationCompact);
     writeText(nodes.stationLine, projected.stationLine);

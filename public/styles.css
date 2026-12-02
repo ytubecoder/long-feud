@@ -268,3 +268,26 @@ body.hud-contrast{--hud-station-backing:.95}
 .loadout-auto{display:flex;align-items:center}
 .loadout-issue{display:block;min-height:0;margin:0 0 8px;color:#ffb15e;font-size:.8rem}
 @media (max-width:420px){.loadout-columns{grid-template-columns:1fr}}
+
+/* UI-5 repair drill. The two menu buttons keep a 44px target. Other quiet buttons stay as they are.
+   Objective and station type come from the layout. Neither line is ellipsised.
+   Corner slots stay on the bottom 25px of the equipment box, the same strip as the exercise. */
+#open-repair-drill,#return-exercise{min-width:44px;min-height:44px}
+#hud-drill-station{position:absolute;z-index:3;overflow:visible;pointer-events:none;text-align:left}
+#hud-drill-station .hud-backing{inset:0}
+#hud-drill-line{display:block;margin:0;font-size:var(--hud-drill-line-size,14px);line-height:var(--hud-drill-line-line,16px);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:visible;text-overflow:clip;letter-spacing:var(--hud-drill-line-track,.04em)}
+#hud-drill-bar{position:absolute;background:rgb(8 18 27 / .35);overflow:visible}
+#hud-drill-fill{width:100%;height:100%;transform-origin:left center;background:#8fd0c8}
+#hud-drill-tick{position:absolute;top:0;width:2px;background:#e2a15a;pointer-events:none}
+body.hud-drill.hud-clock-short #hud-mode{display:block}
+body.hud-drill #hud-mode{font-size:var(--hud-drill-mode-size,18px);line-height:var(--hud-drill-mode-line,20px);overflow:visible;text-overflow:clip;white-space:nowrap}
+body.hud-drill #hud-instruction{font-size:var(--hud-drill-objective-size,18px);line-height:var(--hud-drill-objective-line,24px);white-space:normal;overflow:visible;text-overflow:clip}
+body.hud-drill .hud-objective{overflow:visible}
+body.hud-drill.hud-corner .hud-objective .hud-foreground{max-height:none;overflow:visible}
+body.hud-drill.hud-corner #hud-instruction{white-space:normal;overflow:visible;text-overflow:clip}
+body.hud-drill.hud-corner #hud-equipment .hud-foreground{position:static;display:flex;flex-wrap:nowrap;align-items:center;height:18px;overflow:visible}
+body.hud-drill.hud-corner .hud-slots{position:absolute;left:0;right:0;bottom:0;height:25px;margin:0;z-index:1;overflow:visible}
+body.hud-drill.hud-corner .hud-slot-name{overflow:visible;text-overflow:clip}
+body.hud-stacked .hud-readiness.is-recharge,body.hud-corner .hud-readiness.is-recharge{display:block;position:absolute;z-index:2;font-size:12px;line-height:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.hud-corner .hud-readiness.is-recharge{left:0;right:0;top:0;bottom:auto;height:18px}
+body.hud-stacked .hud-readiness.is-recharge{left:0;right:auto;top:0;bottom:auto;width:7.5rem;max-width:42%}
