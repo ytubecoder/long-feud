@@ -51,7 +51,7 @@ const REASON_TEXT = Object.freeze({
   blocked: 'Blocked',
   self: 'Cannot target yourself',
   dead: 'Target is down',
-  equipping: 'Equipping',
+  equipping: 'EQUIPPING',
   not_implemented: 'That tool is not available yet.',
   passive_pack: 'That pack is passive.',
   shield_illegal: 'Shield is not available.',
@@ -81,9 +81,11 @@ const LIFE = Object.freeze({
   'shot.rejected': 2,
   'selection.rejected': 2,
   'shield.depleted': 2.5,
+  'hit.shield': 0.12,
   'refit.complete': 2.5,
   'refit.cancelled': 2.5,
   'equipment.rejected': 2,
+  'drill.online': 2.5,
 });
 
 const HP_ENTER = 0.25;
@@ -167,8 +169,10 @@ function copyFor(cue) {
     case 'shot.rejected': return reasonSentence(payload.reason);
     case 'selection.rejected': return reasonSentence(payload.reason);
     case 'medkit.rejected': return reasonSentence(payload.reason);
+    case 'hit.shield': return 'Shield absorbed';
     case 'shield.depleted': return 'Shield off: energy depleted';
     case 'refit.complete': return 'Refit complete';
+    case 'drill.online': return 'Home station online';
     case 'refit.cancelled': return `Refit cancelled: ${refitCancelSentence(payload.reason)}`;
     case 'medkit.interrupted': return `Healing interrupted: ${reasonSentence(payload.reason)}`;
     case 'equipment.rejected': return equipmentRefusalSentence(payload);
@@ -349,6 +353,7 @@ function presentationOf(event) {
     return { type: 'equipment.rejected', channel: 'refusal' };
   }
   if (type === 'refit_committed') return { type: 'refit.complete', channel: 'localResult' };
+  if (type === 'repair_drill_complete') return { type: 'drill.online', channel: 'localResult' };
   if (type === 'refit_cancelled') return { type: 'refit.cancelled', channel: 'localResult' };
   return { type: type || 'unknown', channel: 'other' };
 }

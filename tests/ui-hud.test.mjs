@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createPlayer } from '../public/physics.js';
 import { createPresetBook } from '../public/presets.js';
 import { editorView } from '../public/ui/loadouts.js';
-import { createHud, crosshairExclusion, editorLayout, hintRows, HUD_METRICS, layoutBands, MEDIUM_SLOT_LABELS, placeMarker, projectHud, rectsOverlap, separatedBy, slotRowWidth, verticalSeparation } from '../public/ui/hud.js';
+import { composeFieldCopy, createHud, crosshairExclusion, editorLayout, equipmentLabelInk, failedViewEye, formatScaleLabel, hintRows, HUD_METRICS, layoutBands, MEDIUM_SLOT_LABELS, placeMarker, projectHud, rectsOverlap, separatedBy, slotRowWidth, STATION_PROMPT, stationPromptLines, verticalSeparation } from '../public/ui/hud.js';
 import { PREFERENCE_RANGES } from '../public/ui/preferences.js';
 import { adaptState } from '../public/ui/state.js';
 import { fresh, leavePad, step, still } from './fixtures/ui-fixtures.mjs';
@@ -537,17 +537,17 @@ test('touch landscape keeps HUD groups out of the aiming band', () => {
   }
   const wide = layoutBands({ width: 844, height: 390 }, { coarse: true });
   assert.equal(wide.resource.width, 304);
-  assert.equal(wide.resource.height, HUD_METRICS.landscapeResourceHeight);
+  assert.equal(wide.resource.height, wide.flow.resourceH);
   assert.equal(wide.equipment.width, 300);
-  assert.equal(wide.equipment.height, HUD_METRICS.landscapeEquipmentHeight);
+  assert.equal(wide.equipment.height, wide.flow.equipmentH);
   assert.equal(wide.equipment.y, 69);
   assert.equal(wide.slotFontSize, 12);
   const phone = layoutBands({ width: 568, height: 320 }, { coarse: true });
   assert.equal(phone.tight, true);
   assert.equal(phone.resource.width, 192);
-  assert.equal(phone.resource.height, HUD_METRICS.landscapeResourceTight);
+  assert.equal(phone.resource.height, phone.flow.resourceH);
   assert.equal(phone.equipment.width, 192);
-  assert.equal(phone.equipment.height, HUD_METRICS.landscapeEquipmentHeight);
+  assert.equal(phone.equipment.height, phone.flow.equipmentH);
   assert.ok(phone.equipment.y >= phone.menu.y + phone.menu.height);
   assert.equal(phone.objective.width, HUD_METRICS.instructionMinWidth);
   assert.equal(phone.slotFontSize, 12);
@@ -556,39 +556,42 @@ test('touch landscape keeps HUD groups out of the aiming band', () => {
   assert.equal(rectsOverlap(phone.equipment, phone.joystick), false);
 });
 
-test('accepted round-1 desktop and portrait rectangles stay put', () => {
+test('group rectangles follow the row stack and stay clear', () => {
   const wide = layoutBands({ width: 1280, height: 720 }, { coarse: false });
   assert.equal(wide.corner, false);
   assert.equal(wide.sideBySide, true);
   assert.equal(wide.bottomReserve, 40);
   assert.equal(wide.clock.y, 24);
   assert.equal(wide.clock.height, 90);
-  assert.equal(wide.resource.y, 408);
-  assert.equal(wide.resource.height, 248);
-  assert.equal(wide.equipment.y, 420);
-  assert.equal(wide.equipment.height, 236);
+  assert.equal(wide.resource.height, wide.flow.resourceH);
+  assert.equal(wide.equipment.height, wide.flow.equipmentH);
+  assert.equal(wide.resource.y, 720 - HUD_METRICS.safe - wide.bottomReserve - wide.resource.height);
+  assert.equal(wide.equipment.y, 720 - HUD_METRICS.safe - wide.bottomReserve - wide.equipment.height);
   const fullHd = layoutBands({ width: 1920, height: 1080 }, { coarse: false });
   assert.equal(fullHd.corner, false);
   assert.equal(fullHd.sideBySide, true);
   assert.equal(fullHd.bottomReserve, 40);
-  assert.equal(fullHd.resource.y, 768);
+  assert.equal(fullHd.resource.height, fullHd.flow.resourceH);
+  assert.equal(fullHd.resource.y, 1080 - HUD_METRICS.safe - fullHd.bottomReserve - fullHd.resource.height);
   const short = layoutBands({ width: 667, height: 375 }, { coarse: false });
   assert.equal(short.corner, false);
   assert.equal(short.tight, true);
   assert.equal(short.slim, true);
   assert.equal(short.hint, null);
   assert.equal(short.bottomReserve, 0);
-  assert.equal(short.resource.y, 291);
-  assert.equal(short.equipment.y, 247);
+  assert.equal(short.resource.height, short.flow.resourceH);
+  assert.equal(short.equipment.height, short.flow.equipmentH);
+  assert.equal(short.resource.y, 375 - HUD_METRICS.safe - short.resource.height);
+  assert.equal(short.equipment.y, short.resource.y - short.stackGap - short.equipment.height);
   const portrait = layoutBands({ width: 390, height: 780 }, { coarse: true });
   assert.equal(portrait.corner, false);
   assert.equal(portrait.tight, false);
   assert.equal(portrait.slim, true);
   assert.equal(portrait.bottomReserve, 176);
-  assert.equal(portrait.resource.y, 492);
-  assert.equal(portrait.resource.height, 88);
-  assert.equal(portrait.equipment.y, 448);
-  assert.equal(portrait.equipment.height, 40);
+  assert.equal(portrait.resource.height, portrait.flow.resourceH);
+  assert.equal(portrait.equipment.height, portrait.flow.equipmentH);
+  assert.equal(portrait.resource.y, 780 - HUD_METRICS.safe - portrait.bottomReserve - portrait.resource.height);
+  assert.equal(portrait.equipment.y, portrait.resource.y - portrait.stackGap - portrait.equipment.height);
 });
 
 test('notification channels at full line count miss the instruments and the crosshair', () => {
@@ -718,9 +721,9 @@ test('HUD scale and text size extremes do not intersect at the mandated viewport
     { hudScale: PREFERENCE_RANGES.hudScale.max, textScale: PREFERENCE_RANGES.textScale.min, safeInset: PREFERENCE_RANGES.safeInset.max },
   ];
   assert.equal(PREFERENCE_RANGES.hudScale.min, 0.94);
-  assert.equal(PREFERENCE_RANGES.hudScale.max, 1);
+  assert.equal(PREFERENCE_RANGES.hudScale.max, 1.5);
   assert.equal(PREFERENCE_RANGES.textScale.min, 0.85);
-  assert.equal(PREFERENCE_RANGES.textScale.max, 1);
+  assert.equal(PREFERENCE_RANGES.textScale.max, 2);
   assert.equal(PREFERENCE_RANGES.safeInset.max, 12);
   for (const [viewport, coarse] of cases) {
     for (const extreme of extremes) {
@@ -739,7 +742,7 @@ test('HUD scale and text size extremes do not intersect at the mandated viewport
   const identity = layoutBands({ width: 1280, height: 720 }, { coarse: false, hudScale: 1, textScale: 1, safeInset: 0 });
   const untouched = layoutBands({ width: 1280, height: 720 }, { coarse: false });
   assert.equal(identity.resource.y, untouched.resource.y);
-  assert.equal(identity.resource.y, 408);
+  assert.equal(identity.resource.y, 720 - HUD_METRICS.safe - identity.bottomReserve - identity.resource.height);
   assert.equal(identity.clock.y, 24);
   const shrunk = projectHud(null, {
     viewport: { width: 1280, height: 720 },
@@ -792,7 +795,7 @@ test('station prompt and its meters miss the HUD and the crosshair', () => {
       assert.equal(rectsOverlap(bands.refitMeter, bands.repairMeter), false, label);
     }
   }
-  assert.equal(layoutBands({ width: 1280, height: 720 }).resource.y, 408);
+  assert.equal(layoutBands({ width: 1280, height: 720 }).resource.height, layoutBands({ width: 1280, height: 720 }).flow.resourceH);
 });
 
 test('touch Refit and the station prompt keep a readable box at the reviewed viewports', () => {
@@ -854,7 +857,8 @@ test('touch Refit and the station prompt keep a readable box at the reviewed vie
       assert.equal(bands.refit, null, label);
     }
   }
-  assert.equal(layoutBands({ width: 1280, height: 720 }).resource.y, 408);
+  const desktop = layoutBands({ width: 1280, height: 720 });
+  assert.equal(desktop.resource.y, 720 - HUD_METRICS.safe - desktop.bottomReserve - desktop.resource.height);
 });
 
 test('the pressed preset reads selected and is not colour alone', () => {
@@ -980,6 +984,238 @@ test('the medkit count is visible at every verified viewport', () => {
     assert.match(text, new RegExp(`(?:MEDKIT|MED) ${count}\\b`), label);
     if (bands.slim || bands.tight || bands.corner) assert.match(text, /^MED \d/, label);
     else assert.match(text, /^MEDKIT \d/, label);
+  }
+});
+
+function groupClear(bands) {
+  const keys = ['wordmark', 'menu', 'clock', 'objective', 'resource', 'equipment', 'hint', 'joystick', 'actions', 'crosshair', 'objectiveNote', 'localResults', 'refusal', 'notice', 'station', 'refit'];
+  for (let i = 0; i < keys.length; i += 1) {
+    for (let j = i + 1; j < keys.length; j += 1) {
+      if (!bands[keys[i]] || !bands[keys[j]]) continue;
+      if (rectsOverlap(bands[keys[i]], bands[keys[j]])) return `${keys[i]} ${keys[j]}`;
+    }
+  }
+  if (bands.equipment) {
+    const row = slotRowWidth(MEDIUM_SLOT_LABELS, bands.slotAdvance, HUD_METRICS.slotGap);
+    if (row > bands.equipment.width + 0.01) return `slots ${row}`;
+  }
+  const lines = bands.textLines || [];
+  for (let i = 0; i < lines.length; i += 1) {
+    for (let j = i + 1; j < lines.length; j += 1) {
+      if (rectsOverlap(lines[i], lines[j])) return `text ${lines[i].id} ${lines[j].id}`;
+    }
+  }
+  return '';
+}
+
+test('UI-10 bars, header order, scale clamp, refit, death view, dialogs and icon', () => {
+  const css = readFileSync(new URL('../public/styles.css', import.meta.url), 'utf8');
+  const html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
+  const main = readFileSync(new URL('../public/main.js', import.meta.url), 'utf8');
+  const exporter = readFileSync(new URL('../tools/export-standalone.mjs', import.meta.url), 'utf8');
+  const touch = [
+    { width: 844, height: 390 },
+    { width: 932, height: 430 },
+    { width: 568, height: 320 },
+    { width: 390, height: 780 },
+  ];
+  for (const viewport of touch.concat([{ width: 3440, height: 1440 }, { width: 1024, height: 768 }, { width: 1920, height: 1080 }])) {
+    const bands = layoutBands(viewport, { coarse: viewport.height < viewport.width && viewport.height <= 430 });
+    const tracks = bands.flow.resourceRows.filter((row) => row.id.startsWith('track'));
+    assert.equal(tracks.length, 2, `${viewport.width} tracks`);
+    for (const track of tracks) assert.ok(track.h >= 3, `${viewport.width} ${track.id} ${track.h}`);
+  }
+  assert.ok(css.includes('body.hud-stacked.hud-tight #hud-resources .hud-track,body.hud-corner #hud-resources .hud-track{display:block;height:3px;margin:0}'));
+  assert.ok(css.includes('body.hud-stacked:not(.hud-tight) #hud-resources .hud-track{height:3px;margin:0}'));
+  assert.equal(css.includes('body.hud-corner #hud-resources .hud-track{display:none}'), false);
+
+  function winningOrder(className) {
+    const tokens = new Set(['body', '.hud-corner', '#hud-equipment', '.hud-equipment-header', className]);
+    let best = null;
+    const re = /([^{}]+)\{([^{}]+)\}/g;
+    let match;
+    while ((match = re.exec(css))) {
+      const body = match[2];
+      const order = body.match(/order\s*:\s*(\d+)/);
+      if (!order) continue;
+      for (const part of match[1].split(',')) {
+        const ids = part.match(/#[\w-]+/g) || [];
+        const classes = part.match(/\.[\w-]+/g) || [];
+        const tags = [...part.matchAll(/(?:^|[\s>+~])([a-z]+)/g)].map((item) => item[1]);
+        if (!ids.every((id) => tokens.has(id))) continue;
+        if (!classes.every((cls) => tokens.has(cls))) continue;
+        if (!tags.every((tag) => tokens.has(tag))) continue;
+        const score = ids.length * 100 + classes.length * 10 + tags.length;
+        if (!best || score > best.score || (score === best.score && match.index > best.index)) {
+          best = { score, index: match.index, value: Number(order[1]) };
+        }
+      }
+    }
+    return best && best.value;
+  }
+  const nameOrder = winningOrder('.hud-selected-name');
+  const countOrder = winningOrder('.hud-resource-value');
+  const readyOrder = winningOrder('.hud-readiness');
+  const medkitOrder = winningOrder('.hud-medkit');
+  assert.ok(nameOrder < countOrder, `name ${nameOrder} count ${countOrder}`);
+  assert.ok(countOrder < readyOrder, `count ${countOrder} ready ${readyOrder}`);
+  assert.ok(readyOrder < medkitOrder, `ready ${readyOrder} medkit ${medkitOrder}`);
+
+  for (const viewport of [{ width: 3440, height: 1440 }, { width: 1920, height: 1080 }]) {
+    const bands = layoutBands(viewport, { coarse: false, hudScale: 1.5, textScale: 1, safeInset: 0 });
+    const hit = groupClear(bands);
+    assert.equal(hit, '', `${viewport.width} ${hit}`);
+    assert.equal(bands.requestedHudScale, 1.5);
+    assert.ok(bands.effectiveHudScale <= 1.5 + 1e-6);
+    assert.ok(bands.effectiveHudScale + 1e-6 >= 1);
+    if (bands.effectiveHudScale + 0.005 < 1.5) {
+      assert.match(formatScaleLabel(bands.requestedHudScale, bands.effectiveHudScale), /limited to \d+% on this screen/);
+    }
+  }
+  const phone = layoutBands({ width: 390, height: 780 }, { coarse: true, hudScale: 1, textScale: 2, safeInset: 0 });
+  assert.equal(phone.requestedTextScale, 2);
+  assert.ok(phone.effectiveTextScale <= 2 + 1e-6);
+  assert.equal(groupClear(phone), '');
+  if (phone.effectiveTextScale + 0.005 < 2) {
+    assert.match(formatScaleLabel(2, phone.effectiveTextScale), /limited to \d+% on this screen/);
+  }
+  const kept = layoutBands({ width: 390, height: 780 }, { coarse: true, hudScale: 1.5, textScale: 2 });
+  assert.equal(kept.requestedHudScale, 1.5);
+  assert.equal(kept.requestedTextScale, 2);
+  assert.equal(formatScaleLabel(1.5, 1.15), '150% (limited to 115% on this screen)');
+  assert.equal(formatScaleLabel(1, 1), '100%');
+
+  for (const viewport of touch) {
+    const bands = layoutBands(viewport, { coarse: true });
+    const label = `${viewport.width}x${viewport.height}`;
+    assert.ok(bands.refit, label);
+    const right = bands.actions.x + bands.actions.width;
+    assert.ok(Math.abs(bands.refit.x + bands.refit.width - right) < 1.5, `${label} refit x`);
+    assert.ok(bands.refit.y + bands.refit.height <= bands.actions.y + 0.01, `${label} refit below`);
+    const gap = bands.actions.y - (bands.refit.y + bands.refit.height);
+    assert.ok(gap >= -0.01 && gap < 12, `${label} gap ${gap}`);
+    const blocked = ['wordmark', 'menu', 'clock', 'objective', 'resource', 'equipment', 'hint', 'joystick', 'actions', 'crosshair', 'objectiveNote', 'localResults', 'refusal', 'notice', 'station'];
+    for (const key of blocked) {
+      if (!bands[key]) continue;
+      assert.equal(rectsOverlap(bands.refit, bands[key]), false, `${label} refit ${key}`);
+    }
+    for (const button of bands.touchButtons || []) {
+      assert.equal(rectsOverlap(bands.refit, button), false, `${label} refit ${button.id}`);
+    }
+  }
+  assert.match(readFileSync(new URL('../public/ui/hud.js', import.meta.url), 'utf8'), /writeHidden\(refitButton, !projected\.coarse \|\| projected\.stationHidden\)/);
+
+  assert.deepEqual(failedViewEye({ x: 4, y: 1, z: -2 }, 3, 0.5), { x: 4, y: 3.5, z: -2 });
+  assert.deepEqual(failedViewEye({ x: 4, y: 8, z: -2 }, 3, 0.5), { x: 4, y: 8, z: -2 });
+  assert.match(main, /function failAttempt\(\)\{[\s\S]*?retireEffects\(\)/);
+  assert.match(main, /failedViewEye\(/);
+  assert.match(main, /function retireEffects\(\)/);
+
+  const full = composeFieldCopy({
+    rejectionReason: 'full',
+    energyFunded: false,
+    stationLine: 'Stop equipment use',
+    stationReason: 'activity',
+    objectiveNotes: ['Low energy', 'Low energy'],
+    lowEnergyFlag: true,
+    releaseText: 'Release to recharge',
+    readiness: 'Already full',
+  });
+  assert.equal(full.readiness, 'Already full');
+  assert.equal(full.stationLine, '');
+  assert.deepEqual(full.objectiveNotes, []);
+  assert.equal(full.lowEnergyFlag, false);
+  assert.equal(full.releaseText, '');
+  const starved = composeFieldCopy({
+    rejectionReason: '',
+    energyFunded: false,
+    stationLine: 'Stop equipment use',
+    stationReason: 'activity',
+    objectiveNotes: ['Low energy'],
+    lowEnergyFlag: true,
+    releaseText: '',
+    readiness: 'NO ENERGY',
+  });
+  assert.equal(starved.stationLine, 'Stop equipment use');
+  assert.equal(starved.readiness, 'NO ENERGY');
+  assert.deepEqual(starved.objectiveNotes, []);
+  assert.equal(starved.lowEnergyFlag, false);
+  const skiing = composeFieldCopy({
+    rejectionReason: '',
+    energyFunded: true,
+    stationLine: 'Stop equipment use',
+    stationReason: 'activity',
+    objectiveNotes: [],
+    lowEnergyFlag: false,
+    releaseText: '',
+    readiness: 'READY',
+  });
+  assert.equal(skiing.stationLine, 'Stop equipment use');
+
+  assert.match(html, /<link rel="icon" href="data:image\/svg\+xml,/);
+  assert.equal(html.includes('favicon.ico'), false);
+  assert.match(exporter, /readFile\(path\.join\(publicRoot, 'index\.html'\)/);
+  assert.equal(exporter.includes('rel="icon"'), false);
+  assert.match(css, /body\.dialog-over-menu #menu\{visibility:hidden\}/);
+  assert.match(css, /#hud-settings-panel,#hud-loadout-panel\{background:rgb\(var\(--hud-backing-ink\)\)\}/);
+  assert.match(main, /function syncMenuVeil\(\)/);
+  assert.match(main, /dialog-over-menu/);
+});
+
+test('large screens reach the requested HUD scale when the groups fit', () => {
+  const floors = [
+    [{ width: 3440, height: 1440 }, { hudScale: 1.5, textScale: 1 }, (bands) => {
+      assert.equal(bands.effectiveHudScale, 1.5);
+      assert.equal(bands.effectiveTextScale, 1);
+    }],
+    [{ width: 3440, height: 1440 }, { hudScale: 1.5, textScale: 2 }, (bands) => {
+      assert.ok(bands.effectiveHudScale + 1e-9 >= 1.5 * 0.95, bands.effectiveHudScale);
+      assert.ok(bands.effectiveTextScale + 1e-9 >= 2 * 0.95, bands.effectiveTextScale);
+    }],
+    [{ width: 1920, height: 1080 }, { hudScale: 1.5, textScale: 1 }, (bands) => {
+      assert.ok(bands.effectiveHudScale + 1e-9 >= 1.4, bands.effectiveHudScale);
+    }],
+    [{ width: 2560, height: 1440 }, { hudScale: 1.5, textScale: 1 }, (bands) => {
+      assert.ok(bands.effectiveHudScale + 1e-9 >= 1.5, bands.effectiveHudScale);
+    }],
+  ];
+  for (const [viewport, options, check] of floors) {
+    const bands = layoutBands(viewport, { coarse: false, safeInset: 0, ...options });
+    const label = `${viewport.width}x${viewport.height} ${options.hudScale}/${options.textScale}`;
+    assert.equal(groupClear(bands), '', `${label} ${groupClear(bands)}`);
+    check(bands);
+  }
+  const phone = layoutBands({ width: 390, height: 780 }, { coarse: true, hudScale: 1.5, textScale: 2, safeInset: 0 });
+  assert.ok(phone.effectiveHudScale < 1.5, phone.effectiveHudScale);
+  assert.ok(phone.effectiveTextScale < 2, phone.effectiveTextScale);
+  assert.equal(groupClear(phone), '');
+});
+
+test('station strip fits the destroyed sentence at the touch viewports', () => {
+  const css = readFileSync(new URL('../public/styles.css', import.meta.url), 'utf8');
+  assert.equal(STATION_PROMPT, 'Station destroyed — Repair required');
+  assert.equal(/#hud-station-line\{[^}]*text-overflow:ellipsis/.test(css), false);
+  assert.match(css, /#hud-station\.is-compact\.is-wrapped #hud-station-line\{line-height:12px\}/);
+  for (const viewport of [
+    { width: 568, height: 320 },
+    { width: 844, height: 390 },
+    { width: 932, height: 430 },
+    { width: 390, height: 780 },
+  ]) {
+    for (const drill of [false, true]) {
+      const bands = layoutBands(viewport, { coarse: true, drill });
+      const label = `${viewport.width}x${viewport.height} drill ${drill}`;
+      const box = bands.stationLineBox;
+      assert.ok(box, label);
+      const lines = stationPromptLines(box.width, 12);
+      const unit = bands.station.compact && bands.station.wrapped ? 12 : 14;
+      assert.ok(lines.length >= 1 && lines.length <= 2, `${label} lines ${lines.length}`);
+      assert.equal(lines.join(' '), STATION_PROMPT, label);
+      for (const line of lines) {
+        assert.ok(equipmentLabelInk(line, 12) <= box.width + 0.01, `${label} ${line}`);
+      }
+      assert.ok(box.height + 0.01 >= lines.length * unit, `${label} ${box.height} < ${lines.length * unit}`);
+    }
   }
 });
 

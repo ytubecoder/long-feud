@@ -2,8 +2,8 @@
  * Versioned display and input preferences. No gameplay state.
  * Storage failures return defaults and never throw.
  *
- * HUD scale and text size only shrink. Growing them collides with the
- * crosshair, the joystick or the wordmark at 568×320 and 667×375.
+ * HUD scale stores 94–150% and text size stores 85–200%. The layout model
+ * clamps the effective size per viewport so groups do not intersect.
  * Safe-area inset is extra pixels inside the existing 24px HUD margin.
  */
 
@@ -11,8 +11,8 @@ export const PREFERENCE_VERSION = 1;
 export const PREFERENCE_KEY = 'long-feud-preferences-v1';
 
 export const PREFERENCE_RANGES = Object.freeze({
-  hudScale: Object.freeze({ min: 0.94, max: 1, step: 0.01, default: 1 }),
-  textScale: Object.freeze({ min: 0.85, max: 1, step: 0.01, default: 1 }),
+  hudScale: Object.freeze({ min: 0.94, max: 1.5, step: 0.01, default: 1 }),
+  textScale: Object.freeze({ min: 0.85, max: 2, step: 0.01, default: 1 }),
   safeInset: Object.freeze({ min: 0, max: 12, step: 1, default: 0 }),
   hudOpacity: Object.freeze({ min: 0, max: 0.6, step: 0.01, default: 0.18 }),
   volume: Object.freeze({ min: 0, max: 1, step: 0.05, default: 0.6 }),

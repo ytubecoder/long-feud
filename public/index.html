@@ -6,6 +6,7 @@
 <meta name="theme-color" content="#23262a">
 <meta name="description" content="Enter Relay Valley: a solo skiing and jet-infantry prototype in an original universe of immense works and inherited obligations.">
 <title>The Long Feud · Relay Valley</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='2' fill='%23101820'/%3E%3Cpath d='M8 2.2 13.4 13H2.6Z' fill='none' stroke='%239ee7df' stroke-width='1.4'/%3E%3Cpath d='M8 6.4 11.1 13H4.9Z' fill='%23e0c4a0'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
@@ -55,6 +56,8 @@
       <button id="start-button" class="primary-button">Enter the valley</button>
       <button id="restart-button" class="quiet-button" hidden>Restart exercise</button>
       <button id="open-loadout" class="quiet-button" type="button">Loadout</button>
+      <button id="open-repair-drill" class="quiet-button" type="button">Repair drill</button>
+      <button id="return-exercise" class="quiet-button" type="button" hidden>Return to flag exercise</button>
       <div class="sound-controls" aria-label="Sound settings">
         <button id="sound-toggle" class="quiet-button" aria-pressed="true" type="button">Sound on</button>
         <label for="sound-volume">Volume <output id="sound-volume-value" for="sound-volume">60%</output></label>
@@ -88,9 +91,9 @@
       <h2 id="hud-settings-title">Settings</h2>
       <div class="hud-settings-group">
         <label for="hud-scale">HUD scale <output id="hud-scale-value" for="hud-scale">100%</output></label>
-        <input id="hud-scale" type="range" min="94" max="100" step="1" value="100">
+        <input id="hud-scale" type="range" min="94" max="150" step="1" value="100">
         <label for="hud-text">Text size <output id="hud-text-value" for="hud-text">100%</output></label>
-        <input id="hud-text" type="range" min="85" max="100" step="1" value="100">
+        <input id="hud-text" type="range" min="85" max="200" step="1" value="100">
         <label for="hud-safe">Safe-area inset <output id="hud-safe-value" for="hud-safe">0 px</output></label>
         <input id="hud-safe" type="range" min="0" max="12" step="1" value="0">
         <label for="hud-opacity">HUD background opacity <output id="hud-opacity-value" for="hud-opacity">18%</output></label>

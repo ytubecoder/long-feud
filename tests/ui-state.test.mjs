@@ -547,7 +547,7 @@ test('zero ammo, zero energy and fractional hp stay distinct', () => {
   assert.equal(ammoView.equipment.selected.resource.kind, 'ammo');
   assert.equal(ammoView.equipment.selected.resource.count, 0);
   assert.equal(ammoShown.resourceValue, '0');
-  assert.equal(ammoShown.readiness, 'EMPTY');
+  assert.equal(ammoShown.readiness, 'NO AMMO');
   assert.notEqual(ammoShown.energyValue, '0%');
   assert.notEqual(ammoShown.hpValue, '0.4 / 100');
 

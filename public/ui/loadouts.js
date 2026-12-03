@@ -95,6 +95,23 @@ function suitName(armourId) {
   return SUITS[armourId] ? SUITS[armourId].name : String(armourId || '');
 }
 
+/**
+ * Options the validator accepts on this suit, drawn from the released,
+ * editor-visible catalogue. The current illegal value stays in the draft, not in the list.
+ */
+function legalHeldItems(suitId) {
+  return editorHeldItems(suitId)
+    .filter((id) => validateLoadout(suitId, { items: [id], pack: 'energy', medkits: 1 }).ok)
+    .map((id) => ({ id, name: itemName(id) }));
+}
+
+/** Packs this suit may wear that are available without a world registry. */
+function legalPacks(suitId) {
+  return Object.keys(PACKS)
+    .filter((id) => isPackAvailable(id, null) && validateLoadout(suitId, { items: [], pack: id, medkits: 1 }).ok)
+    .map((id) => ({ id, name: packName(id) }));
+}
+
 function itemName(id) {
   if (!id) return 'Empty';
   const item = heldItem(id);
@@ -365,9 +382,8 @@ export function editorView(player, book, draft = null) {
       items: showing.items.slice(),
     },
     suits: ['light', 'medium', 'heavy'].map((id) => ({ id, name: SUITS[id].name, slots: SUITS[id].slots })),
-    // Released, editor-visible items and packs available without a world registry.
-    items: editorHeldItems().map((id) => ({ id, name: itemName(id) })),
-    packs: Object.keys(PACKS).filter((id) => isPackAvailable(id, null)).map((id) => ({ id, name: packName(id) })),
+    items: legalHeldItems(showing.armourId),
+    packs: legalPacks(showing.armourId),
     presets: book.list().map((preset) => ({
       id: preset.id,
       name: preset.name,
