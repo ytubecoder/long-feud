@@ -23,6 +23,7 @@ import { createHud, failedViewEye } from './ui/hud.js';
 import { applyPreset, grantSpawnHand, normalisePreset, parseDevLoadout } from './loadouts.js';
 import { createPackState } from './packs.js';
 import { applyEquipmentReadout, captureEquipmentEvents, createEquipmentView, resetEquipmentView, updateEquipmentView } from './equipment-view.js';
+import './tuning.js'; // TEMPORARY movement-tuning panel; remove with public/tuning.js
 
 const $=id=>document.getElementById(id);
 const canvas=$('world');

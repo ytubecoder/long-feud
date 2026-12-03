@@ -8,6 +8,13 @@ export const FIXED_DT = 1 / 120;
 export const GRAVITY = 20;
 /** Suit records live in weapons.js. Movement code keeps this name. */
 export const ARMOURS = SUITS;
+/**
+ * Temporary movement tuning (owner request, 4 December 2026). Multipliers scale the suit values; the two
+ * accelerations (m/s²) are new forces that are off at 0. The defaults reproduce the untuned controller exactly.
+ * public/tuning.js edits TUNING live from an in-game panel. Remove both when the numbers are settled.
+ */
+export const TUNING_DEFAULTS = Object.freeze({ walkSpeed: 1, skiPush: 1, skiSteer: 1, skiDrive: 0, airControl: 0, jetSide: 1, jetUp: 1 });
+export const TUNING = { ...TUNING_DEFAULTS };
 
 const SKIN = 0.035;
 const SKI_DRAG = 0.028;
@@ -23,7 +30,7 @@ function setWalkingVelocity(velocity, direction, normal, armour) {
   const desired = tangent(direction, normal);
   const desiredLength = length(desired);
   const inputMagnitude = Math.min(1, Math.hypot(direction.x, direction.z));
-  const scale = desiredLength > 0 ? armour.walkSpeed * inputMagnitude / desiredLength : 0;
+  const scale = desiredLength > 0 ? armour.walkSpeed * TUNING.walkSpeed * inputMagnitude / desiredLength : 0;
   velocity.x = desired.x * scale;
   velocity.y = desired.y * scale;
   velocity.z = desired.z * scale;
@@ -129,10 +136,16 @@ function integrate(state, direction, ski, jetHeld, jetFraction, armour, dt, mana
       ax -= gravityTangent.x; ay -= gravityTangent.y; az -= gravityTangent.z;
     } else {
       const speed = length(current);
-      if (inputLength > 0 && speed < armour.walkSpeed) {
+      const walkSpeed = armour.walkSpeed * TUNING.walkSpeed;
+      if (inputLength > 0 && speed < walkSpeed) {
         // A bounded foot push helps leave the flat pad. Holding ski alone adds no thrust.
-        const gain = Math.min(armour.skiPush, (armour.walkSpeed - speed) / dt) / inputLength;
+        const gain = Math.min(armour.skiPush * TUNING.skiPush, (walkSpeed - speed) / dt) / inputLength;
         ax += desired.x * gain; ay += desired.y * gain; az += desired.z * gain;
+      }
+      if (inputLength > 0 && TUNING.skiDrive > 0) {
+        // Tuning: WASD adds or removes momentum at any speed while skiing (W with the run speeds up, S brakes).
+        const drive = TUNING.skiDrive / inputLength;
+        ax += desired.x * drive; ay += desired.y * drive; az += desired.z * drive;
       }
       if (inputLength > 0 && speed > 0.1) {
         // Carve with bounded lateral force; normalise to preserve speed before friction.
@@ -141,9 +154,10 @@ function integrate(state, direction, ski, jetHeld, jetFraction, armour, dt, mana
         const sx = desiredUnit.x - along * current.x / speed;
         const sy = desiredUnit.y - along * current.y / speed;
         const sz = desiredUnit.z - along * current.z / speed;
-        const tx = current.x + sx * armour.skiSteer * dt;
-        const ty = current.y + sy * armour.skiSteer * dt;
-        const tz = current.z + sz * armour.skiSteer * dt;
+        const steer = armour.skiSteer * TUNING.skiSteer;
+        const tx = current.x + sx * steer * dt;
+        const ty = current.y + sy * steer * dt;
+        const tz = current.z + sz * steer * dt;
         const preserve = speed / Math.hypot(tx, ty, tz);
         const vn = Math.max(0, separation);
         v.x = tx * preserve + n.x * vn;
@@ -155,12 +169,18 @@ function integrate(state, direction, ski, jetHeld, jetFraction, armour, dt, mana
     }
   }
 
+  if (!onGround && TUNING.airControl > 0) {
+    // Tuning: WASD steers in the air, with or without jets.
+    ax += direction.x * TUNING.airControl; az += direction.z * TUNING.airControl;
+  }
+  const jetSide = armour.jetSide * TUNING.jetSide, jetUp = armour.jetUp * TUNING.jetUp;
+
   if (manageEnergy) {
     state.jetting = jetHeld && jetFraction > 0;
     if (state.jetting) {
-      ax += direction.x * armour.jetSide * jetFraction;
-      ay += armour.jetUp * jetFraction;
-      az += direction.z * armour.jetSide * jetFraction;
+      ax += direction.x * jetSide * jetFraction;
+      ay += jetUp * jetFraction;
+      az += direction.z * jetSide * jetFraction;
     }
   } else if (jetHeld) {
     // Same order as the pre-combat controller: the flag sees energy before the debit,
@@ -170,9 +190,9 @@ function integrate(state, direction, ski, jetHeld, jetFraction, armour, dt, mana
     const fraction = consumed / demand;
     state.jetting = state.energy > 0;
     if (fraction > 0) {
-      ax += direction.x * armour.jetSide * fraction;
-      ay += armour.jetUp * fraction;
-      az += direction.z * armour.jetSide * fraction;
+      ax += direction.x * jetSide * fraction;
+      ay += jetUp * fraction;
+      az += direction.z * jetSide * fraction;
     }
     state.energy = Math.max(0, state.energy - consumed);
   } else {
