@@ -3,8 +3,11 @@
  * Full-detail chunks use the collision triangulation. Coarser chunks share
  * edge vertices with a finer neighbour so the seam has no T-junction.
  * Shading normals are the full-resolution grid normals at every vertex.
+ * Each vertex also carries `shape`: a drawing-only landform reading (crest
+ * positive, trough negative) from the full-resolution heights, so every
+ * detail level shades the same crest the same way. It never feeds contact.
  */
-import { WORLD_SIZE, GRID_CELLS, sampleGrid } from './terrain.js';
+import { WORLD_SIZE, GRID_CELLS, GRID_POINTS, sampleGrid } from './terrain.js';
 
 export const CHUNK_METRES = 64;
 export const CHUNK_CELLS = 16;
@@ -18,6 +21,58 @@ export const FULL_DETAIL_METRES = 240;
 export const LOD_DISTANCE = Object.freeze([240, 520, 1040, 2000]);
 
 const HALF = WORLD_SIZE / 2;
+
+/**
+ * Landform scales, in grid cells, with the height difference that counts as a
+ * full crest or trough at that scale. Read from the Relay Valley heights: the
+ * 90th-percentile Laplacian is about 0.2 m at 32 m, 0.7 m at 64 m and 2.4 m
+ * at 128 m.
+ */
+export const SHAPE_SCALES = Object.freeze([
+  Object.freeze({ cells: 8, metres: 0.22, weight: 0.3 }),
+  Object.freeze({ cells: 16, metres: 0.75, weight: 0.4 }),
+  Object.freeze({ cells: 32, metres: 2.6, weight: 0.3 }),
+]);
+
+let shapeCache = null;
+
+/**
+ * Crest-to-trough reading for every grid point, -1..1. Positive is convex
+ * (a crest or shoulder), negative is concave (a trough or bowl floor).
+ * Eight-tap ring mean minus the centre, at three scales, soft-clipped.
+ */
+export function shapeField() {
+  if (shapeCache) return shapeCache;
+  const n = GRID_POINTS;
+  const heights = new Float32Array(n * n);
+  for (let j = 0; j < n; j++) {
+    for (let i = 0; i < n; i++) heights[j * n + i] = sampleGrid(i, j).y;
+  }
+  const at = (i, j) => {
+    const ci = i < 0 ? 0 : i >= n ? n - 1 : i;
+    const cj = j < 0 ? 0 : j >= n ? n - 1 : j;
+    return heights[cj * n + ci];
+  };
+  const field = new Float32Array(n * n);
+  for (let j = 0; j < n; j++) {
+    for (let i = 0; i < n; i++) {
+      const centre = heights[j * n + i];
+      let sum = 0;
+      for (const scale of SHAPE_SCALES) {
+        const r = scale.cells;
+        const d = Math.round(r * Math.SQRT1_2);
+        const ring = (
+          at(i - r, j) + at(i + r, j) + at(i, j - r) + at(i, j + r)
+          + at(i - d, j - d) + at(i + d, j - d) + at(i - d, j + d) + at(i + d, j + d)
+        ) / 8;
+        sum += scale.weight * (centre - ring) / scale.metres;
+      }
+      field[j * n + i] = Math.tanh(sum);
+    }
+  }
+  shapeCache = field;
+  return field;
+}
 
 function lodForDistance(distance) {
   for (let lod = 0; lod < LOD_DISTANCE.length; lod++) {
@@ -89,6 +144,8 @@ export function buildChunkGeometry(cx, cz, lod, north, south, west, east) {
   };
   const positions = [];
   const normals = [];
+  const shapes = [];
+  const field = shapeField();
   const indexOf = new Map();
   const vert = (i, j) => {
     const key = i + j * (GRID_CELLS + 1);
@@ -98,6 +155,7 @@ export function buildChunkGeometry(cx, cz, lod, north, south, west, east) {
       id = positions.length / 3;
       positions.push(sample.x, sample.y, sample.z);
       normals.push(sample.nx, sample.ny, sample.nz);
+      shapes.push(field[key]);
       indexOf.set(key, id);
     }
     return id;
@@ -155,6 +213,7 @@ export function buildChunkGeometry(cx, cz, lod, north, south, west, east) {
     lod,
     positions: Float32Array.from(positions),
     normals: Float32Array.from(normals),
+    shapes: Float32Array.from(shapes),
     indices: Uint32Array.from(indices),
   };
 }
@@ -195,6 +254,7 @@ export function buildVisibleTerrain(playerX, playerZ) {
     }
     const positions = new Float32Array(vertexCount);
     const normals = new Float32Array(vertexCount);
+    const shapes = new Float32Array(vertexCount / 3);
     const indices = new Uint32Array(indexCount);
     let vertex = 0;
     let index = 0;
@@ -202,6 +262,7 @@ export function buildVisibleTerrain(playerX, playerZ) {
     for (const part of bucket.parts) {
       positions.set(part.positions, vertex);
       normals.set(part.normals, vertex);
+      shapes.set(part.shapes, vertex / 3);
       for (let k = 0; k < part.indices.length; k++) indices[index + k] = part.indices[k] + base;
       vertex += part.positions.length;
       index += part.indices.length;
@@ -211,6 +272,7 @@ export function buildVisibleTerrain(playerX, playerZ) {
       lod: bucket.lod,
       positions,
       normals,
+      shapes,
       indices,
       triangles: indexCount / 3,
     };

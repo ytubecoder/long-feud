@@ -143,16 +143,16 @@ export const routeMarkers = Object.freeze([
 export const presentation = Object.freeze({
   padHeight: PAD_HEIGHT,
   sun: Object.freeze({
-    color: '#ffd0a6',
-    intensity: 2.7,
-    elevationDegrees: 30,
-    azimuthDegrees: 208,
-    wrap: 0.18,
-    shadeGrade: 0.55,
-    position: Object.freeze({ x: -3058.62, y: 2000, z: -1626.297 }),
+    color: '#ffe2cc',
+    intensity: 3,
+    elevationDegrees: 26,
+    azimuthDegrees: 245,
+    wrap: 0.28,
+    shadeGrade: 0.7,
+    position: Object.freeze({ x: -1732.992, y: 2000, z: -3716.413 }),
   }),
-  fill: Object.freeze({ sky: '#d5c3cf', ground: '#3c3348', intensity: 0.62 }),
-  haze: Object.freeze({ color: '#e8c4a8', near: 760, far: 5600 }),
+  fill: Object.freeze({ sky: '#b4b6e2', ground: '#544c66', intensity: 0.62 }),
+  haze: Object.freeze({ color: '#ccb6c6', near: 760, far: 5600 }),
   /**
    * Base and waystation look. Read by public/building-view.js only.
    * Trim offsets stay at or under proudMax metres. The bounce term is applied
@@ -216,62 +216,75 @@ export const presentation = Object.freeze({
     shadowLift: 0.05,
     shadowSkip: 1.2,
   }),
+  /**
+   * Owner decision, 4 December 2026: match the Relay Valley paintings
+   * (plates 01, 06, 07, 08). Colour comes from the landform, not from a noise
+   * pattern: lavender body, pale wind-polished crests, plum troughs, warm key
+   * light and cool shade. Steeper faces carry denser contour striations and
+   * fall-line streaks, so steepness and downhill read at speed. Beyond the
+   * mission boundary the same ground loses that teaching layer and greys into
+   * the haze.
+   */
   ground: Object.freeze({
-    basin: '#6a5d78',
-    shoulder: '#c9a08e',
-    crest: '#f3e6d0',
-    rust: '#c2654e',
-    seam: '#3e3648',
-    rock: '#7a564c',
+    body: '#a5a1c2',
+    basin: '#6a6390',
+    crest: '#f6f2fb',
+    mauve: '#c0aac4',
+    seam: '#625a84',
+    rock: '#8f88a8',
     ceramic: '#ddd6c8',
-    shadeCool: '#b7c0d6',
-    shadeWarm: '#ffd2b4',
-    heightLow: 16,
-    heightHigh: 82,
-    slopeRockStart: 0.16,
-    slopeRockFull: 0.48,
-    capStart: 0.55,
-    capEnd: 0.9,
-    capSlopeStart: 0.08,
-    capSlopeEnd: 0.36,
-    capStrength: 0.82,
-    strataSpacing: 11.5,
-    strataWarpMetres: 8,
-    strataWarpFrequency: 0.0105,
-    strataContrast: 0.72,
-    strataCreamCenter: 0.08,
-    strataCreamWidth: 0.15,
-    strataRustCenter: 0.36,
-    strataRustWidth: 0.13,
-    strataSeamWidth: 0.03,
-    strataAliasStart: 0.2,
-    strataAliasEnd: 0.62,
-    depositFrequency: 0.042,
-    depositContrast: 0.38,
-    depositPaleStart: 0.52,
-    depositPaleEnd: 0.72,
-    depositDarkStart: 0.4,
-    depositDarkEnd: 0.22,
-    depositSlopeStart: 0.06,
-    depositSlopeEnd: 0.34,
-    depositAliasStart: 0.22,
-    depositAliasEnd: 0.8,
-    metreFrequency: 0.21,
-    metreContrast: 0.2,
-    metreCenter: 0.44,
-    metreFadeStart: 22,
-    metreFadeEnd: 88,
-    metreAliasStart: 0.28,
-    metreAliasEnd: 0.95,
-    metreStreakFrequency: 0.47,
-    metreStreakStart: 0.74,
-    metreStreakEnd: 0.9,
+    shadeCool: '#c6caf2',
+    shadeWarm: '#fff0e2',
+    outside: '#9c97b0',
+    air: '#bfb2d2',
+    heightLow: 4,
+    heightHigh: 64,
+    heightLift: 0.22,
+    crestStrength: 0.82,
+    troughStrength: 0.8,
+    shapeSoft: 0.12,
+    windAzimuthDegrees: 200,
+    windStrength: 0.3,
+    reliefLight: 3.8,
+    reliefCompress: 1.3,
+    gradeStart: 0.03,
+    gradeFull: 0.2,
+    gradeDarken: 0.16,
+    slopeRockStart: 0.2,
+    slopeRockFull: 0.55,
+    contourSpacing: 1.6,
+    contourWidth: 0.14,
+    contourContrast: 0.07,
+    contourFadeStart: 220,
+    contourFadeEnd: 760,
+    contourWarpMetres: 0.7,
+    contourWarpFrequency: 0.018,
+    contourGradeStart: 0.025,
+    contourGradeEnd: 0.09,
+    contourAliasStart: 0.18,
+    contourAliasEnd: 0.5,
+    streakCellMetres: 18,
+    streakAcross: 0.85,
+    streakAlong: 0.06,
+    streakContrast: 0.15,
+    streakGradeStart: 0.012,
+    streakGradeEnd: 0.06,
+    streakFadeStart: 90,
+    streakFadeEnd: 340,
+    streakAliasStart: 0.35,
+    streakAliasEnd: 1.1,
+    patchFrequency: 0.0042,
+    patchContrast: 0.42,
+    polishFrequency: 0.021,
+    polishContrast: 0.5,
+    polishAliasStart: 0.25,
+    polishAliasEnd: 0.9,
     grainMetres: 2.4,
     grainFadeStart: 8,
     grainFadeEnd: 38,
-    grainAlbedo: 0.72,
-    grainWarmth: 0.16,
-    grainNormal: 1,
+    grainAlbedo: 0.34,
+    grainWarmth: 0.1,
+    grainNormal: 0.35,
     grainSlopeScale: 0.45,
     grainAnisotropy: 4,
     grainAliasStart: 1.5,
@@ -281,6 +294,13 @@ export const presentation = Object.freeze({
     apronStrength: 0.8,
     apronSlopeLimit: 0.2,
     apronSlopeSoft: 0.1,
+    outsideStart: 0,
+    outsideEnd: 320,
+    outsideHaze: 0.08,
+    outsideRelief: 1,
+    airStart: 300,
+    airEnd: 3200,
+    airStrength: 0.32,
   }),
   /**
    * Backdrop recipe. Distances are metres. Ridge `outward` is measured from the
@@ -293,40 +313,69 @@ export const presentation = Object.freeze({
     stage: 'shader-sky-ridges-works',
     budget: 60000,
     /** Ridge vertex colours fade toward this. Matches presentation.haze.color. */
-    haze: '#e8c4a8',
+    haze: '#ccb6c6',
+    /**
+     * Owner decision, 4 December 2026: match the Relay Valley paintings.
+     * Pale lavender haze on the horizon (the fog colour), an apricot band on
+     * the sun side and rose away from it, a darker dusty-lavender zenith,
+     * streaked peach cloud, and far blue-violet ranges drawn in the dome so
+     * every direction has a skyline. The ranges are drawn far to near and fade
+     * into the horizon haze at their feet.
+     */
     sky: Object.freeze({
       radius: 16000,
       widthSegments: 48,
       heightSegments: 24,
-      zenith: '#b7a4c6',
-      horizon: '#e8c4a8',
-      nadir: '#5e566c',
-      cloud: '#f6dccb',
-      sun: '#ffd3aa',
-      cloudFrequency: 9.5,
-      cloudWarp: 6.5,
-      cloudCoverage: 0.42,
-      cloudSoftness: 0.38,
-      cloudStrength: 0.55,
-      sunPower: 48,
-      sunStrength: 1.15,
-      haloPower: 6,
-      haloStrength: 0.28,
+      zenith: '#8e80ae',
+      horizon: '#ccb6c6',
+      glow: '#eaa67e',
+      antiGlow: '#cfa0b2',
+      nadir: '#6a6080',
+      cloud: '#f8c6a2',
+      cloudShade: '#b393b3',
+      sun: '#ffd6b0',
+      /** Height above the horizon where the apricot/rose band is fully in. */
+      bandRise: 0.12,
+      /** How tightly the apricot band gathers under the sun (higher is tighter). */
+      bandFocus: 1.1,
+      cloudFrequency: 2.6,
+      cloudWarp: 5,
+      cloudCoverage: 0.5,
+      cloudSoftness: 0.16,
+      cloudStrength: 0.7,
+      cloudStretch: 9,
+      sunPower: 900,
+      sunStrength: 1.4,
+      haloPower: 7,
+      haloStrength: 0.34,
       /** Height above the horizon where the zenith colour is fully in. */
-      zenithReach: 0.62,
+      zenithReach: 0.7,
       /** Depth below the horizon where the nadir colour is fully in. */
       nadirReach: 0.55,
-      cloudFloor: 0.02,
-      cloudFloorFade: 0.18,
-      cloudCrown: 0.92,
-      cloudCrownFade: 0.47,
+      cloudFloor: 0.03,
+      cloudFloorFade: 0.14,
+      cloudCrown: 0.85,
+      cloudCrownFade: 0.5,
+      /**
+       * Far ranges in the dome, far first. `base` and `peak` are the sine of
+       * the elevation at the range's foot line and its tallest crest.
+       * `frequency` is crests around the horizon, `sharpness` makes them
+       * jagged, `haze` is how much of the horizon colour stays at the foot.
+       */
+      mountains: Object.freeze([
+        Object.freeze({ color: '#7e719f', base: 0.035, peak: 0.15, frequency: 4.2, sharpness: 1.6, seed: 3.1, haze: 0.85 }),
+        Object.freeze({ color: '#65598b', base: 0.025, peak: 0.105, frequency: 6.5, sharpness: 1.8, seed: 11.7, haze: 0.75 }),
+        Object.freeze({ color: '#52477a', base: 0.015, peak: 0.07, frequency: 9, sharpness: 2, seed: 23.9, haze: 0.62 }),
+      ]),
+      /** Sun-side rim light on the far ranges. */
+      mountainLight: '#f6c9b0',
+      mountainLightStrength: 0.35,
     }),
     materials: Object.freeze({
       shell: Object.freeze({ color: '#c6beb0', roughness: 0.78, metalness: 0.1 }),
       structure: Object.freeze({ color: '#474653', roughness: 0.72, metalness: 0.26 }),
       copper: Object.freeze({ color: '#98694f' }),
       occupation: Object.freeze({ color: '#d7a16b' }),
-      ridge: Object.freeze({ roughness: 1, metalness: 0 }),
     }),
     /**
      * Three rounded ranges. The near layer starts on the terrain perimeter
@@ -334,7 +383,8 @@ export const presentation = Object.freeze({
      * holds, which is the ground the works stand on. The hump crests behind them.
      * The far lift is tall enough that its crest clears the middle crest from
      * the valley, so the third range reads above the second.
-     * `phaseTurns` is the along-ridge wave offset, in turns.
+     * `phaseTurns` is the along-ridge wave offset, in turns. `jag` (metres) breaks
+     * a crest into peaks; the far layer uses it. The ridges share the ground light.
      */
     ridges: Object.freeze([
       Object.freeze({
@@ -347,14 +397,14 @@ export const presentation = Object.freeze({
         shelf: 18,
         shelfEnd: 0.35,
         humpStart: 0.62,
-        lift: 120,
+        lift: 100,
         valley: -28,
         power: 3.2,
         lobes: 5,
         undulation: 34,
         phaseTurns: 0.18,
-        color: '#b3a3ad',
-        haze: 0.2,
+        color: '#958fae',
+        haze: 0.3,
         seam: true,
       }),
       Object.freeze({
@@ -367,14 +417,14 @@ export const presentation = Object.freeze({
         shelf: 0,
         shelfEnd: 1,
         humpStart: 0,
-        lift: 250,
+        lift: 170,
         valley: -40,
         power: 2.2,
         lobes: 4,
         undulation: 48,
         phaseTurns: 0.62,
-        color: '#cbbec6',
-        haze: 0.46,
+        color: '#8f88b4',
+        haze: 0.45,
         seam: false,
       }),
       Object.freeze({
@@ -382,19 +432,21 @@ export const presentation = Object.freeze({
         outward: 1960,
         reach: 900,
         rings: 6,
-        sideSteps: 80,
+        sideSteps: 160,
         cornerSteps: 4,
         shelf: 0,
         shelfEnd: 1,
         humpStart: 0,
-        lift: 520,
+        lift: 400,
         valley: -30,
         power: 2,
         lobes: 3,
         undulation: 40,
         phaseTurns: 0.33,
-        color: '#e3d4d2',
-        haze: 0.7,
+        color: '#8a84b2',
+        haze: 0.55,
+        jag: 70,
+        jagFrequency: 17,
         seam: false,
       }),
     ]),
@@ -490,11 +542,12 @@ export const presentation = Object.freeze({
   camera: Object.freeze({ near: 0.08, far: 40000, logarithmicDepth: true }),
   /**
    * Honeycomb drawn in the mission-boundary plane. Not solid.
-   * Green stays off the cyan and amber objective colours.
+   * Owner decision, 4 December 2026: pale lilac, so it belongs to the
+   * Relay Valley palette and stays off the cyan and amber objective colours.
    * cellAcrossMetres is the flat-to-flat width of one pointy-top cell.
    */
   boundaryGrid: Object.freeze({
-    color: '#3ee08a',
+    color: '#dcc2ff',
     cellAcrossMetres: 6,
     outlineMetres: 0.34,
     outlineOpacity: 0.84,

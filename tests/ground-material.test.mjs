@@ -19,26 +19,46 @@ import {
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
 
-const GROUND_COLORS = ['basin', 'shoulder', 'crest', 'rust', 'seam', 'rock', 'ceramic', 'shadeCool', 'shadeWarm'];
+// Owner decision, 4 December 2026: match the Relay Valley paintings. The old
+// strata, deposit and rust-streak keys are gone; colour now follows the landform.
+const GROUND_COLORS = ['body', 'basin', 'crest', 'mauve', 'seam', 'rock', 'ceramic', 'shadeCool', 'shadeWarm', 'outside', 'air'];
 const GROUND_NUMBERS = [
-  'heightLow', 'heightHigh', 'slopeRockStart', 'slopeRockFull',
-  'capStart', 'capEnd', 'capSlopeStart', 'capSlopeEnd', 'capStrength',
-  'strataSpacing', 'strataWarpMetres', 'strataWarpFrequency', 'strataContrast',
-  'strataCreamCenter', 'strataCreamWidth', 'strataRustCenter', 'strataRustWidth', 'strataSeamWidth',
-  'strataAliasStart', 'strataAliasEnd',
-  'depositFrequency', 'depositContrast', 'depositPaleStart', 'depositPaleEnd',
-  'depositDarkStart', 'depositDarkEnd', 'depositSlopeStart', 'depositSlopeEnd',
-  'depositAliasStart', 'depositAliasEnd',
-  'metreFrequency', 'metreContrast', 'metreCenter', 'metreFadeStart', 'metreFadeEnd',
-  'metreAliasStart', 'metreAliasEnd', 'metreStreakFrequency', 'metreStreakStart', 'metreStreakEnd',
+  'heightLow', 'heightHigh', 'heightLift', 'crestStrength', 'troughStrength', 'shapeSoft',
+  'windAzimuthDegrees', 'windStrength', 'reliefLight', 'reliefCompress',
+  'gradeStart', 'gradeFull', 'gradeDarken', 'slopeRockStart', 'slopeRockFull',
+  'contourSpacing', 'contourWidth', 'contourContrast', 'contourFadeStart', 'contourFadeEnd',
+  'contourWarpMetres', 'contourWarpFrequency', 'contourGradeStart', 'contourGradeEnd',
+  'contourAliasStart', 'contourAliasEnd',
+  'streakCellMetres', 'streakAcross', 'streakAlong', 'streakContrast', 'streakGradeStart', 'streakGradeEnd',
+  'streakFadeStart', 'streakFadeEnd', 'streakAliasStart', 'streakAliasEnd',
+  'patchFrequency', 'patchContrast', 'polishFrequency', 'polishContrast', 'polishAliasStart', 'polishAliasEnd',
   'grainMetres', 'grainFadeStart', 'grainFadeEnd', 'grainAlbedo', 'grainWarmth', 'grainNormal',
   'grainSlopeScale', 'grainAnisotropy', 'grainAliasStart', 'grainAliasEnd',
   'apronRadius', 'apronSoftness', 'apronStrength', 'apronSlopeLimit', 'apronSlopeSoft',
+  'outsideStart', 'outsideEnd', 'outsideHaze', 'outsideRelief', 'airStart', 'airEnd', 'airStrength',
 ];
 
 function rgb(hex) {
   const n = Number.parseInt(hex.slice(1), 16);
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+function hue(hex) {
+  const [r, g, b] = rgb(hex).map((v) => v / 255);
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  if (max === min) return 0;
+  const d = max - min;
+  let h;
+  if (max === r) h = ((g - b) / d) % 6;
+  else if (max === g) h = (b - r) / d + 2;
+  else h = (r - g) / d + 4;
+  return (h * 60 + 360) % 360;
+}
+
+function luminance(hex) {
+  const [r, g, b] = rgb(hex);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
 function rgbDistance(a, b) {
@@ -161,7 +181,7 @@ test('level presentation has a complete finite ground, sun, fill and linear haze
   assertLookTree(presentation.ground, 'ground');
 });
 
-test('sun position is 30 degrees up at azimuth 208, and the ground is not the fog colour', () => {
+test('sun is low and raking across the valley, and the ground palette is violet, not red', () => {
   const position = presentation.sun.position;
   const distance = Math.hypot(position.x, position.y, position.z);
   const elevation = Math.asin(position.y / distance) * 180 / Math.PI;
@@ -169,12 +189,24 @@ test('sun position is 30 degrees up at azimuth 208, and the ground is not the fo
   assert.ok(Math.abs(elevation - presentation.sun.elevationDegrees) < 0.05, elevation);
   assert.ok(Math.abs(angleDelta(azimuth, presentation.sun.azimuthDegrees)) < 0.05, azimuth);
   assert.ok(presentation.sun.elevationDegrees > 25 && presentation.sun.elevationDegrees < 36);
+  // Across the base-to-base (X) axis, so both travel directions get side light.
+  const across = Math.abs(Math.sin(presentation.sun.azimuthDegrees * Math.PI / 180));
+  assert.ok(across > 0.5, `sun azimuth ${presentation.sun.azimuthDegrees} lights along the valley`);
   assert.ok(presentation.fill.intensity < presentation.sun.intensity * 0.35);
   const ground = presentation.ground;
+  // Crests pale, troughs deep: the value range carries the landform.
+  assert.ok(luminance(ground.crest) - luminance(ground.basin) > 120);
+  assert.ok(luminance(ground.body) > luminance(ground.basin) + 40);
   assert.ok(rgbDistance(ground.basin, ground.crest) > 80);
-  assert.ok(rgbDistance(ground.basin, ground.rust) > 60);
-  assert.ok(rgbDistance(ground.crest, ground.rust) > 60);
   assert.ok(rgbDistance(ground.basin, presentation.haze.color) > 40);
+  // Violet family from the paintings. No red or brick ground colour.
+  for (const key of ['body', 'basin', 'mauve', 'seam', 'rock', 'outside']) {
+    const h = hue(ground[key]);
+    assert.ok(h > 230 && h < 330, `${key} hue ${h.toFixed(0)} is outside the violet family`);
+  }
+  // Out of bounds is greyer than the playable body.
+  const sat = (hex) => { const c = rgb(hex); return Math.max(...c) - Math.min(...c); };
+  assert.ok(sat(ground.outside) <= sat(ground.body), 'outside ground should be no more saturated than the body');
   assert.equal(ground.grainMetres, GRAIN_METRES);
   assert.equal(ground.grainSlopeScale, NORMAL_SLOPE_SCALE);
   assert.ok(ground.grainAnisotropy >= 1 && ground.grainAnisotropy <= 8);
@@ -246,6 +278,13 @@ test('ground material uploads every look parameter and does not scroll the grain
   assert.doesNotMatch(vertex, /uTime/);
   assert.match(fragment, /RECIPROCAL_PI/);
   assert.match(fragment, /N0 \+ T \* nx - B \* nz/);
+  // Colour follows the landform attribute, and out of bounds is keyed to the mission square.
+  assert.match(vertex, /attribute float shape;/);
+  assert.match(fragment, /vShape/);
+  assert.match(fragment, /missionHalf/);
+  assert.match(fragment, /fallStreaks\(vWorld\.xz, down\)/);
+  assert.equal(material.uniforms.missionHalf.value, 1536);
+  assert.doesNotMatch(fragment, /\brust\b/);
   assert.match(fragment, /#include <fog_fragment>/);
   assert.match(fragment, /#include <tonemapping_fragment>/);
   assert.match(fragment, /#include <colorspace_fragment>/);
@@ -290,6 +329,9 @@ test('terrain chunks share the ground material and carry no vertex colour', () =
   for (const mesh of terrain.children) {
     assert.equal(mesh.material, material);
     assert.equal(mesh.geometry.getAttribute('color'), undefined);
+    const shape = mesh.geometry.getAttribute('shape');
+    assert.ok(shape, 'terrain carries the landform attribute');
+    assert.equal(shape.count, mesh.geometry.getAttribute('position').count);
     assert.ok(mesh.geometry.getAttribute('position'));
     assert.ok(mesh.geometry.getAttribute('normal'));
     assert.equal(mesh.frustumCulled, false);
@@ -316,4 +358,39 @@ test('scene haze is linear fog taken from the level', () => {
   assert.equal(fill.position.x, 0);
   assert.equal(fill.position.y, 1);
   assert.equal(fill.position.z, 0);
+});
+
+test('the landform field marks crests positive and troughs negative, within -1..1', async () => {
+  const { shapeField } = await import('../public/terrain-chunks.js');
+  const { sampleGrid, GRID_POINTS } = await import('../public/terrain.js');
+  const field = shapeField();
+  assert.equal(field.length, GRID_POINTS * GRID_POINTS);
+  let min = 1;
+  let max = -1;
+  for (let i = 0; i < field.length; i += 97) {
+    assert.ok(Number.isFinite(field[i]));
+    min = Math.min(min, field[i]);
+    max = Math.max(max, field[i]);
+  }
+  assert.ok(min >= -1 && max <= 1);
+  assert.ok(min < -0.5 && max > 0.5, `field spans ${min}..${max}`);
+  // The home pad (a raised shelf above the bowl) reads as a crest, the bowl floor east of it as a trough.
+  const index = (x, z) => {
+    const i = Math.round((x + 2048) / 4);
+    const j = Math.round((z + 2048) / 4);
+    assert.ok(Math.abs(sampleGrid(i, j).x - x) < 4);
+    return j * GRID_POINTS + i;
+  };
+  const rim = field[index(-800, 0)];
+  const pad = field[index(-900, 0)];
+  assert.ok(Math.max(rim, pad) > 0, `pad/rim ${pad} ${rim}`);
+});
+
+test('the backdrop ridges share the ground light and keep their own layer colour', () => {
+  const material = createGroundMaterial({ backdrop: true });
+  assert.equal(material.defines.BACKDROP, 1);
+  assert.equal(material.vertexColors, true);
+  assert.equal(material.fog, true);
+  assert.match(material.vertexShader, /#ifndef BACKDROP\nattribute float shape;/);
+  assert.equal(material.userData.role, 'backdrop');
 });

@@ -2,7 +2,8 @@
  * Terrain drawing. Square chunks, one mesh per detail level.
  * The full-detail ring uses the collision triangulation. Coarser chunks
  * already carry full-resolution shading normals from the chunk builder.
- * Colour is the shared ground material, not vertex colours.
+ * Colour is the shared ground material, not vertex colours. The one extra
+ * attribute, `shape`, is a crest/trough reading the material shades from.
  * The mission boundary is a separate non-solid honeycomb strip.
  */
 import * as THREE from './vendor/three.module.js';
@@ -40,6 +41,7 @@ export function createTerrainView(scene, material) {
       const geometry = new THREE.BufferGeometry();
       geometry.setAttribute('position', new THREE.BufferAttribute(part.positions, 3));
       geometry.setAttribute('normal', new THREE.BufferAttribute(part.normals, 3));
+      geometry.setAttribute('shape', new THREE.BufferAttribute(part.shapes, 1));
       geometry.setIndex(new THREE.BufferAttribute(part.indices, 1));
       const mesh = new THREE.Mesh(geometry, material);
       mesh.name = `Terrain detail ${part.lod}`;
