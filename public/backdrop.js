@@ -1,13 +1,18 @@
 /**
  * Backdrop band for a level recipe. No collision and no simulation imports.
  *
- * The sky is a shader dome parented to the camera: peach to lilac, soft
- * horizontal cloud bands, and a sun glow. It is not a placed mesh, so the
- * "nothing inside the terrain square" rule does not apply to it.
+ * The sky is a shader dome parented to the camera. Owner decision, 4 December
+ * 2026: match the Relay Valley paintings. Pale lavender haze on the horizon
+ * (the fog colour), apricot under the sun and rose away from it, a darker
+ * dusty-lavender zenith, streaked peach cloud, a low sun glow, and two to four
+ * far blue-violet ranges drawn in the dome so every direction has a skyline.
+ * It is not a placed mesh, so the "nothing inside the terrain square" rule
+ * does not apply to it.
  *
  * Ridge layers are one mesh. The near layer's inner ring sits on the terrain
  * perimeter at heightAt, with a flat tangent, so the square's rising edge
- * continues outward without a gap or a kink. Later layers are paler.
+ * continues outward without a gap or a kink. Later layers are bluer and
+ * hazier, and a layer with `jag` breaks its crest into peaks.
  *
  * The Quiet Works (east) and the west bastion are merged into three meshes:
  * ceramic shell, graphite/copper structure, and occupation lights. Paintings
@@ -15,6 +20,7 @@
  */
 import * as THREE from './vendor/three.module.js';
 import { presentation } from './levels/relay-valley.js';
+import { createGroundMaterial } from './ground-material.js';
 
 export const BACKDROP_BUDGET = 60000;
 
@@ -33,12 +39,16 @@ void main() {
 const SKY_FRAGMENT = /* glsl */ `
 uniform vec3 uZenith;
 uniform vec3 uHorizon;
+uniform vec3 uGlow;
+uniform vec3 uAntiGlow;
 uniform vec3 uNadir;
 uniform vec3 uCloud;
+uniform vec3 uCloudShade;
 uniform vec3 uSunColor;
 uniform vec3 uSunDirection;
+uniform float uBandRise;
+uniform float uBandFocus;
 uniform float uCloudFrequency;
-uniform float uCloudWarp;
 uniform float uCloudCoverage;
 uniform float uCloudSoftness;
 uniform float uCloudStrength;
@@ -52,32 +62,188 @@ uniform float uCloudFloor;
 uniform float uCloudFloorFade;
 uniform float uCloudCrown;
 uniform float uCloudCrownFade;
+uniform sampler2D uCloudMap;
+uniform sampler2D uMountainMap;
+uniform vec3 uMountainColor[MOUNTAIN_LAYERS];
+uniform vec2 uMountainEdge[MOUNTAIN_LAYERS];
+uniform float uMountainHaze[MOUNTAIN_LAYERS];
+uniform vec3 uMountainLight;
+uniform float uMountainLightStrength;
+uniform float uMountainTop;
 varying vec3 vDir;
 #include <logdepthbuf_pars_fragment>
+
 void main() {
   #include <logdepthbuf_fragment>
   vec3 dir = normalize(vDir);
   float height = dir.y;
-  vec3 color = mix(uHorizon, uZenith, smoothstep(0.0, uZenithReach, height));
-  color = mix(color, uNadir, smoothstep(0.0, -uNadirReach, height));
-  // Two fixed harmonics. Frequency, coverage and strength come from the recipe.
-  float warp = sin(dir.x * uCloudWarp + dir.z * uCloudWarp * 0.73) * 0.06
-    + sin(dir.x * uCloudWarp * 0.37 - dir.z * uCloudWarp * 0.51) * 0.04;
-  float band = 0.5 + 0.5 * sin((height + warp) * uCloudFrequency);
-  float band2 = 0.5 + 0.5 * sin((height * 2.15 + warp * 1.6) * uCloudFrequency + 1.7);
-  float cloud = smoothstep(uCloudCoverage, uCloudCoverage + uCloudSoftness, band * 0.7 + band2 * 0.3);
-  cloud *= smoothstep(uCloudFloor, uCloudFloor + uCloudFloorFade, height);
-  cloud *= 1.0 - smoothstep(uCloudCrown - uCloudCrownFade, uCloudCrown, height);
-  color = mix(color, uCloud, cloud * uCloudStrength);
   vec3 sunDir = normalize(uSunDirection);
+  vec2 flatDir = normalize(dir.xz + vec2(1.0e-5, 0.0));
+  vec2 sunFlat = normalize(sunDir.xz + vec2(1.0e-5, 0.0));
+  float toward = clamp(dot(flatDir, sunFlat) * 0.5 + 0.5, 0.0, 1.0);
+  float azimuth = atan(dir.z, dir.x);
+  // Both maps are baked on the horizon circle, so u wraps with no seam.
+  float u = azimuth * 0.15915494 + 0.5;
+
+  // Horizon haze, then an apricot band under the sun and rose away from it,
+  // then the darker dusty-lavender zenith.
+  vec3 band = mix(uAntiGlow, uGlow, pow(toward, uBandFocus));
+  vec3 color = mix(uHorizon, band, smoothstep(0.0, uBandRise, height));
+  color = mix(color, uZenith, smoothstep(uBandRise, uZenithReach, height));
+  color = mix(color, uNadir, smoothstep(0.0, -uNadirReach, height));
+
+  // Streaked cloud lying along the horizon (baked density, uCloudFrequency
+  // sets the bake), lit peach under the sun and lavender away from it.
+  if (height > uCloudFloor) {
+    float density = texture2D(uCloudMap, vec2(u, height)).r;
+    float cloud = smoothstep(uCloudCoverage, uCloudCoverage + uCloudSoftness, density);
+    cloud *= smoothstep(uCloudFloor, uCloudFloor + uCloudFloorFade, height);
+    cloud *= 1.0 - smoothstep(uCloudCrown - uCloudCrownFade, uCloudCrown, height);
+    float underside = smoothstep(uCloudCoverage + uCloudSoftness * 0.3, uCloudCoverage + uCloudSoftness * 1.6, density);
+    vec3 cloudColor = mix(uCloudShade, uCloud, clamp(pow(toward, 1.3) * 0.9 + (1.0 - underside) * 0.25, 0.0, 1.0));
+    color = mix(color, cloudColor, cloud * uCloudStrength);
+  }
+
   float sunDot = max(dot(dir, sunDir), 0.0);
   color += uSunColor * pow(sunDot, uSunPower) * uSunStrength;
   color += uSunColor * pow(sunDot, uHaloPower) * uHaloStrength;
+
+  // Far ranges, far first, from a baked skyline. Each foot dissolves into the
+  // horizon haze; faces that fall toward the sun's side catch a warm rim.
+  if (height < uMountainTop) {
+    vec4 crest = texture2D(uMountainMap, vec2(u, 0.5));
+    vec4 crestNext = texture2D(uMountainMap, vec2(u + 0.001, 0.5));
+    float pixel = max(fwidth(height), 1.0e-4);
+    float side = sin(atan(sunFlat.y, sunFlat.x) - azimuth);
+    for (int i = 0; i < MOUNTAIN_LAYERS; i++) {
+      vec2 edge = uMountainEdge[i];
+      float ridge = mix(edge.x, edge.y, crest[i]);
+      float cover = 1.0 - smoothstep(ridge - pixel, ridge + pixel, height);
+      if (cover <= 0.0) continue;
+      float up = clamp(height / max(ridge, 1.0e-3), 0.0, 1.0);
+      vec3 rock = mix(uHorizon, uMountainColor[i], mix(1.0 - uMountainHaze[i], 1.0, up * up));
+      float slope = (crestNext[i] - crest[i]) * (edge.y - edge.x) / 0.00628;
+      float lit = smoothstep(0.0, 0.5, -slope * side) * smoothstep(0.62, 1.0, up);
+      lit *= 0.35 + 0.65 * toward;
+      rock = mix(rock, uMountainLight, lit * uMountainLightStrength);
+      color = mix(color, rock, cover);
+    }
+  }
+
   gl_FragColor = vec4(color, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }
 `;
+
+/** Small deterministic lattice noise for the baked sky maps. Not shared with any shader. */
+function latticeHash(x, y, z) {
+  let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^ Math.imul(z | 0, 2147483587);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+
+function valueNoise3(x, y, z) {
+  const ix = Math.floor(x);
+  const iy = Math.floor(y);
+  const iz = Math.floor(z);
+  let fx = x - ix;
+  let fy = y - iy;
+  let fz = z - iz;
+  fx = fx * fx * (3 - 2 * fx);
+  fy = fy * fy * (3 - 2 * fy);
+  fz = fz * fz * (3 - 2 * fz);
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const c = (dx, dy, dz) => latticeHash(ix + dx, iy + dy, iz + dz);
+  return lerp(
+    lerp(lerp(c(0, 0, 0), c(1, 0, 0), fx), lerp(c(0, 1, 0), c(1, 1, 0), fx), fy),
+    lerp(lerp(c(0, 0, 1), c(1, 0, 1), fx), lerp(c(0, 1, 1), c(1, 1, 1), fx), fy),
+    fz,
+  );
+}
+
+export const CLOUD_MAP_SIZE = Object.freeze({ width: 1024, height: 256 });
+export const MOUNTAIN_MAP_WIDTH = 1024;
+export const MOUNTAIN_LAYER_LIMIT = 4;
+
+/**
+ * Cloud density on the horizon circle (u, azimuth) by sky height (v, 0..1).
+ * Sampled on the direction itself, squeezed vertically, so streaks lie along
+ * the horizon in every direction. One byte per texel.
+ */
+export function bakeCloudMap(sky) {
+  const { width, height } = CLOUD_MAP_SIZE;
+  const data = new Uint8Array(width * height);
+  const f = sky.cloudFrequency;
+  const stretch = sky.cloudStretch ?? 3;
+  const warp = sky.cloudWarp ?? 0;
+  for (let j = 0; j < height; j++) {
+    const y = (j + 0.5) / height;
+    const flat = Math.sqrt(Math.max(0, 1 - y * y));
+    for (let i = 0; i < width; i++) {
+      const a = ((i + 0.5) / width - 0.5) * Math.PI * 2;
+      const dx = Math.cos(a) * flat;
+      const dz = Math.sin(a) * flat;
+      let px = dx * f;
+      let py = (y * stretch + Math.sin(dx * warp) * 0.35 + Math.sin(dz * warp * 0.8 + 1.7) * 0.35) * f;
+      let pz = dz * f;
+      let v = 0;
+      let w = 0.5;
+      for (let o = 0; o < 4; o++) {
+        v += w * valueNoise3(px, py, pz);
+        px = px * 2.03 + 17.3;
+        py = py * 2.03 + 5.1;
+        pz = pz * 2.03 + 11.9;
+        w *= 0.5;
+      }
+      data[j * width + i] = Math.round(Math.min(1, v) * 255);
+    }
+  }
+  return { data, width, height };
+}
+
+/**
+ * Skyline heights, 0..1 between each range's base and peak, one channel per
+ * range around the horizon circle. Ridged noise, so crests are sharp.
+ */
+export function bakeMountainMap(ranges) {
+  const width = MOUNTAIN_MAP_WIDTH;
+  const data = new Uint8Array(width * 4);
+  ranges.slice(0, MOUNTAIN_LAYER_LIMIT).forEach((range, layer) => {
+    for (let i = 0; i < width; i++) {
+      const a = ((i + 0.5) / width - 0.5) * Math.PI * 2;
+      let cx = Math.cos(a) * range.frequency + range.seed;
+      let cy = Math.sin(a) * range.frequency + range.seed;
+      let r = 0;
+      let w = 0.55;
+      for (let o = 0; o < 4; o++) {
+        const n = valueNoise3(cx, cy, layer * 7.31);
+        r += w * Math.pow(1 - Math.abs(n * 2 - 1), range.sharpness);
+        cx = cx * 2.07 + 3.7;
+        cy = cy * 2.07 + 9.1;
+        w *= 0.45;
+      }
+      data[i * 4 + layer] = Math.round(Math.min(1, Math.max(0, r * 1.25)) * 255);
+    }
+  });
+  return { data, width, height: 1 };
+}
+
+function skyMapTexture(baked, format, name) {
+  const texture = new THREE.DataTexture(baked.data, baked.width, baked.height, format);
+  texture.name = name;
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.ClampToEdgeWrapping;
+  texture.magFilter = THREE.LinearFilter;
+  // No mipmaps: u jumps from 1 to 0 at the back of the circle, and a mip
+  // chosen from that jump would draw a seam.
+  texture.minFilter = THREE.LinearFilter;
+  texture.generateMipmaps = false;
+  texture.colorSpace = THREE.NoColorSpace;
+  texture.needsUpdate = true;
+  return texture;
+}
 
 const SIDES = Object.freeze([
   { x0: 1, z0: -1, x1: 1, z1: 1, nx: 1, nz: 0 },
@@ -106,6 +272,17 @@ function mixRgb(a, b, t) {
   ];
 }
 
+/** Peaks along a crest: a sum of folded sines, 0 at the troughs. Deterministic. */
+function jagged(layer, along) {
+  if (!layer.jag) return 0;
+  const f = layer.jagFrequency || 20;
+  const turn = along * Math.PI * 2;
+  const a = 1 - Math.abs(Math.sin(turn * f * 0.5 + 1.3));
+  const b = 1 - Math.abs(Math.sin(turn * f * 1.13 + 4.1));
+  const c = 1 - Math.abs(Math.sin(turn * f * 2.37 + 0.7));
+  return layer.jag * (a * a * 0.55 + b * b * 0.3 + c * c * 0.15);
+}
+
 function profile(layer, t, along) {
   const shelfEnd = layer.shelfEnd > 0 ? layer.shelfEnd : 1;
   const shelf = (layer.shelf || 0) * smooth01(Math.min(1, t / shelfEnd));
@@ -114,8 +291,9 @@ function profile(layer, t, along) {
   const sine = Math.sin(Math.PI * humpT);
   const wave = Math.sin((along * layer.lobes + layer.phaseTurns) * Math.PI * 2);
   const crest = (layer.lift || 0) + wave * (layer.undulation || 0);
-  const hump = Math.pow(Math.max(0, sine), layer.power) * crest;
-  return shelf + hump + (layer.valley || 0) * smooth01(t);
+  const envelope = Math.pow(Math.max(0, sine), layer.power);
+  const hump = envelope * crest;
+  return shelf + hump + envelope * jagged(layer, along) + (layer.valley || 0) * smooth01(t);
 }
 
 function loopCount(layer) {
@@ -876,20 +1054,30 @@ function createSky(recipe, sunPosition) {
   const sun = new THREE.Vector3(sunPosition.x, sunPosition.y, sunPosition.z);
   if (sun.lengthSq() < 1e-8) sun.set(-0.75, 0.55, 0.35);
   sun.normalize();
+  const ranges = (sky.mountains || []).slice(0, MOUNTAIN_LAYER_LIMIT);
+  // A zero-height layer keeps the arrays valid when a recipe has no ranges.
+  const layers = ranges.length ? ranges : [{ color: sky.horizon, base: -1, peak: -1, frequency: 1, sharpness: 1, seed: 0, haze: 1 }];
+  const cloudMap = skyMapTexture(bakeCloudMap(sky), THREE.RedFormat, 'Relay Valley cloud map');
+  const mountainMap = skyMapTexture(bakeMountainMap(layers), THREE.RGBAFormat, 'Relay Valley skyline map');
   const material = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
     fog: false,
     toneMapped: true,
+    defines: { MOUNTAIN_LAYERS: layers.length },
     uniforms: {
       uZenith: { value: new THREE.Color(sky.zenith) },
       uHorizon: { value: new THREE.Color(sky.horizon) },
+      uGlow: { value: new THREE.Color(sky.glow || sky.horizon) },
+      uAntiGlow: { value: new THREE.Color(sky.antiGlow || sky.horizon) },
       uNadir: { value: new THREE.Color(sky.nadir) },
       uCloud: { value: new THREE.Color(sky.cloud) },
+      uCloudShade: { value: new THREE.Color(sky.cloudShade || sky.cloud) },
       uSunColor: { value: new THREE.Color(sky.sun) },
       uSunDirection: { value: sun },
+      uBandRise: { value: sky.bandRise ?? 0.08 },
+      uBandFocus: { value: sky.bandFocus ?? 1.5 },
       uCloudFrequency: { value: sky.cloudFrequency },
-      uCloudWarp: { value: sky.cloudWarp },
       uCloudCoverage: { value: sky.cloudCoverage },
       uCloudSoftness: { value: sky.cloudSoftness },
       uHaloPower: { value: sky.haloPower },
@@ -903,6 +1091,14 @@ function createSky(recipe, sunPosition) {
       uCloudFloorFade: { value: sky.cloudFloorFade },
       uCloudCrown: { value: sky.cloudCrown },
       uCloudCrownFade: { value: sky.cloudCrownFade },
+      uCloudMap: { value: cloudMap },
+      uMountainMap: { value: mountainMap },
+      uMountainColor: { value: layers.map((layer) => new THREE.Color(layer.color)) },
+      uMountainEdge: { value: layers.map((layer) => new THREE.Vector2(layer.base, layer.peak)) },
+      uMountainHaze: { value: layers.map((layer) => layer.haze) },
+      uMountainLight: { value: new THREE.Color(sky.mountainLight || sky.sun) },
+      uMountainLightStrength: { value: sky.mountainLightStrength ?? 0 },
+      uMountainTop: { value: Math.max(...layers.map((layer) => layer.peak)) + 0.01 },
     },
     vertexShader: SKY_VERTEX,
     fragmentShader: SKY_FRAGMENT,
@@ -911,6 +1107,7 @@ function createSky(recipe, sunPosition) {
   mesh.name = 'Atmosphere / shader sky, follows the camera, non-solid';
   mesh.userData.role = 'sky';
   mesh.userData.solid = false;
+  mesh.userData.ranges = ranges.length;
   mesh.frustumCulled = false;
   mesh.renderOrder = -1000;
   return mesh;
@@ -1010,11 +1207,8 @@ export function addBackdrop(scene, { worldSize, heightAt, recipe = presentation.
   group.userData.solid = false;
   group.userData.triangles = built.stats.triangles;
   group.userData.drawCalls = built.stats.drawCalls;
-  const ridgeMaterial = new THREE.MeshStandardMaterial({
-    vertexColors: true,
-    roughness: recipe.materials.ridge.roughness,
-    metalness: recipe.materials.ridge.metalness,
-  });
+  // The ridges share the ground's light, so the terrain edge has no seam.
+  const ridgeMaterial = createGroundMaterial({ backdrop: true });
   const shellMaterial = new THREE.MeshStandardMaterial({
     vertexColors: true,
     roughness: recipe.materials.shell.roughness,

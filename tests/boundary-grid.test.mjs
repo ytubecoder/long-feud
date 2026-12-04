@@ -48,7 +48,8 @@ function shoelace(built, a, b, c) {
 }
 
 test('level presentation holds the honeycomb sizes and leaves the countdown rules alone', () => {
-  assert.equal(params.color, '#3ee08a');
+  // Owner decision, 4 December 2026: pale lilac to belong to the Relay Valley palette, off cyan and amber.
+  assert.equal(params.color, '#dcc2ff');
   assert.equal(params.cellAcrossMetres, 6);
   assert.equal(params.outlineMetres, 0.34);
   assert.equal(params.outlineOpacity, 0.84);
@@ -231,7 +232,7 @@ test('the foot uses the valley heightfield and the mesh is one non-solid draw', 
   assert.ok(near.triangles > 0 && near.triangles < 800);
   assert.ok(near.outlineAlphaAtPlayer > 0.6, near.outlineAlphaAtPlayer);
   assert.ok(near.interiorAlphaAtPlayer < 0.02, near.interiorAlphaAtPlayer);
-  assert.equal(near.parameters.color, '#3ee08a');
+  assert.equal(near.parameters.color, '#dcc2ff');
   assert.equal(near.parameters.cellAcrossMetres, 6);
   const geometryId = mesh.geometry.uuid;
   const sampled = samples;

@@ -239,3 +239,31 @@ test('world art keeps the lights and fog and no longer builds the placeholder ri
   assert.ok(names.some((name) => name.startsWith('Backdrop ridges')));
   assert.ok(names.some((name) => name.startsWith('Low warm frontier sun')));
 });
+
+test('the sky bakes small seamless maps for cloud and far ranges, and the horizon is the fog colour', async () => {
+  const { bakeCloudMap, bakeMountainMap, CLOUD_MAP_SIZE, MOUNTAIN_MAP_WIDTH } = await import('../public/backdrop.js');
+  const sky = presentation.backdrop.sky;
+  // Owner decision, 4 December 2026: two to four far ranges drawn in the dome.
+  assert.ok(sky.mountains.length >= 2 && sky.mountains.length <= 4);
+  for (const range of sky.mountains) {
+    assert.ok(range.peak > range.base && range.base >= 0 && range.peak < 0.25);
+  }
+  assert.ok(CLOUD_MAP_SIZE.width <= 1024 && CLOUD_MAP_SIZE.height <= 1024);
+  assert.ok(MOUNTAIN_MAP_WIDTH <= 1024);
+  const clouds = bakeCloudMap(sky);
+  assert.deepEqual(bakeCloudMap(sky).data, clouds.data);
+  const ranges = bakeMountainMap(sky.mountains);
+  // The first and last texel are neighbours on the horizon circle: no seam.
+  for (let layer = 0; layer < sky.mountains.length; layer++) {
+    const first = ranges.data[layer];
+    const last = ranges.data[(ranges.width - 1) * 4 + layer];
+    assert.ok(Math.abs(first - last) < 40, `range ${layer} seam ${first} vs ${last}`);
+  }
+  const built = build();
+  const material = built.sky.material;
+  assert.equal(material.uniforms.uCloudMap.value.image.width, CLOUD_MAP_SIZE.width);
+  assert.equal(material.uniforms.uMountainMap.value.generateMipmaps, false);
+  assert.equal(material.defines.MOUNTAIN_LAYERS, sky.mountains.length);
+  assert.equal(sky.horizon, presentation.haze.color);
+  assert.equal(presentation.backdrop.haze, presentation.haze.color);
+});
