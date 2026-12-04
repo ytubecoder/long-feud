@@ -184,7 +184,7 @@ function clearFinderOnFreeze(game, player) {
   }
 }
 
-/** Station refit owns F inside a friendly service volume. Otherwise F removes a beacon. */
+/** Station refit owns the refit key (T) inside a friendly service volume. Otherwise it removes a beacon. */
 function withUsePress(game, player, input) {
   if (!input) return input;
   if (stationClaimsUse(game, player)) return { ...input, beaconRemovePressed: false };

@@ -184,7 +184,7 @@ I or the menu opens the preset editor. Show **EQUIPPED** and **NEXT AT STATION**
 
 The editor shows legal capacities, incompatibility reasons and a concise role description. Save named presets, reorder occupied slots, restore a canonical default and validate on save and application. If a catalog version removes an item, identify the invalid entry and require a valid replacement; do not silently grant another weapon or reset the player's run.
 
-At a usable bay show **F — Refit: Medium / Support** and a 0.35-second progress indicator while the accepted transaction runs. Show equipped/queued suit nearby and station health/condition when relevant. Timed repair, healing and ammunition service are distinct from class-refit progress. Optional Auto refit remains off initially.
+At a usable bay show **T — Refit: Medium / Support** (owner decision, 4 December 2026: F throws mines, so refit moved to T) and a 0.35-second progress indicator while the accepted transaction runs. Show equipped/queued suit nearby and station health/condition when relevant. Timed repair, healing and ammunition service are distinct from class-refit progress. Optional Auto refit remains off initially.
 
 Use the station contract's exact refusal precedence and semantics: destroyed/repair required, wrong ownership, contested, occupied, outside bay, blocked terminal, moving too fast, active equipment, recent damage, cooldown, invalid preset. Display one actionable reason; deeper details may be available in the editor/help. A destroyed station's repair threshold display is not its total HP or a fake “respawn timer”.
 

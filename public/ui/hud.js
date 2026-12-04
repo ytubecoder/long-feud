@@ -49,7 +49,7 @@ export const HUD_METRICS = Object.freeze({
   markerLabelHeight: 28,
   markerShape: 16,
   markerGap: 6,
-  /* Sum of the #desktop-hint chips, including F Refit and I Loadout. */
+  /* Sum of the #desktop-hint chips, including T Refit and I Loadout. */
   hintContentWidth: 910,
   /* #desktop-hint line-height. The kbd chips use line-height 1 and no vertical padding so a row stays this tall. */
   hintRowHeight: 28,

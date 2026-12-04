@@ -210,7 +210,7 @@ export function createInput(canvas, callbacks = {}, options = {}) {
       return;
     }
     if (event.repeat) return;
-    // One F edge: game.js gives it to station refit when a station claims use, else to beacon removal.
+    // One refit (T) edge: game.js gives it to station refit when a station claims use, else to beacon removal.
     if (bindingHas(bindings, 'refit', event.code)) { refitPending = true; return; }
     if (bindingHas(bindings, 'mine', event.code)) { minePressPending = true; return; }
     if (bindingHas(bindings, 'beacon', event.code)) { beaconPressPending = true; return; }

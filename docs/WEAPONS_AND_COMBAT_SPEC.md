@@ -66,7 +66,7 @@ Heavy therefore spawns with a way to restore a disabled station; medium supplies
 | Mouse wheel | Cycle occupied slots, wrapping once per wheel step |
 | Q, new press | Toggle Shield pack; Energy pack is passive and has no active Q action |
 | H, new press | Use the carried medkit |
-| F, new press | Begin the station's 0.35 s refit transaction when its requirements are met |
+| T, new press | Begin the station's 0.35 s refit transaction when its requirements are met |
 | I / Loadouts in menu | Open the preset editor and queue a choice; the solo editor pauses simulation |
 | R | Restart the solo exercise; this is not a reload key |
 | Escape / Menu | Existing pause and mouse release |
@@ -368,4 +368,4 @@ Findings that matter to later implementation:
 
 The cited traces and limitations are in [Original arsenal](weapons/original-arsenal.md), [Throwables and targeting](weapons/throwables-and-targeting.md), and [Packs and recovery](weapons/packs-and-recovery.md). None changes light3/medium5/heavy4, heavy-only mortar, one pack, the separate medical tool, the HP/energy contract, or station-based class changes.
 
-The [future expansion brief](weapons/long-feud-expansion.md) provides proposed numbers and acceptance criteria for blaster/plasma/rifle/ELF, hand grenades, mines, beacons, and the laser finder. G/M/B remain unassigned in this first milestone. Its proposed mine-chain behavior is a later scoped exception to this milestone's no-projectile-chain rule, introduced only when mines are implemented. Later options must appear in the preset editor only with their implementation; research coverage alone must not advertise a working game feature.
+The [future expansion brief](weapons/long-feud-expansion.md) provides proposed numbers and acceptance criteria for blaster/plasma/rifle/ELF, hand grenades, mines, beacons, and the laser finder. G/M/B remained unassigned in this first milestone; the shipped keys are G (hand grenade), F (mine, moved from M on 4 December 2026) and B (beacon), with refit on T. Its proposed mine-chain behavior is a later scoped exception to this milestone's no-projectile-chain rule, introduced only when mines are implemented. Later options must appear in the preset editor only with their implementation; research coverage alone must not advertise a working game feature.

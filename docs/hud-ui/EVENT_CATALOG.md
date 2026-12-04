@@ -92,7 +92,7 @@ Incoming HP damage and the local Shield absorbing an attack use their own resour
 |---|---|
 | Equipped Light, Medium queued | EQUIPPED: LIGHT · NEXT: MEDIUM / {presetName} |
 | Preset saved/queued | Queued for next station |
-| Eligible and idle | F — Refit: {suit} / {presetName} |
+| Eligible and idle | T — Refit: {suit} / {presetName} |
 | Accepted transaction | Refitting… with actual 0.35-second transaction progress |
 | Completed | Refit complete: {actualSuit} / {actualPreset} |
 | Requested equipment already matches | Already equipped — Supplying; no equipment-mutation event or refit-cooldown reset |
@@ -130,7 +130,7 @@ For an eligible new sequence, an event timestamp more than two seconds old suppr
 | Shield absorbs hit with HP unchanged | Confirm diversion when supplied; energy falls; no false HP loss |
 | Medkit interrupted by firing after consuming sole kit | Progress ends, count stays 0, one interruption notice and no Healing complete |
 | Low energy oscillates around threshold | Stable label, hysteresis prevents sound/narration spam |
-| F held through repeated invalid station ticks | One refusal per action/cooldown, no repeating transaction or sound |
+| T held through repeated invalid station ticks | One refusal per action/cooldown, no repeating transaction or sound |
 | Chat opened while skiing/firing | Text receives keys; held gameplay actions cleared; no fire on close |
 | Tab roster with very long names | Names wrap/truncate with accessible full value; numeric columns remain aligned |
 | New round / restart | Previous feed, result, banner and actor references cleared |

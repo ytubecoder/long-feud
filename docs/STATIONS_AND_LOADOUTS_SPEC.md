@@ -4,7 +4,7 @@
 
 **Status:** Implementation contract, 1 December 2026. These systems are specified for the next gameplay milestone; the current prototype does not implement them. This document fixes the first version's rules. Numerical values are Long Feud tuning decisions, not original Tribes measurements or playtest results.
 
-The player changes equipment at a friendly service station. Three locally saved presets make that visit quick: choose a preset beforehand, walk into the bay, and press **F** once. A 0.35-second service applies the complete preset. An optional automatic mode performs the same transaction on arrival. Ordinary ammunition and health recovery happen over time while the player remains eligible for service.
+The player changes equipment at a friendly service station. Three locally saved presets make that visit quick: choose a preset beforehand, walk into the bay, and press **T** once (owner decision, 4 December 2026: F throws mines, so refit moved to T). A 0.35-second service applies the complete preset. An optional automatic mode performs the same transaction on arrival. Ordinary ammunition and health recovery happen over time while the player remains eligible for service.
 
 Read with [WEAPONS_AND_COMBAT_SPEC.md](WEAPONS_AND_COMBAT_SPEC.md), which owns weapon damage, ammunition capacities, player health, packs and repair/medical tools; [RELAY_VALLEY_READABILITY_SPEC.md](RELAY_VALLEY_READABILITY_SPEC.md), which owns placement, environment art and collision; and [TRIBES_REFERENCE_RESEARCH.md](TRIBES_REFERENCE_RESEARCH.md), which records historical evidence. This specification owns station access, service rates, equipment transactions and saved-preset behavior. Its controls supersede the prototype's instant suit-switch/reset behavior once this milestone is implemented.
 
@@ -48,7 +48,7 @@ Save presets, selected ID and the automatic-mode preference under versioned loca
 | Input | Implemented-milestone behavior |
 |---|---|
 | `1`–`5` | Select the corresponding equipped held-item slot; an empty slot leaves the current item selected. Never change armour or reset the run. |
-| `F` | One new press starts a refit at a valid station. Holding or keyboard repeat does not create further requests. |
+| `T` | One new press starts a refit at a valid station. Holding or keyboard repeat does not create further requests. |
 | `I` or Loadouts in the menu | Open the accessible preset editor; selecting a preset queues it. |
 | Right mouse / `E` | Existing jets, unchanged. |
 | `R` / Restart | Explicitly restart the solo exercise and spawn with the selected preset. |
@@ -106,7 +106,7 @@ Stations are never invulnerability zones. Incoming damage is resolved before ser
 
 ### Automatic replenishment
 
-After **0.35 seconds continuously eligible**, ordinary service begins without an F press. There is no initial grant on overlap with the volume.
+After **0.35 seconds continuously eligible**, ordinary service begins without a T press. There is no initial grant on overlap with the volume.
 
 | Resource | Service behavior |
 |---|---|
@@ -122,7 +122,7 @@ A station serves **one player at a time**. The first eligible claimant owns its 
 
 ## 6. Refit transaction and automatic mode
 
-**Manual:** a new F press claims an available station and snapshots the selected preset revision. After 0.35 seconds of uninterrupted eligibility, validate again and commit atomically. Eligibility/service time already accumulated may support supply, but every refit has its own complete 0.35-second preparation. The player can leave to cancel. No hold is required. If already equipped exactly as requested, report `Already equipped — Supplying` and make no equipment mutation or cooldown reset.
+**Manual:** a new T press claims an available station and snapshots the selected preset revision. After 0.35 seconds of uninterrupted eligibility, validate again and commit atomically. Eligibility/service time already accumulated may support supply, but every refit has its own complete 0.35-second preparation. The player can leave to cancel. No hold is required. If already equipped exactly as requested, report `Already equipped — Supplying` and make no equipment mutation or cooldown reset.
 
 **Automatic:** an explicit saved toggle, initially **off**, requests that same transaction once on each qualified visit. It uses identical validation, timing and feedback. It is not a different path that bypasses cooldown or legality. If the current equipment already equals the preset, perform resupply only. Changing the selection while inside the bay does not automatically swap it again; F can request the new choice.
 
@@ -157,7 +157,7 @@ Display one clear reason in priority order: `Station destroyed — Repair requir
 
 Pair visible text with a restrained completion/denial cue; never rely on sound or cyan/amber color alone. Use plate 08's working lights to identify the terminal, a broken state for the wreck and a brief repair response. Avoid full-screen flashes, camera shake, forced view changes or opaque menus during the quick service. New station sounds require additions to [AUDIO_SPEC.md](AUDIO_SPEC.md); do not claim that the existing movement/audio baseline already contains them.
 
-Provide a keyboard-operable native preset editor, visible focus, labels for every slot and pack, explanatory disabled options and a touch **Refit** button equivalent to F. F is rebindable with the other controls when binding support is introduced; show the actual binding in prompts. Do not require a timed repeated press, precise camera aim or an audible signal to succeed.
+Provide a keyboard-operable native preset editor, visible focus, labels for every slot and pack, explanatory disabled options and a touch **Refit** button equivalent to T. T is rebindable with the other controls when binding support is introduced; show the actual binding in prompts. Do not require a timed repeated press, precise camera aim or an audible signal to succeed.
 
 UI owns its pointer and keyboard events. Opening/closing a menu consumes the initiating input and cancels pending refits. Clear held fire, jets, ski and interaction on blur, visibility change, pointer cancellation and pointer-lock loss. After closing, require fresh input edges: the closing click must not shoot, engage jets or commit a refit. Pause freezes simulation clocks and cancels the claim; it does not grant a completed service on resume.
 
@@ -191,7 +191,7 @@ Required checks:
 
 1. Defaults have exactly 3/5/4 held items; all universal items work in allowed slots, mortar is Heavy-only, and every suit retains intrinsic jets with either legal pack.
 2. Number keys never change armour or reset anything. Outside spawn preparation, editing/selection changes only pending intent. Restart alone starts a new attempt. During spawn preparation a changed selection applies spawn grants at once and the phase stays ready; leaving the staging union closes spawn preparation and starts the clock once.
-3. F commits at 0.35 seconds of valid preparation at 30/60/144 Hz presentation; a render frame with no simulation tick does not lose or duplicate the request.
+3. T commits at 0.35 seconds of valid preparation at 30/60/144 Hz presentation; a render frame with no simulation tick does not lose or duplicate the request.
 4. Boundary overflight, high speed, blocked LOS, enemy ownership, 3-second damage recovery and nearby visible enemies all deny service. Each denial has correct text.
 5. Damage, death, departure, menu opening or station destruction on the completion tick cancels the refit before any transaction mutation or service grant.
 6. A rejected preset and an obstructed new capsule preserve all live equipment. Successful refits preserve feet position, velocity, flags, elapsed time and score.

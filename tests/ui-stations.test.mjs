@@ -505,7 +505,9 @@ test('a menu suit choice does not reset the run and Restart applies it as spawn 
   assert.equal(html.includes('starts a fresh exercise on that suit'), false);
   assert.match(html, /id="open-loadout"/);
   assert.match(html, /id="touch-refit"[^>]*hidden/);
-  assert.match(html, /<kbd>F<\/kbd> Refit/);
+  assert.match(html, /<kbd>T<\/kbd> Refit/);
+  assert.match(html, /<kbd>F<\/kbd> Mine/);
+  assert.match(html, /<kbd>G<\/kbd> Grenade/);
   assert.match(html, /<kbd>I<\/kbd> Loadout/);
 });
 
@@ -634,27 +636,27 @@ function key(win, code, extra) {
   return win.dispatch('keydown', { code, ...extra });
 }
 
-test('F and I are ignored while the menu, editor or an editable element owns input', async () => {
+test('T (refit) and I are ignored while the menu, editor or an editable element owns input', async () => {
   const harness = installHarness();
-  key(harness.win, 'KeyF');
+  key(harness.win, 'KeyT');
   key(harness.win, 'KeyI');
   assert.equal(harness.input.sample().refitPressed, false);
   assert.equal(harness.counts.loadout, 0);
   await harness.input.start();
   harness.doc.activeElement = { nodeType: 1, tagName: 'INPUT', getAttribute() { return null; } };
-  key(harness.win, 'KeyF');
+  key(harness.win, 'KeyT');
   key(harness.win, 'KeyI');
   assert.equal(harness.input.sample().refitPressed, false);
   assert.equal(harness.counts.loadout, 0);
   harness.doc.activeElement = { nodeType: 1, tagName: 'BODY', getAttribute() { return null; } };
-  key(harness.win, 'KeyF');
+  key(harness.win, 'KeyT');
   assert.equal(harness.input.sample().refitPressed, true);
-  key(harness.win, 'KeyF', { repeat: true });
+  key(harness.win, 'KeyT', { repeat: true });
   assert.equal(harness.input.sample().refitPressed, false);
   key(harness.win, 'KeyI');
   assert.equal(harness.counts.loadout, 1);
   harness.input.enterEditor();
-  key(harness.win, 'KeyF');
+  key(harness.win, 'KeyT');
   key(harness.win, 'KeyI');
   assert.equal(harness.input.sample().refitPressed, false);
   assert.equal(harness.counts.loadout, 1);
@@ -812,4 +814,28 @@ test('number keys never change armour during spawn preparation', () => {
     assert.equal(game.phase, 'ready');
   }
   assert.equal(player.pendingPreset.armourId, 'medium');
+});
+
+test('default keys: F throws a mine, G a grenade, T refits, and no other action shares T or F', async () => {
+  const { createBindingMap } = await import('../public/ui/controller.js');
+  const map = createBindingMap();
+  assert.deepEqual(map.mine.codes, ['KeyF']);
+  assert.deepEqual(map.grenade.codes, ['KeyG']);
+  assert.deepEqual(map.refit.codes, ['KeyT']);
+  assert.equal(map.refit.label, 'T');
+  for (const code of ['KeyT', 'KeyF']) {
+    const owners = Object.keys(map).filter((action) => (map[action].codes || []).includes(code));
+    assert.equal(owners.length, 1, `${code}: ${owners}`);
+  }
+  const harness = installHarness();
+  await harness.input.start();
+  key(harness.win, 'KeyF');
+  const sampled = harness.input.sample();
+  assert.equal(sampled.refitPressed, false);
+  key(harness.win, 'KeyT');
+  assert.equal(harness.input.sample().refitPressed, true);
+  const game = createGame();
+  const player = createPlayer('light');
+  stand(player);
+  assert.match(stationPrompt(game, player, still, { next: defaultPresetRecord('heavy') }).line, /\bT\b/);
 });

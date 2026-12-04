@@ -40,7 +40,7 @@ The disc launcher must enable **disc jumps**. Shooting the ground near the playe
 
 Equipment is a physical loadout. Light has **3** held-item slots, Medium **5**, Heavy **4**. The five universal items are disc launcher, chaingun, grenade launcher, repair tool and medical tool. Heavy also has access to mortar. A tool takes one held-item slot. Each suit has intrinsic jets and **one** equipment-pack slot; Medium and Heavy can choose a Shield Pack instead of an Energy Pack. One Medkit is a separate consumable. Initial visible HP is **100 / 150 / 200**, subject to subsequent measured balancing.
 
-The player selects a saved preset in advance and visits a friendly working station to apply it. **F once starts a 0.35-second refit**; optional automatic refit provides the scripting-style convenience without a mandatory menu. Keys **1–5 select equipped items**, never change armour in the field. Refit preserves the run, flag, position and resources except for explicitly timed service. Destroyed base stations remain repairable. No generator network or team currency is required in this first version.
+The player selects a saved preset in advance and visits a friendly working station to apply it. **T once starts a 0.35-second refit** (F until 4 December 2026); optional automatic refit provides the scripting-style convenience without a mandatory menu. Keys **1–5 select equipped items**, never change armour in the field. Refit preserves the run, flag, position and resources except for explicitly timed service. Destroyed base stations remain repairable. No generator network or team currency is required in this first version.
 
 ## Delivery order
 

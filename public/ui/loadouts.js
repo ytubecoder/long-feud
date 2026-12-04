@@ -166,7 +166,7 @@ function refusalLine(reason, preset) {
 }
 
 function refitOffer(preset, bindingLabel) {
-  const label = bindingLabel || 'F';
+  const label = bindingLabel || 'T';
   const suit = suitName(preset?.armourId);
   const name = preset?.name || suit;
   if (!name || name === suit) return `${label} — Refit: ${suit}`;
@@ -249,7 +249,7 @@ function prepareLine(hidden, label) {
 /**
  * One actionable line for the player who is in or near a service volume.
  * `options.next` is the saved preset to describe. It does not write the simulation.
- * `options.bindingLabel` is the refit key shown in the prompt. Default F.
+ * `options.bindingLabel` is the refit key shown in the prompt. Default T.
  * `options.prepare` (spawn preparation open) shows the editor hint away from a
  * bay, with `options.loadoutLabel` as the key; an empty label is the touch copy.
  */
@@ -277,7 +277,7 @@ export function stationPrompt(game, player, input = null, options = {}) {
     ? getStationEligibility(station, player, game, sample)
     : { ok: false, reason: 'outside' };
   const next = options.next || player.pendingPreset || null;
-  const bindingLabel = options.bindingLabel || 'F';
+  const bindingLabel = options.bindingLabel || 'T';
   const committed = resultCount(game, 'refit_committed');
   const cancelled = resultCount(game, 'refit_cancelled');
   const unchanged = resultCount(game, 'refit_unchanged');
