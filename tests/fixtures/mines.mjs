@@ -1,6 +1,6 @@
 import { FIXED_DT } from '../../public/physics.js';
 import { stepGame } from '../../public/game.js';
-import { SUITS } from '../../public/weapons.js';
+import { SUITS, THROWABLES } from '../../public/weapons.js';
 
 export const DT = FIXED_DT;
 /** Above the terrain, so line-of-sight rays stay in open air. */
@@ -37,7 +37,7 @@ export function plantMine(game, fields = {}) {
     spawnTick: game.tick,
     state: 'armed',
     settleTicks: 120,
-    hp: 30,
+    hp: THROWABLES.mine.durability,
     destroyed: false,
     supportNormal: { x: 0, y: 1, z: 0 },
     graceUntilTick: 0,

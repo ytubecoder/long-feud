@@ -515,9 +515,10 @@ test('ammo pack: extended capacities', () => {
   assert.equal(ammoCapacity('mortar', 'light', 'ammo'), 0);
   assert.equal(ammoCapacity('plasma', 'light', 'ammo'), 50);
   assert.equal(ammoCapacity('disc', 'light', 'energy'), 15);
-  assert.deepEqual(handCapacity('light', 'ammo'), { handGrenade: 5, mine: 3, beacon: 4 });
-  assert.deepEqual(handCapacity('heavy', 'ammo'), { handGrenade: 7, mine: 4, beacon: 4 });
-  assert.deepEqual(handCapacity('light', 'energy'), { handGrenade: 3, mine: 2, beacon: 3 });
+  // Hand items: Tribes 1 counts and Ammo Pack bonus (+10 grenades, +5 mines).
+  assert.deepEqual(handCapacity('light', 'ammo'), { handGrenade: 15, mine: 8, beacon: 4 });
+  assert.deepEqual(handCapacity('heavy', 'ammo'), { handGrenade: 18, mine: 8, beacon: 4 });
+  assert.deepEqual(handCapacity('light', 'energy'), { handGrenade: 5, mine: 3, beacon: 3 });
 });
 
 test('ammo pack: slower recharge', () => {
@@ -543,8 +544,8 @@ test('ammo pack: refit off clamps', () => {
   player.ammo.disc = 15;
   player.ammo.grenade = 15;
   player.ammo.mortar = 8;
-  player.hand.handGrenade = 7;
-  player.hand.mine = 3;
+  player.hand.handGrenade = 15;
+  player.hand.mine = 1;
   player.hand.beacon = 3;
   stand(player);
   const energy = { ...worn, packId: 'energy' };
@@ -555,7 +556,7 @@ test('ammo pack: refit off clamps', () => {
   assert.equal(player.ammo.disc, 15);
   assert.equal(player.ammo.grenade, 15);
   assert.equal(player.ammo.mortar, 8);
-  assert.equal(player.hand.handGrenade, 5);
+  assert.equal(player.hand.handGrenade, 8);
   assert.equal(player.hand.mine, 3);
   assert.equal(player.hand.beacon, 3);
 });
@@ -577,7 +578,7 @@ test('ammo pack: refit on does not grant rounds', () => {
   assert.equal(player.ammo.bullet, 100);
   assert.equal(player.ammo.grenade, 10);
   assert.equal(player.hand.handGrenade, 1);
-  assert.equal(player.hand.mine, 2);
+  assert.equal(player.hand.mine, 8); // A refit restocks mines (Tribes 1); supply never does.
   assert.equal(player.hand.beacon, 3);
 });
 
@@ -596,13 +597,13 @@ test('ammo pack: station fills extended pool in one second', () => {
   assert.equal(player.hand.handGrenade, 0);
   idleStep(game, player, {}, 119);
   assert.equal(player.ammo.disc, 24);
-  assert.equal(player.hand.handGrenade, 4);
+  assert.equal(player.hand.handGrenade, 14);
   idleStep(game, player);
   assert.equal(player.ammo.disc, 25);
-  assert.equal(player.hand.handGrenade, 5);
+  assert.equal(player.hand.handGrenade, 15);
   idleStep(game, player, {}, 30);
   assert.equal(player.ammo.disc, 25);
-  assert.equal(player.hand.handGrenade, 5);
+  assert.equal(player.hand.handGrenade, 15);
 });
 
 test('ammo pack: spawn grants extended capacity', () => {

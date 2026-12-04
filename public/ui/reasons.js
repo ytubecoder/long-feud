@@ -77,6 +77,7 @@ const REASON_TEXT = Object.freeze({
   refit_cooldown: 'Refit is cooling down',
   release: 'Released',
   released: 'Released',
+  replaced: 'Your oldest mine was removed',
   reset: 'Stopped',
   self: 'Cannot target yourself',
   shield_energy: 'Not enough suit energy',

@@ -3,7 +3,7 @@
  * the normalised energy fraction [0,1]. Chaingun, grenade, mortar, the shield
  * pack, the arsenal weapons and the repair and medical tools read these
  * numbers. Carried throwables and the laser finder read THROWABLES and FINDER
- * (version lf-throwables-1). Plasma fires as an ammo projectile. `released`
+ * (version lf-throwables-2). Plasma fires as an ammo projectile. `released`
  * stays false, so the preset editor still omits it.
  */
 export const COMBAT_CONFIG_VERSION = 2;
@@ -181,35 +181,36 @@ export const SUPPORT_DOT = 0.7;
 export const PRACTICE_TARGET_HP = 100;
 
 /**
- * Carried pools and throwable bodies. Version lf-throwables-1.
+ * Carried pools and throwable bodies. Version lf-throwables-2.
  * Pools are not held slots: every suit carries them, with no preset choice.
  */
 export const THROWABLES = Object.freeze({
-  version: 'lf-throwables-1',
+  version: 'lf-throwables-2',
+  // Owner decision, 4 December 2026: emulate Tribes 1 (base scripts Mine.cs,
+  // item.cs, ArmorData.cs; engine explosion.cpp). Scale: 150 HP per Tribes
+  // damage unit, metres and seconds 1:1. Impulse uses the disc convention:
+  // disc 16 m/s for Tribes kickback 150.
   pools: Object.freeze({
-    // count. Lower than T1 5/6/8 so the blast count stays small.
-    handGrenade: Object.freeze({ light: 3, medium: 4, heavy: 5 }),
-    // count. Lower than T1 3/3/3.
-    mine: Object.freeze({ light: 2, medium: 2, heavy: 3 }),
-    // count. = T1, deliberate.
-    beacon: Object.freeze({ light: 3, medium: 3, heavy: 3 }),
+    handGrenade: Object.freeze({ light: 5, medium: 6, heavy: 8 }), // count. = T1.
+    mine: Object.freeze({ light: 3, medium: 3, heavy: 3 }), // count. = T1.
+    beacon: Object.freeze({ light: 3, medium: 3, heavy: 3 }), // count. = T1.
   }),
   handGrenade: Object.freeze({
-    chargeTicks: 120, // ticks (1.0 s). = T1, deliberate.
-    strengthMin: 0.3, // multiplier. = T1, deliberate.
-    strengthMax: 1.0, // multiplier. = T1, deliberate.
-    maxLaunchSpeed: 30, // m/s
-    inheritance: 1, // fraction of shooter velocity. = T1, deliberate.
-    upBias: 0.25, // × world up
+    chargeTicks: 120, // ticks (1.0 s). = T1.
+    strengthMin: 0.3, // multiplier. = T1.
+    strengthMax: 1.0, // multiplier. = T1.
+    maxLaunchSpeed: 30, // m/s at full strength, so 9–30 m/s. = T1.
+    inheritance: 1, // fraction of thrower velocity. = T1.
+    loft: 0.5, // rad × cos(view pitch), added to the pitch. = T1.
     gravity: 20, // m/s²
     radius: 0.12, // m
-    restitution: 0.15, // bounce, core formula
-    tangentRetention: 0.75, // bounce, core formula
+    restitution: 0.15, // bounce, core formula. = T1.
+    tangentRetention: 0.4, // bounce, core formula. High friction, as T1.
     ownerGraceTicks: 30, // ticks (0.25 s). Collision only, never blast immunity.
-    fuseTicks: 240, // ticks (2.0 s) from release. = T1, deliberate.
-    maxDamage: 75, // HP
-    blastRadius: 10, // m. = T1, deliberate.
-    maxImpulse: 18, // m/s on a light suit
+    fuseTicks: 240, // ticks (2.0 s) from release, not cookable. = T1.
+    maxDamage: 75, // HP at the centre (0.5 Tribes units). = T1.
+    blastRadius: 10, // m, linear falloff. = T1.
+    maxImpulse: 16 * 100 / 150, // m/s on a light suit (T1 kickback 100). ≈ 10.7.
     damageable: false, // never detonated by other blasts
     livePerOwner: 5, // count
     liveWorld: 32, // count
@@ -220,9 +221,9 @@ export const THROWABLES = Object.freeze({
     blockedClearance: 0.13, // m. Nearer than this rejects the throw.
   }),
   mine: Object.freeze({
-    launchSpeed: 12, // m/s. Fixed strength, no charge.
-    inheritance: 1, // fraction of shooter velocity
-    upBias: 0.25, // × world up
+    maxLaunchSpeed: 15, // m/s at full strength (same charge rule), so 4.5–15 m/s. = T1.
+    inheritance: 1, // fraction of thrower velocity. = T1.
+    loft: 0.5, // rad × cos(view pitch). = T1.
     gravity: 20, // m/s²
     radius: 0.15, // m
     restitution: 0.1, // bounce, core formula
@@ -230,16 +231,14 @@ export const THROWABLES = Object.freeze({
     ownerGraceTicks: 30, // ticks
     restSpeed: 0.5, // m/s. Core resting rule.
     supportDot: 0.7, // dot(normal, world up). Core resting rule.
-    settleTicks: 120, // continuous resting ticks (1.0 s)
-    unarmedTimeoutTicks: 1200, // ticks (10 s) after throw
-    crowdingRadius: 1, // m at arming. Newer mine fizzles.
-    triggerRadius: 2.5, // m, centre to hostile capsule surface. = T1, deliberate.
-    durability: 30, // HP
-    mineDamageFactor: 0.25, // multiplier. = T1, deliberate.
-    maxDamage: 110, // HP
-    blastRadius: 10, // m. = T1, deliberate.
-    maxImpulse: 24, // m/s on a light suit
-    livePerOwner: 3, // count
+    settleTicks: 120, // continuous resting ticks (1.0 s) before it arms. = T1.
+    mineTouchRadius: 1, // m, centre to centre. An armed mine this near another mine sets both off. = T1.
+    triggerRadius: 2.5, // m, centre to capsule surface, ANY player, owner included. = T1.
+    durability: 25, // HP of direct hits. Any explosion that reaches it sets it off. = T1.
+    maxDamage: 100, // HP at the centre. = T1.
+    blastRadius: 10, // m, linear falloff. = T1.
+    maxImpulse: 16, // m/s on a light suit (T1 kickback 150). = T1.
+    livePerOwner: 3, // count. A fourth removes the owner's oldest quietly.
     liveWorld: 24, // count
   }),
   beacon: Object.freeze({
@@ -255,7 +254,7 @@ export const THROWABLES = Object.freeze({
     deployedWorld: 24, // count
   }),
   shared: Object.freeze({
-    throwLockTicks: 60, // ticks (0.5 s). Grenade and mine share it. = T1, deliberate.
+    throwLockTicks: 60, // ticks (0.5 s). Grenade and mine share it. = T1.
     rejectionIntervalTicks: 60, // ticks. At most 2 rejection notices per second per reason.
     explosionsPerTick: 128, // count. The rest carry, in order.
   }),
@@ -263,7 +262,7 @@ export const THROWABLES = Object.freeze({
 
 /** Laser finder. Held tool, one slot, every suit. Not a damaging weapon. */
 export const FINDER = Object.freeze({
-  version: 'lf-throwables-1',
+  version: 'lf-throwables-2',
   id: 'finder',
   slotCost: 1, // held slot
   minEnergy: 0.05, // fraction. = T1's 5/100, deliberate.

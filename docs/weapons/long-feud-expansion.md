@@ -24,6 +24,13 @@ For ELF, resolve ordinary damage/Shield absorption, then apply the funded energy
 
 ## 3. Throwables and mines
 
+> **Owner decision, 4 December 2026: emulate Tribes 1.** The hand grenade and mine now use the Tribes 1 values (base scripts `Mine.cs`, `item.cs`, `ArmorData.cs`; engine `explosion.cpp`; 150 HP per Tribes damage unit; metres and seconds 1:1; impulse on the disc convention, 16 m/s for kickback 150). Where a number in this document differs, the code (`THROWABLES` version `lf-throwables-2` in `public/weapons.js`) and the list below win:
+>
+> - Carried counts: grenades **5 / 6 / 8**, mines **3 / 3 / 3** (light / medium / heavy); Ammo Pack **+10 grenades, +5 mines**.
+> - Throw (grenade and mine): hold up to 1 s, strength 0.3 + 0.7·t; direction is the view pitch lofted upward by **0.5·cos(pitch)** rad (replaces `aim + 0.25 × worldUp`); plus the thrower's full velocity. Shared 0.5 s throw cooldown.
+> - Hand grenade: 9–30 m/s; fuse 2.0 s from release, not cookable; never detonates on contact; restitution 0.15, tangent retention **0.4** (high friction); **75 HP**, 10 m, linear falloff with cover; impulse **16 × 100/150 ≈ 10.7 m/s** (was 18).
+> - Mine: on **F**, the same hold-to-charge throw at **4.5–15 m/s** (15 × strength; was a fixed 12 m/s toss on M); arms 1 s after it comes to rest; **no lifetime** (the 10 s unsettled fizzle is gone); trigger radius 2.5 m on **any player, the owner and friendlies included** (no team check, as in Tribes 1); an armed mine within **1 m of another mine** sets both off (replaces the quiet crowding fizzle); **100 HP**, 10 m, impulse **16 m/s** (was 110 HP / 24 m/s); **any explosion that reaches it** detonates it, and **25 HP** of direct hits from anyone does too (was durability 30, ×0.25 from mines, no friendly damage). A fourth live mine removes the owner's oldest quietly (was refused). Mines are **not** restocked by proximity supply; a station refit (changed or unchanged) and spawn fill them.
+
 ### Hand grenade
 
 Proposed carried capacities: **3 / 4 / 5**. G press begins throw-strength charging; release throws, with a 0.3–1.0 multiplier reached over one second. Use **30 m/s maximum launch component**, full shooter-velocity inheritance, gravity 20 m/s², restitution 0.15, tangent retention 0.75, and a **two-second fuse beginning on release**. Use the core grenade bounce formula and a 0.12 m swept sphere, with launch direction `normalize(aim + 0.25 × worldUp)`. There is no cooking while held. Do not consume a grenade until a legal throw is created; pause/blur cancels the pending charge without throwing.

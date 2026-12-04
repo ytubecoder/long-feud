@@ -236,7 +236,8 @@ function grantSupply(actor, game) {
   if (actor.hand) {
     if (!actor.handSupply) actor.handSupply = { handGrenade: 0, mine: 0, beacon: 0 };
     const pools = handCapacity(actor.armourId, packIdOf(actor));
-    for (const key of ['handGrenade', 'mine', 'beacon']) {
+    // Mines are not proximity supplies (Tribes 1): only spawn and refit restock them.
+    for (const key of ['handGrenade', 'beacon']) {
       const cap = pools[key];
       if (!(cap > 0)) continue;
       let frac = (actor.handSupply[key] || 0) + cap;
@@ -274,6 +275,12 @@ function resetSupply(actor, options = {}) {
   }
 }
 
+/** A station refit, changed or unchanged, fills the mine pool. Proximity supply does not. */
+function restockMines(actor) {
+  if (!actor.hand) return;
+  actor.hand.mine = handCapacity(actor.armourId, packIdOf(actor)).mine;
+}
+
 function finishRefit(game, actor, station) {
   const request = actor.refit;
   if (!request) return;
@@ -302,6 +309,7 @@ function finishRefit(game, actor, station) {
   if (sameEquipment(actor, preset)) {
     actor.refit = null;
     actor.denial = 'already_equipped';
+    restockMines(actor);
     game.events.push({
       type: 'refit_unchanged', tick: game.tick, actorId: actor.id, requestId: request.id, reason: 'already_equipped',
     });
@@ -314,6 +322,7 @@ function finishRefit(game, actor, station) {
     return;
   }
   refitHandPools(actor, actor.armourId, game);
+  restockMines(actor);
   actor.refitCooldownTicks = REFIT_COOLDOWN_TICKS;
   game.events.push({
     type: 'refit_committed', tick: game.tick, actorId: actor.id, requestId: request.id,

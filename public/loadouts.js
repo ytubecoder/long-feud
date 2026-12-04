@@ -361,6 +361,7 @@ export function freshThrowableActor(suitId, packId = 'energy') {
     throwReadyTick: 0,
     throwCharge: null,
     throwLatch: false,
+    mineLatch: false,
     finder: {
       active: false,
       startTick: null,
@@ -399,6 +400,7 @@ export function refitHandPools(player, suitId, game = null) {
   if (player.throwCharge) {
     player.throwCharge = null;
     player.throwLatch = false;
+    player.mineLatch = false;
     if (game) {
       game.events = game.events || [];
       game.events.push({

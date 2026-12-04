@@ -36,15 +36,45 @@ function normalise(v) {
   return span > 1e-8 ? scale(v, 1 / span) : null;
 }
 
+/** Which hand item a charge belongs to. A charge without `item` is a grenade. */
+function chargeItem(charge) {
+  return charge?.item === 'mine' ? 'mine' : 'handGrenade';
+}
+
+/** Tribes 1 throw strength: 0.3 + 0.7·t over a 1 s hold. Shared by grenade and mine. */
+export function throwStrength(heldTicks) {
+  const cfg = THROWABLES.handGrenade;
+  const k = Math.min(Math.max(0, heldTicks), cfg.chargeTicks);
+  return cfg.strengthMin + (cfg.strengthMax - cfg.strengthMin) * (k / cfg.chargeTicks);
+}
+
+/**
+ * Tribes 1 throw: view pitch lofted upward by `loft`·cos(pitch) radians, at
+ * `maxLaunchSpeed`·strength, plus the thrower's velocity × `inheritance`.
+ */
+export function throwVelocity(cfg, strength, yaw, pitch, carrier) {
+  const lofted = Math.min(Math.PI / 2, pitch + cfg.loft * Math.cos(pitch));
+  const u = aimFromAngles(yaw, lofted);
+  const speed = cfg.maxLaunchSpeed * strength;
+  const v = carrier || { x: 0, y: 0, z: 0 };
+  return {
+    x: speed * u.x + v.x * cfg.inheritance,
+    y: speed * u.y + v.y * cfg.inheritance,
+    z: speed * u.z + v.z * cfg.inheritance,
+  };
+}
+
 /** Charge dropped without a throw. Safe to call when nothing is charging. */
 export function cancelHandCharge(game, player, reason) {
   if (!player?.throwCharge) return false;
+  const item = chargeItem(player.throwCharge);
   player.throwCharge = null;
   player.throwLatch = false;
+  player.mineLatch = false;
   if (game) {
     game.events = game.events || [];
     game.events.push({
-      type: 'hand_grenade_charge_canceled', tick: game.tick || 0, reason,
+      type: 'hand_grenade_charge_canceled', tick: game.tick || 0, reason, item,
     });
   }
   return true;
@@ -92,8 +122,7 @@ function placeOrigin(game, player, eye, origin) {
 
 function commitHandGrenade(game, player, input, eyeHeight, startTick) {
   const cfg = THROWABLES.handGrenade;
-  const k = Math.min(Math.max(0, game.tick - startTick), cfg.chargeTicks);
-  const strength = cfg.strengthMin + (cfg.strengthMax - cfg.strengthMin) * (k / cfg.chargeTicks);
+  const strength = throwStrength(game.tick - startTick);
   const aim = aimFromAngles(input.yaw || 0, input.pitch || 0);
   const right = cameraRight(input.yaw || 0);
   const eye = {
@@ -106,14 +135,7 @@ function commitHandGrenade(game, player, input, eyeHeight, startTick) {
     y: eye.y + aim.y * cfg.originForward - right.y * cfg.originRight - cfg.originDown,
     z: eye.z + aim.z * cfg.originForward - right.z * cfg.originRight,
   };
-  const biased = { x: aim.x, y: aim.y + cfg.upBias, z: aim.z };
-  const biasedLen = length(biased);
-  const u = scale(biased, 1 / biasedLen);
-  const velocity = {
-    x: cfg.maxLaunchSpeed * strength * u.x + player.velocity.x * cfg.inheritance,
-    y: cfg.maxLaunchSpeed * strength * u.y + player.velocity.y * cfg.inheritance,
-    z: cfg.maxLaunchSpeed * strength * u.z + player.velocity.z * cfg.inheritance,
-  };
+  const velocity = throwVelocity(cfg, strength, input.yaw || 0, input.pitch || 0, player.velocity);
   const placed = placeOrigin(game, player, eye, origin);
   if (!placed.ok) {
     rejectThrow(game, player, 'blocked');
@@ -181,22 +203,25 @@ export function resolveHandGrenade(game, player, input = {}, eyeHeight = 1.7) {
   const pressed = Boolean(input.grenadePressed);
   const released = Boolean(input.grenadeReleased);
   const ready = player.throwReadyTick || 0;
-  if ((pressed || held) && !player.throwLatch && game.tick >= ready) {
+  const mineCharging = chargeItem(player.throwCharge) === 'mine' && Boolean(player.throwCharge);
+  if (pressed && mineCharging) rejectThrow(game, player, 'busy_throwing');
+  if ((pressed || held) && !player.throwLatch && !player.throwCharge && game.tick >= ready) {
     if (!(player.hand.handGrenade > 0)) {
       if (pressed) rejectThrow(game, player, 'none_carried');
     } else {
-      player.throwCharge = { startTick: game.tick };
+      player.throwCharge = { startTick: game.tick, item: 'handGrenade' };
       player.throwLatch = true;
       game.events.push({
         type: 'hand_grenade_charge_started', tick: game.tick, startTick: game.tick,
       });
     }
   }
-  if (released && player.throwCharge) {
+  const grenadeCharge = player.throwCharge && !mineCharging;
+  if (released && grenadeCharge) {
     const startTick = player.throwCharge.startTick;
     player.throwCharge = null;
     commitHandGrenade(game, player, input, eyeHeight, startTick);
-  } else if (player.throwCharge && !held && !released) {
+  } else if (grenadeCharge && !held && !released) {
     cancelHandCharge(game, player, 'cleared');
   }
   if (!held) player.throwLatch = false;
@@ -331,15 +356,6 @@ function fizzleMine(game, mine, reason) {
 }
 
 function tryArmMine(game, mine) {
-  const cfg = THROWABLES.mine;
-  const crowded = (game.throwables || []).some((other) => (
-    other !== mine && other.kind === 'mine' && !other.destroyed
-    && length(sub(other.position, mine.position)) <= cfg.crowdingRadius
-  ));
-  if (crowded) {
-    fizzleMine(game, mine, 'crowded');
-    return;
-  }
   mine.state = 'armed';
   mine.velocity = { x: 0, y: 0, z: 0 };
   game.events.push({
@@ -379,10 +395,6 @@ function advanceMine(game, mine, dt, player, motion) {
       mine.state = 'thrown';
     }
   }
-  if (mine.state !== 'armed' && game.throwables.includes(mine) && !mine.destroyed
-      && game.tick >= (mine.spawnTick || 0) + cfg.unarmedTimeoutTicks) {
-    fizzleMine(game, mine, 'unsettled');
-  }
 }
 
 function actorIdOf(actor, player) {
@@ -416,14 +428,11 @@ function triggerActors(game, player) {
   return list;
 }
 
-function canTriggerMine(mine, actor, player) {
-  const id = actorIdOf(actor, player);
-  if (id != null && id === mine.ownerId) return false;
-  if (actor.teamId === mine.teamId) return false;
-  return true;
-}
-
-/** Armed mines that a hostile is touching at the end of movement. Enqueued at TOI 1 during resolve. */
+/**
+ * Armed mines that any player is touching at the end of movement: the owner and
+ * friendlies too, as in Tribes 1 (no team check). Another mine within
+ * `mineTouchRadius` also sets an armed mine off. Enqueued at TOI 1 during resolve.
+ */
 function collectMineTriggers(game, player) {
   const pending = [];
   const cfg = THROWABLES.mine;
@@ -434,8 +443,15 @@ function collectMineTriggers(game, player) {
   for (const mine of mines) {
     const normal = mine.supportNormal || { x: 0, y: 1, z: 0 };
     const from = add(mine.position, scale(normal, 0.05));
+    const touching = (game.throwables || []).find((other) => (
+      other !== mine && other.kind === 'mine' && !other.destroyed && !other._explosionQueued
+      && length(sub(other.position, mine.position)) <= cfg.mineTouchRadius
+    ));
+    if (touching) {
+      pending.push({ mine, actorId: null, mineId: touching.id });
+      continue;
+    }
     for (const actor of actors) {
-      if (!canTriggerMine(mine, actor, player)) continue;
       const { q, surface } = capsuleQuery(mine.position, actor);
       if (surface > cfg.triggerRadius) continue;
       if (segmentHitsStaticWorld(game, from, q)) continue;
@@ -447,37 +463,20 @@ function collectMineTriggers(game, player) {
 }
 
 /**
- * Toss one mine from the tick-start pose. Rejection consumes nothing.
- * Order: charging, lock, empty pool, dead, owner cap, world cap, blocked origin.
+ * Release one mine from the tick-start pose. Rejection consumes nothing.
+ * A fourth live mine of one owner removes that owner's oldest quietly.
  */
-export function resolveMineThrow(game, player, input = {}, eyeHeight = 1.7) {
-  if (!input.minePressed) return;
-  ensureHandState(player);
-  if (!game.throwables) game.throwables = [];
+function commitMine(game, player, input, eyeHeight, startTick) {
   const cfg = THROWABLES.mine;
   const ownerId = player.id || 'player';
-  if (player.throwCharge) {
-    rejectThrow(game, player, 'busy_throwing', 'mine');
-    return;
-  }
-  if (game.tick < (player.throwReadyTick || 0)) {
-    rejectThrow(game, player, 'not_ready', 'mine');
-    return;
-  }
   if (!(player.hand.mine > 0)) {
     rejectThrow(game, player, 'none_carried', 'mine');
     return;
   }
-  if (player.alive === false || game.phase === 'failed' || game.phase === 'complete') {
-    rejectThrow(game, player, 'dead', 'mine');
-    return;
-  }
   const live = liveMines(game);
-  if (live.filter((item) => item.ownerId === ownerId).length >= cfg.livePerOwner) {
-    rejectThrow(game, player, 'owner_cap', 'mine');
-    return;
-  }
-  if (live.length >= cfg.liveWorld) {
+  const own = live.filter((item) => item.ownerId === ownerId).sort((a, b) => a.id - b.id);
+  const replacing = own.length >= cfg.livePerOwner ? own[0] : null;
+  if (!replacing && live.length >= cfg.liveWorld) {
     rejectThrow(game, player, 'world_cap', 'mine');
     return;
   }
@@ -499,13 +498,9 @@ export function resolveMineThrow(game, player, input = {}, eyeHeight = 1.7) {
     rejectThrow(game, player, 'blocked', 'mine');
     return;
   }
-  const biased = { x: aim.x, y: aim.y + cfg.upBias, z: aim.z };
-  const u = scale(biased, 1 / length(biased));
-  const velocity = {
-    x: cfg.launchSpeed * u.x + player.velocity.x * cfg.inheritance,
-    y: cfg.launchSpeed * u.y + player.velocity.y * cfg.inheritance,
-    z: cfg.launchSpeed * u.z + player.velocity.z * cfg.inheritance,
-  };
+  if (replacing) fizzleMine(game, replacing, 'replaced');
+  const strength = throwStrength(game.tick - startTick);
+  const velocity = throwVelocity(cfg, strength, input.yaw || 0, input.pitch || 0, player.velocity);
   player.hand.mine -= 1;
   player.throwReadyTick = game.tick + THROWABLES.shared.throwLockTicks;
   if (player.medkit) {
@@ -533,9 +528,47 @@ export function resolveMineThrow(game, player, input = {}, eyeHeight = 1.7) {
     type: 'mine_thrown',
     tick: game.tick,
     id: mine.id,
+    strength,
     position: { ...mine.position },
     velocity: { ...mine.velocity },
   });
+}
+
+/**
+ * Mine charge, cancel and release: the same hold-to-charge rule as the hand
+ * grenade (Tribes 1). Press order: busy, lock, empty pool, dead.
+ */
+export function resolveMineThrow(game, player, input = {}, eyeHeight = 1.7) {
+  ensureHandState(player);
+  if (!game.throwables) game.throwables = [];
+  const pressed = Boolean(input.minePressed);
+  const held = Boolean(input.mineHeld);
+  const released = Boolean(input.mineReleased);
+  const charging = Boolean(player.throwCharge) && chargeItem(player.throwCharge) === 'mine';
+  if (pressed && !charging) {
+    if (player.throwCharge) rejectThrow(game, player, 'busy_throwing', 'mine');
+    else if (game.tick < (player.throwReadyTick || 0)) rejectThrow(game, player, 'not_ready', 'mine');
+    else if (!(player.hand.mine > 0)) rejectThrow(game, player, 'none_carried', 'mine');
+    else if (player.alive === false || game.phase === 'failed' || game.phase === 'complete') {
+      rejectThrow(game, player, 'dead', 'mine');
+    } else if (!player.mineLatch) {
+      player.throwCharge = { startTick: game.tick, item: 'mine' };
+      player.mineLatch = true;
+      game.events.push({
+        type: 'mine_charge_started', tick: game.tick, startTick: game.tick,
+      });
+    }
+  }
+  if (Boolean(player.throwCharge) && chargeItem(player.throwCharge) === 'mine') {
+    if (released) {
+      const startTick = player.throwCharge.startTick;
+      player.throwCharge = null;
+      commitMine(game, player, input, eyeHeight, startTick);
+    } else if (!held) {
+      cancelHandCharge(game, player, 'cleared');
+    }
+  }
+  if (!held) player.mineLatch = false;
 }
 
 /** Section 2.6 point-target radii. Not on the THROWABLES record. */
@@ -675,8 +708,9 @@ export function applyBlastPointTargets(game, explosion) {
     const blocked = segmentHitsStaticWorld(game, explosion.origin, body.c);
     const coverage = blocked ? 0 : 1;
     let damage = explosion.maxDamage * f * coverage;
-    if (explosion.sourceKind === 'mine' && body.kind === 'mine') damage *= THROWABLES.mine.mineDamageFactor;
-    if (pointPolicy(explosion, body.item) === 'friendly') damage = 0;
+    // Tribes 1: any explosion that reaches a mine sets it off, whoever owns it.
+    if (body.kind === 'mine') damage = coverage > 0 ? Math.max(damage, body.item.hp) : 0;
+    else if (pointPolicy(explosion, body.item) === 'friendly') damage = 0;
     if (!(damage > 0)) continue;
     body.item.hp -= damage;
     if (body.item.hp <= 0) {
@@ -698,7 +732,8 @@ export function applyThrowableChip(game, chip) {
   const list = chip.targetKind === 'beacon' ? (game.beacons || []) : (game.throwables || []);
   const body = list.find((item) => item.id === chip.targetId && !item.destroyed && !item._explosionQueued);
   if (!body) return null;
-  const policy = pointPolicy(chip, body);
+  // Mines take direct hits from anyone (Tribes 1 had no team check). Beacons keep team policy.
+  const policy = body.kind === 'mine' ? 'hostile' : pointPolicy(chip, body);
   const damage = policy === 'friendly' ? 0 : chip.damage;
   if (!(damage > 0)) return null;
   body.hp -= damage;

@@ -8,10 +8,11 @@ import { HOME, heightAt } from '../public/terrain.js';
 import { servicePositions } from '../public/world-layout.js';
 
 test('throwables config holds every section 2.1 value', () => {
-  assert.equal(THROWABLES.version, 'lf-throwables-1');
-  assert.equal(FINDER.version, 'lf-throwables-1');
-  assert.deepEqual(THROWABLES.pools.handGrenade, { light: 3, medium: 4, heavy: 5 });
-  assert.deepEqual(THROWABLES.pools.mine, { light: 2, medium: 2, heavy: 3 });
+  // Owner decision, 4 December 2026: Tribes 1 values (lf-throwables-2).
+  assert.equal(THROWABLES.version, 'lf-throwables-2');
+  assert.equal(FINDER.version, 'lf-throwables-2');
+  assert.deepEqual(THROWABLES.pools.handGrenade, { light: 5, medium: 6, heavy: 8 });
+  assert.deepEqual(THROWABLES.pools.mine, { light: 3, medium: 3, heavy: 3 });
   assert.deepEqual(THROWABLES.pools.beacon, { light: 3, medium: 3, heavy: 3 });
 
   const grenade = THROWABLES.handGrenade;
@@ -20,16 +21,16 @@ test('throwables config holds every section 2.1 value', () => {
   assert.equal(grenade.strengthMax, 1);
   assert.equal(grenade.maxLaunchSpeed, 30);
   assert.equal(grenade.inheritance, 1);
-  assert.equal(grenade.upBias, 0.25);
+  assert.equal(grenade.loft, 0.5);
   assert.equal(grenade.gravity, 20);
   assert.equal(grenade.radius, 0.12);
   assert.equal(grenade.restitution, 0.15);
-  assert.equal(grenade.tangentRetention, 0.75);
+  assert.equal(grenade.tangentRetention, 0.4);
   assert.equal(grenade.ownerGraceTicks, 30);
   assert.equal(grenade.fuseTicks, 240);
   assert.equal(grenade.maxDamage, 75);
   assert.equal(grenade.blastRadius, 10);
-  assert.equal(grenade.maxImpulse, 18);
+  assert.ok(Math.abs(grenade.maxImpulse - 16 * 100 / 150) <= 1e-12);
   assert.equal(grenade.damageable, false);
   assert.equal(grenade.livePerOwner, 5);
   assert.equal(grenade.liveWorld, 32);
@@ -39,9 +40,9 @@ test('throwables config holds every section 2.1 value', () => {
   assert.equal(grenade.blockedClearance, 0.13);
 
   const mine = THROWABLES.mine;
-  assert.equal(mine.launchSpeed, 12);
+  assert.equal(mine.maxLaunchSpeed, 15);
   assert.equal(mine.inheritance, 1);
-  assert.equal(mine.upBias, 0.25);
+  assert.equal(mine.loft, 0.5);
   assert.equal(mine.gravity, 20);
   assert.equal(mine.radius, 0.15);
   assert.equal(mine.restitution, 0.1);
@@ -50,14 +51,13 @@ test('throwables config holds every section 2.1 value', () => {
   assert.equal(mine.restSpeed, 0.5);
   assert.equal(mine.supportDot, 0.7);
   assert.equal(mine.settleTicks, 120);
-  assert.equal(mine.unarmedTimeoutTicks, 1200);
-  assert.equal(mine.crowdingRadius, 1);
+  assert.equal(mine.unarmedTimeoutTicks, undefined);
+  assert.equal(mine.mineTouchRadius, 1);
   assert.equal(mine.triggerRadius, 2.5);
-  assert.equal(mine.durability, 30);
-  assert.equal(mine.mineDamageFactor, 0.25);
-  assert.equal(mine.maxDamage, 110);
+  assert.equal(mine.durability, 25);
+  assert.equal(mine.maxDamage, 100);
   assert.equal(mine.blastRadius, 10);
-  assert.equal(mine.maxImpulse, 24);
+  assert.equal(mine.maxImpulse, 16);
   assert.equal(mine.livePerOwner, 3);
   assert.equal(mine.liveWorld, 24);
 
@@ -89,9 +89,9 @@ test('throwables config holds every section 2.1 value', () => {
 
 test('spawn grants full hand pools per suit', () => {
   const expected = {
-    light: { handGrenade: 3, mine: 2, beacon: 3 },
-    medium: { handGrenade: 4, mine: 2, beacon: 3 },
-    heavy: { handGrenade: 5, mine: 3, beacon: 3 },
+    light: { handGrenade: 5, mine: 3, beacon: 3 },
+    medium: { handGrenade: 6, mine: 3, beacon: 3 },
+    heavy: { handGrenade: 8, mine: 3, beacon: 3 },
   };
   for (const suit of ['light', 'medium', 'heavy']) {
     const player = spawnPlayer(suit);
@@ -115,14 +115,14 @@ test('spawn grants full hand pools per suit', () => {
 
 test('refit clamps hand pools and grants nothing', () => {
   const heavy = spawnPlayer('heavy');
-  assert.equal(heavy.hand.handGrenade, 5);
+  assert.equal(heavy.hand.handGrenade, 8);
   assert.equal(heavy.hand.mine, 3);
   heavy.throwReadyTick = 80;
   heavy.finderCueReadyTick = 400;
   heavy.handSupply.handGrenade = 0.4;
   refitHandPools(heavy, 'light');
-  assert.equal(heavy.hand.handGrenade, 3);
-  assert.equal(heavy.hand.mine, 2);
+  assert.equal(heavy.hand.handGrenade, 5);
+  assert.equal(heavy.hand.mine, 3);
   assert.equal(heavy.hand.beacon, 3);
   assert.equal(heavy.throwReadyTick, 80);
   assert.equal(heavy.finderCueReadyTick, 400);
@@ -154,7 +154,7 @@ test('restart clears throwable state', () => {
   assert.equal(player.throwLatch, false);
   assert.deepEqual(game.throwables, []);
   assert.deepEqual(game.beacons, []);
-  assert.deepEqual(player.hand, { handGrenade: 5, mine: 3, beacon: 3 });
+  assert.deepEqual(player.hand, { handGrenade: 8, mine: 3, beacon: 3 });
 });
 
 test('createPlayer gains full hand pools on the first combat tick and a spent pool stays spent', () => {
@@ -210,7 +210,7 @@ function emptyHand(player) {
   player.handSupply = { handGrenade: 0, mine: 0, beacon: 0 };
 }
 
-test('station supply refills an empty pool in one second', () => {
+test('station supply refills grenades and beacons in one second but never mines (Tribes 1)', () => {
   const game = createGame();
   const player = createPlayer('medium');
   step(game, player);
@@ -220,13 +220,13 @@ test('station supply refills an empty pool in one second', () => {
   step(game, player, {}, WAIT_TICKS);
   assert.deepEqual(player.hand, { handGrenade: 0, mine: 0, beacon: 0 });
   step(game, player, {}, 60);
-  assert.equal(player.hand.handGrenade, 2);
-  assert.equal(player.hand.mine, 1);
+  assert.equal(player.hand.handGrenade, 3);
+  assert.equal(player.hand.mine, 0);
   assert.equal(player.hand.beacon, 1);
   step(game, player, {}, 60);
-  assert.deepEqual(player.hand, handPoolsFor('medium'));
+  assert.deepEqual(player.hand, { ...handPoolsFor('medium'), mine: 0 });
   step(game, player, {}, 30);
-  assert.deepEqual(player.hand, handPoolsFor('medium'));
+  assert.deepEqual(player.hand, { ...handPoolsFor('medium'), mine: 0 });
   assert.deepEqual(player.handSupply, { handGrenade: 0, mine: 0, beacon: 0 });
   assert.equal(game.throwables.length, 1);
 });
@@ -238,15 +238,15 @@ test('interrupted supply discards fractional progress', () => {
   emptyHand(player);
   stand(player);
   step(game, player, {}, WAIT_TICKS + 59);
-  assert.equal(player.hand.handGrenade, 1);
+  assert.equal(player.hand.handGrenade, 2);
   assert.equal(player.hand.mine, 0);
   assert.equal(player.hand.beacon, 1);
-  assert.equal(player.handSupply.handGrenade, 116);
-  assert.equal(player.handSupply.mine, 118);
+  assert.equal(player.handSupply.handGrenade, 114);
+  assert.equal(player.handSupply.mine, 0);
   assert.equal(player.handSupply.beacon, 57);
   player.position = { x: HOME.x, y: feetY(HOME.x, HOME.z), z: HOME.z };
   step(game, player);
-  assert.equal(player.hand.handGrenade, 1);
+  assert.equal(player.hand.handGrenade, 2);
   assert.equal(player.hand.mine, 0);
   assert.equal(player.hand.beacon, 1);
   assert.deepEqual(player.handSupply, { handGrenade: 0, mine: 0, beacon: 0 });
@@ -255,18 +255,19 @@ test('interrupted supply discards fractional progress', () => {
   assert.equal(player.hand.mine, 0);
   assert.deepEqual(player.handSupply, { handGrenade: 0, mine: 0, beacon: 0 });
   step(game, player);
-  assert.equal(player.hand.handGrenade, 1);
+  assert.equal(player.hand.handGrenade, 2);
   assert.equal(player.hand.mine, 0);
   assert.equal(player.hand.beacon, 1);
 });
 
-test('refit clamps hand pools through the station transaction', () => {
+test('refit clamps grenades, restocks mines and grants no other hand item through the station transaction', () => {
   const down = createGame();
   const heavy = createPlayer('heavy');
   step(down, heavy);
   heavy.throwReadyTick = 80;
   heavy.finderCueReadyTick = 400;
   heavy.handSupply.handGrenade = 40;
+  heavy.hand.mine = 0;
   stand(heavy);
   const light = defaultPresetRecord('light');
   step(down, heavy, { pendingPreset: light, refitPressed: true });
@@ -274,8 +275,8 @@ test('refit clamps hand pools through the station transaction', () => {
   const committed = step(down, heavy);
   assert.ok(committed.some((event) => event.type === 'refit_committed'));
   assert.equal(heavy.armourId, 'light');
-  assert.equal(heavy.hand.handGrenade, 3);
-  assert.equal(heavy.hand.mine, 2);
+  assert.equal(heavy.hand.handGrenade, 5);
+  assert.equal(heavy.hand.mine, 3);
   assert.equal(heavy.hand.beacon, 3);
   assert.equal(heavy.throwReadyTick, 80);
   assert.equal(heavy.finderCueReadyTick, 400);
@@ -295,7 +296,7 @@ test('refit clamps hand pools through the station transaction', () => {
   assert.ok(raised.some((event) => event.type === 'refit_committed'));
   assert.equal(wearer.armourId, 'heavy');
   assert.equal(wearer.hand.handGrenade, 1);
-  assert.equal(wearer.hand.mine, 2);
+  assert.equal(wearer.hand.mine, 3);
   assert.equal(wearer.hand.beacon, 3);
   assert.equal(wearer.throwReadyTick, 0);
   assert.equal(wearer.finderCueReadyTick, 250);

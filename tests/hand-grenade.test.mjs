@@ -121,11 +121,11 @@ test('cancel on input clear throws nothing', () => {
   const game = createGame();
   const player = spawnPlayer('light');
   step(game, player, { grenadePressed: true, grenadeHeld: true });
-  assert.equal(player.hand.handGrenade, 3);
+  assert.equal(player.hand.handGrenade, THROWABLES.pools.handGrenade.light);
   assert.ok(player.throwCharge);
   assert.equal(game.throwables.length, 0);
   step(game, player, { grenadeHeld: false, grenadePressed: false, grenadeReleased: false });
-  assert.equal(player.hand.handGrenade, 3);
+  assert.equal(player.hand.handGrenade, THROWABLES.pools.handGrenade.light);
   assert.equal(player.throwCharge, null);
   assert.equal(game.throwables.length, 0);
   const canceled = game.events.filter((event) => event.type === 'hand_grenade_charge_canceled');
@@ -138,7 +138,7 @@ test('throw lock blocks a second throw for 60 ticks', () => {
   step(game, player, { grenadePressed: true, grenadeReleased: true, grenadeHeld: false });
   const throwTick = game.tick;
   assert.equal(player.throwReadyTick, throwTick + 60);
-  assert.equal(player.hand.handGrenade, 2);
+  assert.equal(player.hand.handGrenade, THROWABLES.pools.handGrenade.light - 1);
   step(game, player, {}, 29);
   assert.equal(game.tick, throwTick + 29);
   step(game, player, { grenadePressed: true, grenadeHeld: true });
@@ -151,7 +151,7 @@ test('throw lock blocks a second throw for 60 ticks', () => {
   step(game, player, { grenadeHeld: true });
   assert.equal(game.tick, throwTick + 60);
   assert.equal(player.throwCharge.startTick, throwTick + 60);
-  assert.equal(player.hand.handGrenade, 2);
+  assert.equal(player.hand.handGrenade, THROWABLES.pools.handGrenade.light - 1);
   assert.equal(game.throwables.length, 1);
 });
 
@@ -246,7 +246,10 @@ test('light grenade jump costs 75 HP and launches', () => {
   const light = jump('light');
   assert.ok(light.hp >= 25 && light.hp <= 27, `hp ${light.hp}`);
   near(light.hp, light.expectedHp, 1e-6);
-  assert.ok(light.velocity.y - light.before >= 15, `up ${light.velocity.y - light.before}`);
+  // Tribes 1 kickback 100 against the disc's 150: about 10.7 m/s at the centre.
+  const up = light.velocity.y - light.before;
+  const most = THROWABLES.handGrenade.maxImpulse;
+  assert.ok(up >= 0.8 * most && up <= most, `up ${up}`);
   assert.equal(light.grounded, false);
   assert.equal(light.before, 0);
 
@@ -286,7 +289,7 @@ test('blocked origin rejects without consuming', () => {
   assert.equal(rejected.length, 1);
   assert.equal(rejected[0].reason, 'blocked');
   assert.equal(rejected[0].item, 'handGrenade');
-  assert.equal(player.hand.handGrenade, 3);
+  assert.equal(player.hand.handGrenade, THROWABLES.pools.handGrenade.light);
   assert.equal(game.throwables.length, 0);
 });
 

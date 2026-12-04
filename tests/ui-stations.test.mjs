@@ -832,6 +832,13 @@ test('default keys: F throws a mine, G a grenade, T refits, and no other action 
   key(harness.win, 'KeyF');
   const sampled = harness.input.sample();
   assert.equal(sampled.refitPressed, false);
+  assert.equal(sampled.minePressed, true);
+  assert.equal(sampled.mineHeld, true);
+  assert.equal(harness.input.sample().minePressed, false);
+  harness.win.dispatch('keyup', { code: 'KeyF' });
+  const released = harness.input.sample();
+  assert.equal(released.mineReleased, true);
+  assert.equal(released.mineHeld, false);
   key(harness.win, 'KeyT');
   assert.equal(harness.input.sample().refitPressed, true);
   const game = createGame();

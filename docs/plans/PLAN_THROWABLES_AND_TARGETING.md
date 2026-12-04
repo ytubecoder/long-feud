@@ -4,6 +4,13 @@
 
 Every number below is a Long Feud starting value. Original T1 values in [original-t1-values.json](../weapons/original-t1-values.json) are reference only. Where a value equals the source, the table says **"= T1, deliberate"**.
 
+> **Owner decision, 4 December 2026: emulate Tribes 1.** The hand grenade and mine now use the Tribes 1 values (base scripts `Mine.cs`, `item.cs`, `ArmorData.cs`; engine `explosion.cpp`; 150 HP per Tribes damage unit; metres and seconds 1:1; impulse on the disc convention, 16 m/s for kickback 150). Where a number in this document differs, the code (`THROWABLES` version `lf-throwables-2` in `public/weapons.js`) and the list below win:
+>
+> - Carried counts: grenades **5 / 6 / 8**, mines **3 / 3 / 3** (light / medium / heavy); Ammo Pack **+10 grenades, +5 mines**.
+> - Throw (grenade and mine): hold up to 1 s, strength 0.3 + 0.7·t; direction is the view pitch lofted upward by **0.5·cos(pitch)** rad (replaces `aim + 0.25 × worldUp`); plus the thrower's full velocity. Shared 0.5 s throw cooldown.
+> - Hand grenade: 9–30 m/s; fuse 2.0 s from release, not cookable; never detonates on contact; restitution 0.15, tangent retention **0.4** (high friction); **75 HP**, 10 m, linear falloff with cover; impulse **16 × 100/150 ≈ 10.7 m/s** (was 18).
+> - Mine: on **F**, the same hold-to-charge throw at **4.5–15 m/s** (15 × strength; was a fixed 12 m/s toss on M); arms 1 s after it comes to rest; **no lifetime** (the 10 s unsettled fizzle is gone); trigger radius 2.5 m on **any player, the owner and friendlies included** (no team check, as in Tribes 1); an armed mine within **1 m of another mine** sets both off (replaces the quiet crowding fizzle); **100 HP**, 10 m, impulse **16 m/s** (was 110 HP / 24 m/s); **any explosion that reaches it** detonates it, and **25 HP** of direct hits from anyone does too (was durability 30, ×0.25 from mines, no friendly damage). A fourth live mine removes the owner's oldest quietly (was refused). Mines are **not** restocked by proximity supply; a station refit (changed or unchanged) and spawn fill them.
+
 ## 1. Scope, non-goals and dependencies
 
 ### In scope
@@ -56,8 +63,8 @@ All timers are integer simulation ticks at 1/120 s. No `Math.random`, no render-
 
 | Pool | Light | Medium | Heavy | T1 reference (5/6/8, 3/3/3, 3/3/3) |
 |---|---:|---:|---:|---|
-| `handGrenade` | 3 | 4 | 5 | Lower than T1 to keep the HUD and blast spam small |
-| `mine` | 2 | 2 | 3 | Lower than T1 |
+| `handGrenade` | 5 | 6 | 8 | = T1 (owner decision, 4 December 2026; was 3/4/5) |
+| `mine` | 3 | 3 | 3 | = T1 (owner decision, 4 December 2026; was 2/2/3) |
 | `beacon` | 3 | 3 | 3 | = T1, deliberate |
 
 **Hand grenade:**
@@ -68,13 +75,13 @@ All timers are integer simulation ticks at 1/120 s. No `Math.random`, no render-
 | Strength range | 0.3 – 1.0 | multiplier | = T1, deliberate |
 | Max launch component | 30 | m/s | |
 | Shooter velocity inheritance | 1.0 | fraction | = T1 (full), deliberate |
-| Up bias | 0.25 | × world up | |
+| Loft | 0.5 × cos(pitch) | rad added to view pitch | = T1 (owner decision, 4 December 2026; was 0.25 × world up) |
 | Gravity | 20 | m/s² | Core value |
 | Collision sphere radius | 0.12 | m | |
-| Restitution / tangent retention | 0.15 / 0.75 | — | Core bounce formula |
+| Restitution / tangent retention | 0.15 / 0.4 | — | Core bounce formula; high friction as T1 (was 0.75) |
 | Owner collision grace | 30 | ticks (0.25 s) | Collision only, never blast immunity |
 | Fuse from release | 240 | ticks (2.0 s) | = T1, deliberate |
-| Max damage / radius / light impulse | 75 / 10 / 18 | HP / m / m/s | Radius = T1, deliberate |
+| Max damage / radius / light impulse | 75 / 10 / 10.7 | HP / m / m/s | = T1 (owner decision, 4 December 2026; impulse was 18) |
 | Damageable | No | | Never detonated by other blasts |
 | Live per owner / world | 5 / 32 | count | |
 
@@ -82,20 +89,20 @@ All timers are integer simulation ticks at 1/120 s. No `Math.random`, no render-
 
 | Field | Value | Unit | Note |
 |---|---:|---|---|
-| Launch component | 12 | m/s | Fixed strength, no charge |
-| Inheritance / up bias / gravity | 1.0 / 0.25 / 20 | — / × up / m/s² | |
+| Launch component | 15 × strength (4.5–15) | m/s | Same charge as the grenade, = T1 (owner decision, 4 December 2026; was a fixed 12) |
+| Inheritance / loft / gravity | 1.0 / 0.5 × cos(pitch) / 20 | — / rad / m/s² | |
 | Collision sphere radius | 0.15 | m | |
 | Restitution / tangent retention | 0.10 / 0.60 | — | |
 | Owner collision grace | 30 | ticks | |
 | Rest speed threshold | 0.5 | m/s | Core resting rule |
 | Support normal | `dot(n, up) ≥ 0.7` | — | Core resting rule |
 | Settle to arm | 120 | continuous resting ticks (1.0 s) | |
-| Unarmed timeout | 1200 | ticks (10 s) after throw | Fizzles, no blast |
-| Crowding radius at arming | 1.0 | m | Newer mine fizzles |
-| Trigger radius | 2.5 | m, mine centre to hostile capsule surface | = T1, deliberate |
-| Durability | 30 | HP | |
-| Mine-on-mine damage factor | 0.25 | multiplier | = T1, deliberate |
-| Max damage / radius / light impulse | 110 / 10 / 24 | HP / m / m/s | Radius = T1, deliberate |
+| Unarmed timeout | none | | No lifetime, = T1 (owner decision, 4 December 2026; was 10 s) |
+| Mine touch radius | 1.0 | m | An armed mine this near another mine sets both off, = T1 (was a quiet fizzle) |
+| Trigger radius | 2.5 | m, mine centre to any capsule surface | = T1; owner and friendlies trigger it too (owner decision, 4 December 2026) |
+| Durability | 25 | HP of direct hits; any reaching explosion detonates | = T1 (was 30) |
+| Mine-on-mine damage factor | none | | Any reaching explosion detonates a mine (owner decision, 4 December 2026) |
+| Max damage / radius / light impulse | 100 / 10 / 16 | HP / m / m/s | = T1 (owner decision, 4 December 2026; was 110 / 10 / 24) |
 | Live per owner / world | 3 / 24 | count | |
 
 **Marker beacon:**

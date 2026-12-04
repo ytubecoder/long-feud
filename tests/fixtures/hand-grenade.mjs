@@ -1,3 +1,4 @@
+import { THROWABLES } from '../../public/weapons.js';
 import { FIXED_DT } from '../../public/physics.js';
 import { stepSimulation } from '../../public/game.js';
 import { aimFromAngles } from '../../public/combat.js';
@@ -15,7 +16,7 @@ export function step(game, player, input = {}, count = 1) {
 }
 
 /** Section 2.4 bounce, written out so the test is not a mirror of the helper. */
-export function grenadeBounce(velocity, normal, restitution = 0.15, tangentRetention = 0.75) {
+export function grenadeBounce(velocity, normal, restitution = THROWABLES.handGrenade.restitution, tangentRetention = THROWABLES.handGrenade.tangentRetention) {
   const vn = velocity.x * normal.x + velocity.y * normal.y + velocity.z * normal.z;
   const tangent = {
     x: velocity.x - vn * normal.x,

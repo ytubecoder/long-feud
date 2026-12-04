@@ -59,7 +59,7 @@ test('disc on own mine gives two accounted blasts', () => {
   assert.equal(blows[1].causeExplosionId, blows[0].explosionId);
   assert.notEqual(blows[0].explosionId, blows[1].explosionId);
   assert.ok(Math.abs(blows[0].rawDamage - 75 * blows[0].falloff * blows[0].coverage) <= 1e-9);
-  assert.ok(Math.abs(blows[1].rawDamage - 110 * blows[1].falloff * blows[1].coverage) <= 1e-9);
+  assert.ok(Math.abs(blows[1].rawDamage - 100 * blows[1].falloff * blows[1].coverage) <= 1e-9);
   assert.ok(blows[0].rawDamage > 0 && blows[1].rawDamage > 0);
   assert.ok(Math.abs((before - player.hp) - (blows[0].hpDamage + blows[1].hpDamage)) <= 1e-9);
   const detonated = game.events.filter((event) => event.type === 'throwable_detonated' && event.kind === 'mine');
@@ -82,39 +82,28 @@ test('a mine detonates once under simultaneous blasts', () => {
   assert.equal(detonated.length, 1);
 });
 
-test('mine blast alone does not chain an intact mine', () => {
-  function shot(secondHp) {
-    const { game, player } = world();
-    const first = plantMine(game, {
-      hp: 10,
-      position: { x: 0, y: Y + 0.15, z: 0 },
-    });
-    const second = plantMine(game, {
-      hp: secondHp,
-      position: { x: 0.5, y: Y + 0.15, z: 0 },
-    });
-    bullet(game, { x: -2, y: Y + 0.15, z: 0 }, { x: 425, y: 0, z: 0 });
-    step(game, player);
-    return { game, first, second };
-  }
-
-  const intact = shot(30);
-  assert.equal(intact.game.throwables.includes(intact.first), false);
-  assert.equal(intact.game.throwables.includes(intact.second), true);
-  assert.equal(intact.second.state, 'armed');
-  const expected = 30 - 110 * (1 - 0.35 / 10) * 0.25;
-  assert.ok(Math.abs(intact.second.hp - expected) <= 1e-9, `${intact.second.hp} vs ${expected}`);
-  const one = intact.game.events.filter((event) => event.type === 'throwable_detonated');
-  assert.equal(one.length, 1);
-  assert.equal(one[0].id, intact.first.id);
-  assert.equal(one[0].causeExplosionId, null);
-
-  const hurt = shot(20);
-  assert.equal(hurt.game.throwables.includes(hurt.second), false);
-  const chained = hurt.game.events.filter((event) => event.type === 'throwable_detonated');
+test('a mine blast sets off any mine it reaches (Tribes 1), in chain order', () => {
+  // Superseded: an intact mine used to survive a neighbour's blast (durability 30,
+  // mine-on-mine factor 0.25). Owner decision, 4 December 2026: any explosion
+  // that reaches a mine detonates it.
+  const { game, player } = world();
+  const first = plantMine(game, {
+    hp: 10,
+    position: { x: 0, y: Y + 0.15, z: 0 },
+  });
+  const second = plantMine(game, {
+    hp: 25,
+    position: { x: 6, y: Y + 0.15, z: 0 },
+  });
+  bullet(game, { x: -2, y: Y + 0.15, z: 0 }, { x: 425, y: 0, z: 0 });
+  step(game, player);
+  assert.equal(game.throwables.includes(first), false);
+  assert.equal(game.throwables.includes(second), false);
+  const chained = game.events.filter((event) => event.type === 'throwable_detonated');
   assert.equal(chained.length, 2);
+  assert.equal(chained[0].id, first.id);
   assert.equal(chained[0].causeExplosionId, null);
-  assert.equal(chained[1].id, hurt.second.id);
+  assert.equal(chained[1].id, second.id);
   assert.equal(chained[1].causeExplosionId, chained[0].explosionId);
 });
 
@@ -269,7 +258,7 @@ test('light mine self-blast at zero distance is lethal', () => {
   step(game, player);
   const blows = game.events.filter((event) => event.type === 'damage_applied' && event.kind === 'player');
   assert.equal(blows.length, 1);
-  assert.equal(blows[0].rawDamage, 110);
+  assert.equal(blows[0].rawDamage, 100);
   assert.equal(blows[0].causeExplosionId, null);
   const deaths = game.events.filter((event) => event.type === 'player_died');
   assert.equal(deaths.length, 1);

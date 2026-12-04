@@ -55,7 +55,7 @@ export const PACKS = Object.freeze({
     kind: 'passive', shipped: true,
     ammoBonus: {
       disc: 10, bullet: 100, grenade: 5, mortar: 4,
-      plasma: 20, handGrenade: 2, mine: 1, beacon: 1,
+      plasma: 20, handGrenade: 10, mine: 5, beacon: 1, // hand items = T1 (owner decision, 4 December 2026)
     },
   }),
   veil: definePack({

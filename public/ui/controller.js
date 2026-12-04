@@ -90,7 +90,7 @@ export function controlEntries(bindings) {
     [map.shield.label, 'Toggle the shield pack'],
     [map.medkit.label, 'Use medkit'],
     [map.grenade.label, 'Hold, release to throw a grenade'],
-    [map.mine.label, 'Place a mine'],
+    [map.mine.label, 'Hold, release to throw a mine'],
     [map.beacon.label, 'Place a beacon'],
     [map.refit.label, 'Refit at a friendly station, or remove an aimed beacon'],
     [map.loadout.label, 'Open the loadout editor'],

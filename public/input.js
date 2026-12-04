@@ -31,7 +31,7 @@ export function createInput(canvas, callbacks = {}, options = {}) {
   let drag = null, touchMove = { forward: 0, right: 0 }, touchJet = false, touchSki = false, touchFire = false;
   let slotPending = 0, cyclePending = 0, shieldPending = false, refitPending = false;
   let grenadePressPending = false, grenadeReleasePending = false, grenadeTracking = false;
-  let minePressPending = false, beaconPressPending = false;
+  let minePressPending = false, mineReleasePending = false, mineTracking = false, beaconPressPending = false;
   let consumePointerId = null;
   let activePointerId = null;
   const coarse = root.matchMedia('(pointer: coarse)').matches;
@@ -62,7 +62,7 @@ export function createInput(canvas, callbacks = {}, options = {}) {
     refitPending = false;
     fireLatch.pending = false;
     grenadePressPending = grenadeReleasePending = grenadeTracking = false;
-    minePressPending = beaconPressPending = false;
+    minePressPending = mineReleasePending = mineTracking = beaconPressPending = false;
     touchMove = { forward: 0, right: 0 };
     state.forward = state.right = 0;
     state.ski = state.jet = state.fire = false;
@@ -203,16 +203,22 @@ export function createInput(canvas, callbacks = {}, options = {}) {
       return;
     }
     if (bindingHas(bindings, 'grenade', event.code)) {
-      // Hold to cook, release to throw. Repeats only keep the hold alive.
+      // Hold to charge, release to throw. Repeats only keep the hold alive.
       if (!event.repeat && !grenadeTracking) grenadePressPending = true;
       grenadeTracking = true;
+      keys.add(event.code);
+      return;
+    }
+    if (bindingHas(bindings, 'mine', event.code)) {
+      // The mine uses the same hold-to-charge throw as the grenade.
+      if (!event.repeat && !mineTracking) minePressPending = true;
+      mineTracking = true;
       keys.add(event.code);
       return;
     }
     if (event.repeat) return;
     // One refit (T) edge: game.js gives it to station refit when a station claims use, else to beacon removal.
     if (bindingHas(bindings, 'refit', event.code)) { refitPending = true; return; }
-    if (bindingHas(bindings, 'mine', event.code)) { minePressPending = true; return; }
     if (bindingHas(bindings, 'beacon', event.code)) { beaconPressPending = true; return; }
     if (bindingHas(bindings, 'weapon', event.code)) { slotPending = Number(event.code.slice(5)); return; }
     if (bindingHas(bindings, 'shield', event.code)) { shieldPending = true; return; }
@@ -225,6 +231,10 @@ export function createInput(canvas, callbacks = {}, options = {}) {
     if (bindingHas(bindings, 'grenade', event.code) && grenadeTracking) {
       grenadeTracking = false;
       grenadeReleasePending = true;
+    }
+    if (bindingHas(bindings, 'mine', event.code) && mineTracking) {
+      mineTracking = false;
+      mineReleasePending = true;
     }
     suppressed.delete(event.code);
     keys.delete(event.code);
@@ -356,6 +366,8 @@ export function createInput(canvas, callbacks = {}, options = {}) {
       grenadePressed: false,
       grenadeReleased: false,
       minePressed: false,
+      mineHeld: false,
+      mineReleased: false,
       beaconPressed: false,
       beaconRemovePressed: false,
     };
@@ -370,7 +382,7 @@ export function createInput(canvas, callbacks = {}, options = {}) {
       refitPending = false;
       fireLatch.pending = false;
       grenadePressPending = grenadeReleasePending = false;
-      minePressPending = beaconPressPending = false;
+      minePressPending = mineReleasePending = beaconPressPending = false;
       return emptySample();
     }
     const moveCodes = bindings.move.codes || [];
@@ -409,6 +421,8 @@ export function createInput(canvas, callbacks = {}, options = {}) {
       grenadePressed: grenadePressPending,
       grenadeReleased: grenadeReleasePending,
       minePressed: minePressPending,
+      mineHeld: mineTracking,
+      mineReleased: mineReleasePending,
       beaconPressed: beaconPressPending,
       // game.js withUsePress derives beacon removal from refitPressed.
       beaconRemovePressed: false,
@@ -422,6 +436,7 @@ export function createInput(canvas, callbacks = {}, options = {}) {
     grenadePressPending = false;
     grenadeReleasePending = false;
     minePressPending = false;
+    mineReleasePending = false;
     beaconPressPending = false;
     return sampled;
   }
