@@ -54,6 +54,7 @@ This is a **solo movement and flag-return exercise**. Multiplayer CTF, enemy com
 | B | Place a beacon |
 | T | Request a refit at a friendly station, or remove an aimed own beacon elsewhere. Ignored while the menu, the loadout editor, or a text control owns input |
 | I | Open the loadout editor during play. Ignored while the menu, the editor, or a text control owns input. The menu Loadout button opens the same editor |
+| V | Switch between first-person and third-person view. Third person puts the camera 4 m behind you on your view line (as in Tribes 1); it slides in against walls and ground. Shots still leave from your eye. The choice is saved with the display settings |
 | R | Restart the run. During a repair drill, R restarts that drill |
 | Escape or Menu | Pause and release the mouse. Escape also closes the loadout editor |
 

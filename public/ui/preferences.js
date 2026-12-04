@@ -20,6 +20,7 @@ export const PREFERENCE_RANGES = Object.freeze({
 
 export const PALETTES = Object.freeze(['field', 'night', 'high']);
 export const RETICLES = Object.freeze(['cross', 'dot', 'chevron']);
+export const CAMERA_VIEWS = Object.freeze(['first', 'third']);
 
 const HIGH_CONTRAST_BACKING = 0.95;
 const BADGE_CAP = 0.8;
@@ -47,6 +48,7 @@ export function defaultPreferences() {
     reducedFlash: false,
     audioEnabled: true,
     volume: PREFERENCE_RANGES.volume.default,
+    cameraView: 'first',
   };
 }
 
@@ -77,6 +79,7 @@ export function sanitizePreferences(input) {
     reducedFlash: flag(input.reducedFlash, base.reducedFlash),
     audioEnabled: flag(input.audioEnabled, base.audioEnabled),
     volume: ranged(input.volume, PREFERENCE_RANGES.volume),
+    cameraView: CAMERA_VIEWS.includes(input.cameraView) ? input.cameraView : base.cameraView,
   };
 }
 

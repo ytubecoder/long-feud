@@ -31,6 +31,7 @@ const BASE_BINDINGS = Object.freeze({
   grenade: Object.freeze({ label: 'G', codes: Object.freeze(['KeyG']) }),
   mine: Object.freeze({ label: 'F', codes: Object.freeze(['KeyF']) }),
   beacon: Object.freeze({ label: 'B', codes: Object.freeze(['KeyB']) }),
+  view: Object.freeze({ label: 'V', codes: Object.freeze(['KeyV']) }),
   reset: Object.freeze({ label: 'R', codes: Object.freeze(['KeyR']) }),
   menu: Object.freeze({ label: 'Esc', codes: Object.freeze(['Escape']) }),
   look: Object.freeze({ label: 'Mouse' }),
@@ -68,6 +69,7 @@ export function hintParts(bindings) {
     [map.beacon.label, 'Beacon'],
     [map.refit.label, 'Refit / beacon'],
     [map.loadout.label, 'Loadout'],
+    [map.view.label, 'View'],
     [map.reset.label, 'Reset'],
   ];
 }
@@ -94,6 +96,7 @@ export function controlEntries(bindings) {
     [map.beacon.label, 'Place a beacon'],
     [map.refit.label, 'Refit at a friendly station, or remove an aimed beacon'],
     [map.loadout.label, 'Open the loadout editor'],
+    [map.view.label, 'Switch first / third person view'],
     [map.reset.label, 'Restart the exercise'],
   ];
 }

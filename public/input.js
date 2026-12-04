@@ -188,12 +188,16 @@ export function createInput(canvas, callbacks = {}, options = {}) {
       return;
     }
     if (suppressed.has(event.code)) return;
-    const gameplayCode = ['move', 'ski', 'jets', 'medkit', 'shield', 'reset', 'weapon', 'menu', 'refit', 'loadout', 'grenade', 'mine', 'beacon'].some((action) => bindingHas(bindings, action, event.code));
+    const gameplayCode = ['move', 'ski', 'jets', 'medkit', 'shield', 'reset', 'weapon', 'menu', 'refit', 'loadout', 'grenade', 'mine', 'beacon', 'view'].some((action) => bindingHas(bindings, action, event.code));
     if (gameplayCode) event.preventDefault();
     if (bindingHas(bindings, 'menu', event.code)) { enterExclusive('menu'); return; }
     if (bindingHas(bindings, 'loadout', event.code)) {
       if (event.repeat) return;
       callbacks.onLoadout?.();
+      return;
+    }
+    if (bindingHas(bindings, 'view', event.code)) {
+      if (!event.repeat) callbacks.onToggleView?.();
       return;
     }
     if (bindingHas(bindings, 'reset', event.code)) {

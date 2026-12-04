@@ -178,6 +178,10 @@ Show a short hit confirmation for accepted damage. Shield absorption and HP dama
 
 Audio follows the same deduplicated accepted event. Critical objective cues have priority over overlapping routine sounds. Captions remain available when muted. The requested future laser-finder music cue is documented in the targeting plan; this HUD adds only a visible cue/mute control and does not ship a recording or resolve the existing owner decision.
 
+### Third-person view (owner request, 4 December 2026)
+
+V switches between first and third person, as Tribes 1 did with its view toggle (Tribes used R, which is Restart here). Third person places the camera 4.0 m behind the eye along the view direction at the same pitch, slides it in and out at 15 m/s, and pulls it in at once to 0.2 m short of the first terrain or solid hit on the eye-to-camera ray (`public/third-person.js`). The eye stays on the camera's centre ray, so the crosshair still marks the aim, and firing is unchanged. A primitive suit figure (`public/suit-figure.js`), scaled per armour, replaces the first-person launcher whenever the boom is longer than 0.6 m; it shows the held item, jet glow and a ski crouch. There is no zoom. The failed-attempt camera is the same in both views. The choice is saved as `cameraView` in the display preferences.
+
 ## 8. Inventory station and loadout GUI
 
 I or the menu opens the preset editor. Show **EQUIPPED** and **NEXT AT STATION** separately, including suit, capacity, ordered items, pack and consumables supported by the registry. Selecting a preset only queues it. A prominent “Queued for next station” confirmation replaces misleading “Equipped” feedback. During spawn preparation the column reads SPAWN LOADOUT and the editor states that closing it equips the loadout now.

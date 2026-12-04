@@ -11,7 +11,9 @@ import { createBuildingView } from './building-view.js';
 import { inSpawnPreparation, pauseStations, prepareSpawn, queuePreset, restartExercise, resumeStations, startRepairDrill } from './stations.js';
 import { createPresetBook } from './presets.js';
 import { editorView, queueMenuSuit, stationPrompt } from './ui/loadouts.js';
-import { discVelocity } from './combat.js';
+import { discVelocity, sweepProjectile } from './combat.js';
+import { nextView, thirdPersonCamera } from './third-person.js';
+import { createSuitFigure } from './suit-figure.js';
 import { WORLD_ART, addWorldArt, createLauncher } from './world-art.js';
 import { createTerrainView } from './terrain-view.js';
 import { createGroundMaterial, groundDiagnostics } from './ground-material.js';
@@ -166,6 +168,12 @@ for(const target of game.targets){
 // The equipment study supplies the shell/material vocabulary, not a new weapon rule.
 const weapon=createLauncher(cyan);weapon.position.set(.27,-.26,-.5);camera.add(weapon);scene.add(camera);
 const equipmentView=createEquipmentView(scene,THREE);
+// Third-person view (V): a suit figure and a boom camera. Firing still uses the eye and aim.
+const suitFigure=createSuitFigure(cyan);scene.add(suitFigure.group);
+let cameraView=preferences.get().cameraView==='third'?'third':'first',cameraBoom=0,bodyShown=false;
+const BODY_MIN_BOOM=.6;
+function cameraCast(a,b){const hit=sweepProjectile(a,b,0,{solids:game.solids||[]});return hit?hit.t:null;}
+function toggleView(){cameraView=nextView(cameraView);preferences.set({cameraView});}
 let recoil=0;
 let devLoadout={active:false,ok:false,reason:'absent',preset:null,notice:''};
 applyDevSpawn(player,book.selected().armourId);syncPackRegistry(devLoadout);publishDevNotice(devLoadout);
@@ -327,6 +335,7 @@ const input=createInput(canvas,{
   onReset:()=>{restart();if(document.body.classList.contains('result-open'))restoreBriefing();},
   onNotice:(message)=>presentNotice(presentationLog,{channel:'refusal',type:'input.notice',text:message,life:2.5}),
   onLoadout:()=>openLoadout(),
+  onToggleView:()=>toggleView(),
   onEditorClose:(event)=>closeLoadout(event),
 }, {bindings,loadoutSource(){
   const preset=devPresetRecord(devLoadout,book.selected().armourId)||book.selected();
@@ -499,6 +508,7 @@ $('settings-reset').addEventListener('click',()=>{
   applyPreferences(document,next);
   sound.setEnabled(next.audioEnabled);
   sound.setVolume(next.volume);
+  cameraView=next.cameraView;
   syncSettingsForm(next);
 });
 $('hud-settings').addEventListener('click',(event)=>{if(event.target===$('hud-settings'))closeSettings();});
@@ -570,7 +580,7 @@ function renderObjects(dt){
   for(let i=effects.length-1;i>=0;i--){const effect=effects[i];effect.age+=dt;effect.mesh.scale.setScalar((1+effect.age*16)*(effect.scale||1));effect.mesh.material.opacity=.8*(1-effect.age/.4);if(effect.age>.4){scene.remove(effect.mesh);effect.mesh.material.dispose();effects.splice(i,1);}}
   enemyStand.banner.visible=game.phase!=='carrying'&&game.phase!=='complete';enemyStand.beam.visible=enemyStand.banner.visible;
   homeStand.crown.rotation.z+=dt*.35;enemyStand.crown.rotation.z-=dt*.35;
-  recoil=Math.max(0,recoil-dt*.4);weapon.position.z=-.5+recoil;weapon.visible=input.state.active;
+  recoil=Math.max(0,recoil-dt*.4);weapon.position.z=-.5+recoil;weapon.visible=input.state.active&&!bodyShown;
 }
 const targetProjection=new THREE.Vector3(),viewDirection=new THREE.Vector3(),towards=new THREE.Vector3();
 function projectMarker(view){
@@ -649,7 +659,7 @@ function frame(timeMs){
   if(presentationView&&presentationView.objective&&presentationView.objective.result&&!resultOpen)openResult();
   const alpha=input.state.active?accumulator/FIXED_DT:1;
   const failedView=document.body.classList.contains('result-open')||player.alive===false||game.phase==='failed';
-  let camX,camY,camZ;
+  let camX,camY,camZ,feetY=null;
   if(failedView){
     if(!aliveEye)rememberAliveEye();
     const ground=aliveEye?heightAt(aliveEye.x,aliveEye.z):heightAt(player.position.x,player.position.z);
@@ -660,11 +670,19 @@ function frame(timeMs){
     camX=previous.x+(player.position.x-previous.x)*alpha;
     camY=previous.y+(player.position.y-previous.y)*alpha+eye;
     camZ=previous.z+(player.position.z-previous.z)*alpha;
+    feetY=camY-eye;
   }
-  camera.position.set(camX,camY,camZ);
-  world.sky.position.set(camX,camY,camZ);
+  if(failedView){cameraBoom=0;camera.position.set(camX,camY,camZ);}
+  else{
+    const boomed=thirdPersonCamera({x:camX,y:camY,z:camZ},input.state.yaw,input.state.pitch,cameraView,cameraBoom,frameDt,cameraCast);
+    cameraBoom=boomed.boom;
+    camera.position.set(boomed.position.x,boomed.position.y,boomed.position.z);
+  }
+  bodyShown=!failedView&&cameraBoom>BODY_MIN_BOOM;
+  suitFigure.update(player,{feet:{x:camX,y:feetY??camY,z:camZ},yaw:input.state.yaw,pitch:input.state.pitch,ski:input.state.ski,dt:input.state.active?frameDt:0,time:timeMs/1000,visible:bodyShown});
+  world.sky.position.copy(camera.position);
   camera.rotation.set(input.state.pitch,input.state.yaw,0,'YXZ');
-  terrainView.update(camX,camZ,input.state.yaw);
+  terrainView.update(camera.position.x,camera.position.z,input.state.yaw);
   renderObjects(input.state.active?frameDt:0);
   const display=preferences.get();
   $('hit-flash').style.opacity=display.reducedFlash?'0':(notifications.hit?'1':'0');
@@ -692,4 +710,4 @@ window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camer
 canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();input.enterError();document.body.classList.remove('playing');$('failure').hidden=false;$('failure-message').textContent='The graphics context was lost. Reload the page to restart the demo.';});
 renderer.setAnimationLoop(frame);
 // Read-only diagnostics are intentionally exposed for manual QA, without a gameplay bypass.
-window.longFeudDiagnostics=()=>({phase:game.phase,position:{...player.position},velocity:{...player.velocity},energy:player.energy,hp:player.hp,disc:player.ammo?.disc??0,ammo:{...player.ammo},selected:player.selected,slots:[...(player.slots||[])],shield:player.shieldActive,pack:player.pack,medkits:player.medkits,alive:player.alive,suit:player.armourId,spawnPreparation:inSpawnPreparation(game,player),hits:game.hits,elapsed:game.elapsed,mode:game.mode,drillComplete:game.drillComplete===true,inputMode:input.controller.mode(),stations:(game.stations||[]).map(station=>({id:station.id,hp:station.hp,operational:station.operational,claimantId:station.claimantId})),boundaryTime:game.boundaryTime,outsideMission:game.outsideMission,terrain:terrainView.stats(),backdrop:world.backdrop.stats(),buildings:buildingView.stats(),renderer:renderer.info.render,audio:sound.getStatus(),ground:groundDiagnostics(),presentation:presentationView,preferences:preferences.get(),equipment:{...equipmentView.diagnostics(),devLoadout:{active:!!devLoadout.active,reason:devLoadout.reason||'',notice:devLoadout.notice||''}}});
+window.longFeudDiagnostics=()=>({phase:game.phase,position:{...player.position},velocity:{...player.velocity},energy:player.energy,hp:player.hp,disc:player.ammo?.disc??0,ammo:{...player.ammo},selected:player.selected,slots:[...(player.slots||[])],shield:player.shieldActive,pack:player.pack,medkits:player.medkits,alive:player.alive,suit:player.armourId,view:cameraView,cameraBoom,bodyMeshes:suitFigure.meshCount(),spawnPreparation:inSpawnPreparation(game,player),hits:game.hits,elapsed:game.elapsed,mode:game.mode,drillComplete:game.drillComplete===true,inputMode:input.controller.mode(),stations:(game.stations||[]).map(station=>({id:station.id,hp:station.hp,operational:station.operational,claimantId:station.claimantId})),boundaryTime:game.boundaryTime,outsideMission:game.outsideMission,terrain:terrainView.stats(),backdrop:world.backdrop.stats(),buildings:buildingView.stats(),renderer:renderer.info.render,audio:sound.getStatus(),ground:groundDiagnostics(),presentation:presentationView,preferences:preferences.get(),equipment:{...equipmentView.diagnostics(),devLoadout:{active:!!devLoadout.active,reason:devLoadout.reason||'',notice:devLoadout.notice||''}}});
