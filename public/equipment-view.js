@@ -834,22 +834,27 @@ function placeHelperMark(element, mark, camera) {
 }
 
 /** Write the additive readout. Missing nodes and a missing document are ignored. */
-export function applyEquipmentReadout(readout, camera) {
+/**
+ * `keys` are the binding labels for the hand-item strip, so the strip reads
+ * "G Grenade 5 · F Mine 3 · B Beacon 3" with whatever keys are bound.
+ */
+export function applyEquipmentReadout(readout, camera, keys = {}) {
   if (typeof document === 'undefined' || !readout) return;
   const node = (id) => document.getElementById(id);
+  const write = (element, text) => { if (element && element.textContent !== text) element.textContent = text; };
   const gren = node('gear-gren');
   const mine = node('gear-mine');
   const beacon = node('gear-beacon');
   if (gren) {
-    gren.textContent = `GREN ${readout.grenades}`;
+    write(gren, `${keys.grenade || 'G'} Grenade ${readout.grenades}`);
     gren.classList.toggle('is-empty', readout.grenadesZero === true);
   }
   if (mine) {
-    mine.textContent = `MINE ${readout.mines}`;
+    write(mine, `${keys.mine || 'F'} Mine ${readout.mines}`);
     mine.classList.toggle('is-empty', readout.minesZero === true);
   }
   if (beacon) {
-    beacon.textContent = `BCN ${readout.beacons}`;
+    write(beacon, `${keys.beacon || 'B'} Beacon ${readout.beacons}`);
     beacon.classList.toggle('is-empty', readout.beaconsZero === true);
   }
   const status = node('gear-status');

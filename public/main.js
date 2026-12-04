@@ -166,7 +166,14 @@ for(const target of game.targets){
 }
 
 // The equipment study supplies the shell/material vocabulary, not a new weapon rule.
-const weapon=createLauncher(cyan);weapon.position.set(.27,-.26,-.5);camera.add(weapon);scene.add(camera);
+// Held a little inboard and higher than the corner, so the launcher sits between the
+// crosshair and the readiness panel instead of under it (checked at 1440×900 and 1280×720).
+const WEAPON_REST={x:.21,y:-.17,z:-.72};
+const weapon=createLauncher(cyan);camera.add(weapon);scene.add(camera);
+weapon.position.set(WEAPON_REST.x,WEAPON_REST.y,WEAPON_REST.z);
+// A portrait screen has no free corner: its lower half is the HUD, which already
+// names the held item, so the first-person launcher is not drawn there.
+const weaponRoom=()=>camera.aspect>=1;
 const equipmentView=createEquipmentView(scene,THREE);
 // Third-person view (V): a suit figure and a boom camera. Firing still uses the eye and aim.
 const suitFigure=createSuitFigure(cyan);scene.add(suitFigure.group);
@@ -580,7 +587,7 @@ function renderObjects(dt){
   for(let i=effects.length-1;i>=0;i--){const effect=effects[i];effect.age+=dt;effect.mesh.scale.setScalar((1+effect.age*16)*(effect.scale||1));effect.mesh.material.opacity=.8*(1-effect.age/.4);if(effect.age>.4){scene.remove(effect.mesh);effect.mesh.material.dispose();effects.splice(i,1);}}
   enemyStand.banner.visible=game.phase!=='carrying'&&game.phase!=='complete';enemyStand.beam.visible=enemyStand.banner.visible;
   homeStand.crown.rotation.z+=dt*.35;enemyStand.crown.rotation.z-=dt*.35;
-  recoil=Math.max(0,recoil-dt*.4);weapon.position.z=-.5+recoil;weapon.visible=input.state.active&&!bodyShown;
+  recoil=Math.max(0,recoil-dt*.4);weapon.position.z=WEAPON_REST.z+recoil;weapon.visible=input.state.active&&!bodyShown&&weaponRoom();
 }
 const targetProjection=new THREE.Vector3(),viewDirection=new THREE.Vector3(),towards=new THREE.Vector3();
 function projectMarker(view){
@@ -617,6 +624,20 @@ function renderBoundary(view){
   if(message.textContent!==row.text)message.textContent=row.text;
   const time=$('boundary-time');
   if(time.textContent!==row.timeText)time.textContent=row.timeText;
+}
+// The hand-item strip (HUD spec: its own strip, labelled with its keys) sits on the
+// equipment block's top edge, right-aligned with it, so it never floats alone.
+let handStripKey='';
+function placeHandStrip(projected){
+  const strip=$('gear-readout');
+  if(!strip||!projected||!(projected.equipmentWidth>0))return;
+  const key=`${projected.equipmentLeft}|${projected.equipmentTop}|${projected.equipmentWidth}|${strip.offsetHeight}`;
+  if(key===handStripKey)return;
+  handStripKey=key;
+  strip.style.left=`${projected.equipmentLeft}px`;
+  strip.style.width=`${projected.equipmentWidth}px`;
+  strip.style.top=`${Math.max(0,projected.equipmentTop-strip.offsetHeight-6)}px`;
+  strip.style.bottom='auto';
 }
 function frame(timeMs){
   const frameDt=Math.min(.1,Math.max(0,(timeMs-lastTime)/1000));lastTime=timeMs;
@@ -689,7 +710,7 @@ function frame(timeMs){
   aimCone();
   const coarse=matchMedia('(pointer: coarse)').matches;
   const station=stationPrompt(game,player,input.state,{next:book.selected(),bindingLabel:input.bindings.refit.label,prepare:inSpawnPreparation(game,player),loadoutLabel:coarse?'':input.bindings.loadout.label});
-  hudView.render(presentationView,{
+  const hudProjected=hudView.render(presentationView,{
     markerScreen:projectMarker(presentationView),
     exclusive:!input.state.active||document.body.classList.contains('result-open'),
     viewport:{width:innerWidth,height:innerHeight},
@@ -703,11 +724,12 @@ function frame(timeMs){
   renderBoundary(presentationView);
   const reducedMotion=display.reducedMotion||matchMedia('(prefers-reduced-motion: reduce)').matches;
   updateEquipmentView(equipmentView,game,player,{yaw:input.state.yaw,pitch:input.state.pitch,reducedMotion});
-  applyEquipmentReadout(presentationView.gear,camera);
+  applyEquipmentReadout(presentationView.gear,camera,{grenade:input.bindings.grenade.label,mine:input.bindings.mine.label,beacon:input.bindings.beacon.label});
+  placeHandStrip(hudProjected);
   renderer.render(scene,camera);
 }
 window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));});
 canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();input.enterError();document.body.classList.remove('playing');$('failure').hidden=false;$('failure-message').textContent='The graphics context was lost. Reload the page to restart the demo.';});
 renderer.setAnimationLoop(frame);
 // Read-only diagnostics are intentionally exposed for manual QA, without a gameplay bypass.
-window.longFeudDiagnostics=()=>({phase:game.phase,position:{...player.position},velocity:{...player.velocity},energy:player.energy,hp:player.hp,disc:player.ammo?.disc??0,ammo:{...player.ammo},selected:player.selected,slots:[...(player.slots||[])],shield:player.shieldActive,pack:player.pack,medkits:player.medkits,alive:player.alive,suit:player.armourId,view:cameraView,cameraBoom,bodyMeshes:suitFigure.meshCount(),spawnPreparation:inSpawnPreparation(game,player),hits:game.hits,elapsed:game.elapsed,mode:game.mode,drillComplete:game.drillComplete===true,inputMode:input.controller.mode(),stations:(game.stations||[]).map(station=>({id:station.id,hp:station.hp,operational:station.operational,claimantId:station.claimantId})),boundaryTime:game.boundaryTime,outsideMission:game.outsideMission,terrain:terrainView.stats(),backdrop:world.backdrop.stats(),buildings:buildingView.stats(),renderer:renderer.info.render,audio:sound.getStatus(),ground:groundDiagnostics(),presentation:presentationView,preferences:preferences.get(),equipment:{...equipmentView.diagnostics(),devLoadout:{active:!!devLoadout.active,reason:devLoadout.reason||'',notice:devLoadout.notice||''}}});
+window.longFeudDiagnostics=()=>({phase:game.phase,position:{...player.position},velocity:{...player.velocity},energy:player.energy,hp:player.hp,disc:player.ammo?.disc??0,ammo:{...player.ammo},selected:player.selected,slots:[...(player.slots||[])],shield:player.shieldActive,pack:player.pack,medkits:player.medkits,alive:player.alive,suit:player.armourId,hand:{...(player.hand||{})},throwables:(game.throwables||[]).map(item=>({id:item.id,kind:item.kind,state:item.state,position:{...item.position}})),view:cameraView,cameraBoom,look:{yaw:input.state.yaw,pitch:input.state.pitch},bodyMeshes:suitFigure.meshCount(),spawnPreparation:inSpawnPreparation(game,player),hits:game.hits,elapsed:game.elapsed,mode:game.mode,drillComplete:game.drillComplete===true,inputMode:input.controller.mode(),stations:(game.stations||[]).map(station=>({id:station.id,hp:station.hp,operational:station.operational,claimantId:station.claimantId})),boundaryTime:game.boundaryTime,outsideMission:game.outsideMission,terrain:terrainView.stats(),backdrop:world.backdrop.stats(),buildings:buildingView.stats(),renderer:renderer.info.render,audio:sound.getStatus(),ground:groundDiagnostics(),presentation:presentationView,preferences:preferences.get(),equipment:{...equipmentView.diagnostics(),devLoadout:{active:!!devLoadout.active,reason:devLoadout.reason||'',notice:devLoadout.notice||''}}});

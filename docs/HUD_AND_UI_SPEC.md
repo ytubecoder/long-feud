@@ -127,7 +127,7 @@ When the later drain lance is implemented, its practice targets need a visible e
 
 ### Independent utilities
 
-Medkit, hand grenade, mine and beacon occupy a separate strip with their own bindings and counts. They do not consume or pretend to be held-item slots. Use **G Hand grenade** versus **3 Grenade launcher** to avoid the same “grenade” label for different actions. G/M/B are the later plan's grenade/mine/beacon bindings; H is the current Medkit. Hidden unimplemented utilities do not leave empty permanent squares.
+Medkit, hand grenade, mine and beacon occupy a separate strip with their own bindings and counts. As built (4 December 2026) the strip reads `G Grenade 5 · F Mine 3 · B Beacon 3`, with the labels taken from the binding map, and sits right-aligned on the top edge of the equipment block. The first-person launcher is held inboard of the readiness panel so the two never overlap, and it is not drawn on portrait screens, where the lower half is HUD. They do not consume or pretend to be held-item slots. Use **G Hand grenade** versus **3 Grenade launcher** to avoid the same “grenade” label for different actions. G/M/B are the later plan's grenade/mine/beacon bindings; H is the current Medkit. Hidden unimplemented utilities do not leave empty permanent squares.
 
 Utility count zero remains visible if that utility belongs to the equipped loadout, with EMPTY and a brief refusal on attempted use. A held deployment pack uses the single pack slot, with preview validity and the precise placement refusal. Do not introduce an extra “utility pack” capacity.
 

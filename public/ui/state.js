@@ -765,7 +765,7 @@ export function equipmentReadout(game, player) {
     grenadesZero: grenades === 0,
     minesZero: mines === 0,
     beaconsZero: beacons === 0,
-    countText: `GREN ${grenades} · MINE ${mines} · BCN ${beacons}`,
+    countText: `G Grenade ${grenades} · F Mine ${mines} · B Beacon ${beacons}`,
     status: helper.visible ? helper.statusText : itemStatus,
     veil,
     chargeText,

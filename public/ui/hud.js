@@ -3922,7 +3922,8 @@ export function createHud(doc, options = {}) {
       writeStyle(nodes.station, 'left', `${projected.stationLeft}px`);
       writeStyle(nodes.station, 'top', `${projected.stationTop}px`);
       writeStyle(nodes.station, 'width', `${projected.stationWidth}px`);
-      writeStyle(nodes.station, 'height', `${projected.stationHeight}px`);
+      // The spawn-preparation hint has no meters, so its box hugs the sentence.
+      writeStyle(nodes.station, 'height', projected.stationMetersHidden ? 'auto' : `${projected.stationHeight}px`);
     }
     if (projected.coarse) pinTouchControls(doc, projected);
     const refitButton = doc.getElementById('touch-refit');

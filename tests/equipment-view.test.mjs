@@ -368,7 +368,7 @@ test('gear readout covers counts, starved lance, finder, veil and the helper', (
   });
   assert.equal(lance.status.includes('Energy empty — release to recharge'), true);
   assert.equal(lance.grenadesZero, true);
-  assert.equal(lance.countText, 'GREN 0 · MINE 2 · BCN 1');
+  assert.equal(lance.countText, 'G Grenade 0 · F Mine 2 · B Beacon 1');
 
   const plasma = equipmentReadout({ tick: 0 }, {
     armourId: 'light', pack: 'ammo', selected: 'plasma', energy: 1,
