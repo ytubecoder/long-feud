@@ -14,7 +14,7 @@
  */
 import { editorHeldItems, heldItem, sameEquipment, validateLoadout } from '../loadouts.js';
 import { PACKS, isPackAvailable, packIdOf } from '../packs.js';
-import { getStationEligibility, queuePreset } from '../stations.js';
+import { getStationEligibility, prepareSpawn, queuePreset } from '../stations.js';
 import { SUITS } from '../weapons.js';
 import {
   STATION_MAX_HP, STATION_REENABLE_HP, allLayouts, inHorizontalRect, layoutById,
@@ -238,10 +238,20 @@ function repairMeter(station) {
   };
 }
 
+/** Spawn-preparation hint. Touch has no editor key, so it names the menu Loadout button. */
+function prepareLine(hidden, label) {
+  const line = label
+    ? `Press ${label} to change armour and loadout before you leave the pad`
+    : 'Pause and open Loadout to change armour and loadout before you leave the pad';
+  return { ...hidden, visible: true, meters: false, reason: 'spawn_prepare', line };
+}
+
 /**
  * One actionable line for the player who is in or near a service volume.
  * `options.next` is the saved preset to describe. It does not write the simulation.
  * `options.bindingLabel` is the refit key shown in the prompt. Default F.
+ * `options.prepare` (spawn preparation open) shows the editor hint away from a
+ * bay, with `options.loadoutLabel` as the key; an empty label is the touch copy.
  */
 export function stationPrompt(game, player, input = null, options = {}) {
   const hidden = {
@@ -259,7 +269,7 @@ export function stationPrompt(game, player, input = null, options = {}) {
   const layout = nearLayout(player)
     || (player.refit?.stationId ? layoutById(player.refit.stationId) : null);
   const event = resultEvent(game);
-  if (!layout && !event) return hidden;
+  if (!layout && !event) return options.prepare ? prepareLine(hidden, options.loadoutLabel) : hidden;
   const stationLayout = layout || (event && player.refit?.stationId ? layoutById(player.refit.stationId) : nearLayout(player));
   const station = stationLayout ? stationRecord(game, stationLayout.id) : (game.stations || [])[0] || null;
   const sample = input || {};
@@ -350,7 +360,7 @@ function equippedColumn(player) {
  * EQUIPPED is the live kit. NEXT AT STATION is the saved selection, or `draft`
  * when the editor is holding an unsaved edit. An illegal draft is not a save.
  */
-export function editorView(player, book, draft = null) {
+export function editorView(player, book, draft = null, options = {}) {
   const selected = book.selected();
   const showing = draft
     ? {
@@ -369,8 +379,11 @@ export function editorView(player, book, draft = null) {
     : null;
   return {
     equipped: equippedColumn(player),
+    note: options.preparing
+      ? 'Spawn preparation: closing this panel equips this loadout now.'
+      : 'Queued for next station or restart.',
     next: {
-      label: 'NEXT AT STATION',
+      label: options.preparing ? 'SPAWN LOADOUT' : 'NEXT AT STATION',
       id: showing.id,
       name: showing.name,
       armourId: showing.armourId,
@@ -396,8 +409,11 @@ export function editorView(player, book, draft = null) {
   };
 }
 
-/** Menu suit choice queues the saved preset for that suit. It does not equip or restart. */
-export function queueMenuSuit(player, book, suitId) {
+/**
+ * Menu suit choice queues the saved preset for that suit. It does not restart.
+ * With `game`, spawn preparation equips it at once (prepareSpawn).
+ */
+export function queueMenuSuit(player, book, suitId, game = null) {
   let chosen = book.presetForSuit(suitId);
   if (!chosen) {
     const ensured = book.ensureSuit(suitId);
@@ -405,5 +421,5 @@ export function queueMenuSuit(player, book, suitId) {
   } else {
     book.select(chosen.id);
   }
-  return queuePreset(player, book.selected());
+  return game ? prepareSpawn(player, game, book.selected()) : queuePreset(player, book.selected());
 }

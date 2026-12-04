@@ -3,9 +3,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createPlayer, FIXED_DT } from '../public/physics.js';
 import { createGame, queueDamage, stepSimulation } from '../public/game.js';
-import { defaultPresetRecord } from '../public/loadouts.js';
+import { defaultPresetRecord, handCapacity } from '../public/loadouts.js';
 import { createPresetBook } from '../public/presets.js';
-import { pauseStations, queuePreset, restartExercise } from '../public/stations.js';
+import {
+  inSpawnPreparation, inStagingUnion, pauseStations, prepareSpawn, queuePreset, restartExercise, startRepairDrill,
+} from '../public/stations.js';
 import { layoutById, servicePositions } from '../public/world-layout.js';
 import { HOME, heightAt } from '../public/terrain.js';
 import { adaptState } from '../public/ui/state.js';
@@ -498,7 +500,7 @@ test('a menu suit choice does not reset the run and Restart applies it as spawn 
   assert.equal(player.ammo.mortar, 8);
   assert.equal(player.ammo.disc, 15);
   const html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
-  assert.match(html, /id="suit-note">Choosing a suit sets the next preset\. It does not start a fresh exercise\. A fresh start or Restart applies that preset\./);
+  assert.match(html, /id="suit-note">Choosing a suit sets the next preset\. It does not start a fresh exercise\. A fresh start or Restart applies that preset\. Before you leave the home pad, it is equipped at once\./);
   assert.match(html, /Choosing a suit in this menu sets the next preset and does not start a fresh exercise\. A fresh start or Restart applies that preset\./);
   assert.equal(html.includes('starts a fresh exercise on that suit'), false);
   assert.match(html, /id="open-loadout"/);
@@ -694,4 +696,120 @@ test('a cancelled touch refit does not request a refit and a completed press doe
   button.dispatch('pointerdown', { pointerId: 9 });
   button.dispatch('pointerup', { pointerId: 9 });
   assert.equal(harness.input.sample().refitPressed, true);
+});
+
+/** First ground point east of the spawn that is outside the staging union. */
+function offPad() {
+  for (let dx = 10; dx < 400; dx += 5) {
+    const x = HOME.x + dx;
+    const point = { x, y: feetY(x, HOME.z), z: HOME.z };
+    if (!inStagingUnion(point)) return point;
+  }
+  throw new Error('no departure point');
+}
+
+test('spawn preparation: an in-window suit or editor change equips at once and keeps the clock unstarted', () => {
+  const game = createGame();
+  const player = createPlayer('light');
+  restartExercise(player, game, defaultPresetRecord('light'));
+  const book = createPresetBook(memory());
+  step(game, player, {}, 3);
+  player.hp = 40;
+  player.energy = 0.3;
+  player.ammo = { ...player.ammo, disc: 2 };
+  player.medkits = 0;
+  player.hand = { handGrenade: 0, mine: 0, beacon: 0 };
+  const feet = { ...player.position };
+  assert.equal(inSpawnPreparation(game, player), true);
+  const suit = queueMenuSuit(player, book, 'heavy', game);
+  assert.equal(suit.applied, true);
+  assert.equal(player.armourId, 'heavy');
+  assert.equal(player.hp, 200);
+  assert.equal(player.maxHp, 200);
+  assert.equal(player.energy, 1);
+  assert.equal(player.medkits, 1);
+  assert.ok(player.ammo.disc > 2);
+  assert.ok(player.ammo.mortar > 0);
+  assert.deepEqual(player.hand, handCapacity('heavy', 'energy'));
+  assert.deepEqual(player.position, feet);
+  assert.deepEqual(player.velocity, { x: 0, y: 0, z: 0 });
+  assert.equal(game.events.filter((event) => event.type === 'spawn_prepared').length, 1);
+  assert.equal(game.events.at(-1).suit, 'heavy');
+  const edited = book.edit(book.selectedId(), { items: ['disc', 'mortar'], packId: 'ammo' });
+  assert.equal(edited.saved, true);
+  assert.equal(prepareSpawn(player, game, book.selected()).applied, true);
+  assert.deepEqual(player.slots.filter(Boolean), ['disc', 'mortar']);
+  assert.equal(player.pack, 'ammo');
+  assert.deepEqual(player.hand, handCapacity('heavy', 'ammo'));
+  assert.deepEqual(Object.keys(player.ammo).sort(), ['disc', 'mortar']);
+  assert.equal(prepareSpawn(player, game, book.selected()).reason, 'already_equipped');
+  step(game, player, {}, 5);
+  assert.equal(game.phase, 'ready');
+  assert.equal(game.elapsed, 0);
+  assert.equal(player.armourId, 'heavy');
+  const view = editorView(player, book, null, { preparing: true });
+  assert.equal(view.next.label, 'SPAWN LOADOUT');
+  assert.match(view.note, /equips this loadout now/);
+  assert.equal(editorView(player, book).next.label, 'NEXT AT STATION');
+});
+
+test('spawn preparation closes with the clock start; later edits and other phases stay pending', () => {
+  const game = createGame();
+  const player = createPlayer('light');
+  restartExercise(player, game, defaultPresetRecord('light'));
+  const shown = stationPrompt(game, player, still, { prepare: inSpawnPreparation(game, player), loadoutLabel: 'I' });
+  assert.equal(shown.visible, true);
+  assert.equal(shown.reason, 'spawn_prepare');
+  assert.equal(shown.meters, false);
+  assert.equal(shown.line, 'Press I to change armour and loadout before you leave the pad');
+  assert.equal(stationPrompt(game, player, still, { prepare: true, loadoutLabel: '' }).line.startsWith('Pause and open Loadout'), true);
+  player.position = offPad();
+  let departs = 0;
+  step(game, player);
+  departs += game.events.filter((event) => event.type === 'depart').length;
+  assert.equal(game.phase, 'outbound');
+  assert.equal(inSpawnPreparation(game, player), false);
+  assert.equal(stationPrompt(game, player, still, { prepare: inSpawnPreparation(game, player), loadoutLabel: 'I' }).visible, false);
+  const kit = gear(player);
+  const late = prepareSpawn(player, game, defaultPresetRecord('heavy'));
+  assert.equal(late.applied, false);
+  assert.equal(late.reason, 'not_preparing');
+  assert.deepEqual(gear(player), kit);
+  assert.equal(player.pendingPreset.armourId, 'heavy');
+  player.position = { x: HOME.x, y: feetY(HOME.x, HOME.z), z: HOME.z };
+  for (let i = 0; i < 10; i += 1) {
+    step(game, player);
+    departs += game.events.filter((event) => event.type === 'depart').length;
+  }
+  assert.equal(departs, 1);
+  assert.equal(game.phase, 'outbound');
+  assert.equal(prepareSpawn(player, game, defaultPresetRecord('medium')).applied, false);
+  assert.equal(player.armourId, 'light');
+  assert.ok(game.elapsed > 0);
+
+  for (const phase of ['carrying', 'complete', 'failed']) {
+    const other = createGame();
+    const actor = createPlayer('light');
+    other.phase = phase;
+    assert.equal(prepareSpawn(actor, other, defaultPresetRecord('heavy')).applied, false, phase);
+    assert.equal(actor.armourId, 'light', phase);
+  }
+  const drill = createGame();
+  const drilled = createPlayer('light');
+  startRepairDrill(drilled, drill);
+  assert.equal(drill.phase, 'ready');
+  assert.equal(prepareSpawn(drilled, drill, defaultPresetRecord('heavy')).applied, false);
+  assert.equal(drilled.armourId, 'medium');
+});
+
+test('number keys never change armour during spawn preparation', () => {
+  const game = createGame();
+  const player = createPlayer('medium');
+  restartExercise(player, game, defaultPresetRecord('medium'));
+  for (const key of [1, 2, 3, 4, 5]) {
+    step(game, player, { slotPressed: key });
+    assert.equal(player.armourId, 'medium');
+    assert.equal(game.phase, 'ready');
+  }
+  assert.equal(player.pendingPreset.armourId, 'medium');
 });

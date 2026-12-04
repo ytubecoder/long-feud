@@ -5,7 +5,7 @@
 import { heightAt } from './terrain.js';
 import { bases, inStartRegion } from './levels/relay-valley.js';
 import { SUITS, WEAPONS } from './weapons.js';
-import { applyPreset, defaultPresetRecord, handCapacity, normalisePreset, refitHandPools, sameEquipment, validateLoadout } from './loadouts.js';
+import { applyPreset, defaultPresetRecord, grantSpawnHand, handCapacity, normalisePreset, refitHandPools, sameEquipment, validateLoadout } from './loadouts.js';
 import { advanceDeployerRestock, ammoCapacity, packIdOf } from './packs.js';
 import { createPlayer } from './physics.js';
 import { resetGame } from './game.js';
@@ -176,7 +176,7 @@ export function notePresetInput(actor, input) {
   return null;
 }
 
-/** Intent only. A changed record cancels a pending refit and grants nothing. */
+/** Intent only. A changed record cancels a pending refit and grants nothing. See prepareSpawn for the ready-pad exception. */
 export function queuePreset(actor, preset) {
   const next = normalisePreset(preset);
   const prev = actor.pendingPreset;
@@ -583,6 +583,41 @@ export function inStagingUnion(position) {
   const corridor = layoutById('home').approach;
   return inHorizontalRect(position.x, position.z, corridor)
     && Math.abs(position.y - heightAt(position.x, position.z)) <= 0.3;
+}
+
+/**
+ * Spawn preparation (owner decision, 4 December 2026): a ready exercise whose
+ * living player is still inside the staging union. It closes on the same tick
+ * test that starts the solo clock. The repair drill never prepares.
+ */
+export function inSpawnPreparation(game, player) {
+  return Boolean(game && player?.position) && game.mode === 'exercise' && game.phase === 'ready'
+    && player.alive !== false && inStagingUnion(player.position);
+}
+
+/**
+ * Queue the preset, then, during spawn preparation only, apply it at once as a
+ * fresh spawn grant at the current feet position: full health, energy, ammunition,
+ * one Medkit, and full hand pools (grenades, mines, beacons) for the new suit and
+ * pack. Otherwise intent only.
+ */
+export function prepareSpawn(player, game, preset) {
+  const queued = queuePreset(player, preset);
+  if (!inSpawnPreparation(game, player)) return { ...queued, applied: false, reason: 'not_preparing' };
+  const next = normalisePreset(player.pendingPreset);
+  if (sameEquipment(player, next)) return { ...queued, applied: false, reason: 'already_equipped' };
+  if (capsuleObstructed(player.position, next.armourId, solidsOf(game))) {
+    return { ...queued, applied: false, reason: 'obstructed' };
+  }
+  const applied = applyPreset(player, next, 'spawn', game.packRegistry || null);
+  if (!applied.ok) return { ...queued, applied: false, reason: applied.reason || 'illegal_preset' };
+  grantSpawnHand(player);
+  player.velocity = { x: 0, y: 0, z: 0 };
+  player.autoArmed = true;
+  game.events.push({
+    type: 'spawn_prepared', tick: game.tick, actorId: player.id, presetId: next.id, suit: player.armourId, pack: player.pack,
+  });
+  return { ...queued, applied: true, reason: '' };
 }
 
 export { servicePositions };

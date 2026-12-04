@@ -2987,6 +2987,7 @@ export function projectHud(view, frame = {}) {
     slotAdvance: bands.slotAdvance,
     nameCap: bands.nameCap,
     stationHidden: !stationVisible,
+    stationMetersHidden: !stationVisible || station.meters === false,
     stationLine: stationVisible ? composed.stationLine : '',
     stationReason: stationVisible && station ? station.reason : '',
     requestedHudScale: bands.requestedHudScale == null ? 1 : bands.requestedHudScale,
@@ -3376,6 +3377,8 @@ export function createHud(doc, options = {}) {
   const editorTitle = element(doc, 'h2', '');
   editorTitle.id = 'hud-loadout-title';
   editorTitle.textContent = 'Loadout';
+  const editorNote = element(doc, 'p', 'loadout-note');
+  editorNote.id = 'loadout-note';
   const columns = element(doc, 'div', 'loadout-columns');
   const equippedCol = element(doc, 'section', 'loadout-column');
   equippedCol.setAttribute('aria-label', 'EQUIPPED');
@@ -3446,7 +3449,7 @@ export function createHud(doc, options = {}) {
   closeButton.id = 'loadout-close';
   closeButton.type = 'button';
   closeButton.textContent = 'Back';
-  panel.append(editorTitle, columns, presetHost, nameLabel, autoLabel, createButton, duplicateButton, deleteButton, deleteIssue, resetButton, closeButton);
+  panel.append(editorTitle, editorNote, columns, presetHost, nameLabel, autoLabel, createButton, duplicateButton, deleteButton, deleteIssue, resetButton, closeButton);
   editor.append(panel);
   if (doc.body) doc.body.append(editor);
 
@@ -3516,6 +3519,9 @@ export function createHud(doc, options = {}) {
     const equipped = view.equipped;
     const equippedSlots = (equipped.slots || []).map((slot) => (slot.empty ? `${slot.slot} Empty` : `${slot.slot} ${slot.name}`)).join(', ');
     writeText(equippedBody, `${equipped.suitName} · ${equipped.packName} · ${equippedSlots}`);
+    writeText(editorNote, view.note || '');
+    writeText(nextHeading, view.next.label || 'NEXT AT STATION');
+    writeAttr(nextCol, 'aria-label', view.next.label || 'NEXT AT STATION');
     fillSelect(suitSelect, view.suits || [], view.next.armourId);
     fillSelect(packSelect, view.packs || [], view.next.packId);
     const itemIds = (view.items || []).map((row) => row.id).join(',');
@@ -3893,6 +3899,7 @@ export function createHud(doc, options = {}) {
     writeClass(nodes.station, 'is-compact', projected.stationCompact);
     writeClass(nodes.station, 'is-wrapped', projected.stationWrapped);
     writeText(nodes.stationLine, projected.stationLine);
+    writeHidden(stationMeters, projected.stationMetersHidden);
     const meterLabel = projected.stationCompact ? '' : null;
     writeText(nodes.supplyName, meterLabel == null ? 'Supply' : '');
     writeText(nodes.refitName, meterLabel == null ? 'Refit' : '');
@@ -3919,7 +3926,8 @@ export function createHud(doc, options = {}) {
     }
     if (projected.coarse) pinTouchControls(doc, projected);
     const refitButton = doc.getElementById('touch-refit');
-    writeHidden(refitButton, !projected.coarse || projected.stationHidden);
+    // The spawn-preparation hint is not a bay: no Refit button beside it.
+    writeHidden(refitButton, !projected.coarse || projected.stationMetersHidden);
     return projected;
   }
 

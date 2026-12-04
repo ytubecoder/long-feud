@@ -83,6 +83,7 @@ const LIFE = Object.freeze({
   'shield.depleted': 2.5,
   'hit.shield': 0.12,
   'refit.complete': 2.5,
+  'loadout.prepared': 2.5,
   'refit.cancelled': 2.5,
   'equipment.rejected': 2,
   'drill.online': 2.5,
@@ -172,6 +173,7 @@ function copyFor(cue) {
     case 'hit.shield': return 'Shield absorbed';
     case 'shield.depleted': return 'Shield off: energy depleted';
     case 'refit.complete': return 'Refit complete';
+    case 'loadout.prepared': return 'Spawn loadout equipped';
     case 'drill.online': return 'Home station online';
     case 'refit.cancelled': return `Refit cancelled: ${refitCancelSentence(payload.reason)}`;
     case 'medkit.interrupted': return `Healing interrupted: ${reasonSentence(payload.reason)}`;
@@ -353,6 +355,7 @@ function presentationOf(event) {
     return { type: 'equipment.rejected', channel: 'refusal' };
   }
   if (type === 'refit_committed') return { type: 'refit.complete', channel: 'localResult' };
+  if (type === 'spawn_prepared') return { type: 'loadout.prepared', channel: 'localResult' };
   if (type === 'repair_drill_complete') return { type: 'drill.online', channel: 'localResult' };
   if (type === 'refit_cancelled') return { type: 'refit.cancelled', channel: 'localResult' };
   return { type: type || 'unknown', channel: 'other' };

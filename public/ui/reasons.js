@@ -58,6 +58,7 @@ const REASON_TEXT = Object.freeze({
   no_target: 'No target in sight',
   none_carried: 'None carried',
   not_implemented: 'That tool is not available yet',
+  not_preparing: 'The loadout waits for the next station',
   not_ready: 'Not ready yet',
   obstructed: 'The bay is blocked',
   out_of_range: 'Out of range',

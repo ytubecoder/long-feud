@@ -1103,7 +1103,7 @@ test('UI-10 bars, header order, scale clamp, refit, death view, dialogs and icon
       assert.equal(rectsOverlap(bands.refit, button), false, `${label} refit ${button.id}`);
     }
   }
-  assert.match(readFileSync(new URL('../public/ui/hud.js', import.meta.url), 'utf8'), /writeHidden\(refitButton, !projected\.coarse \|\| projected\.stationHidden\)/);
+  assert.match(readFileSync(new URL('../public/ui/hud.js', import.meta.url), 'utf8'), /writeHidden\(refitButton, !projected\.coarse \|\| projected\.stationMetersHidden\)/);
 
   assert.deepEqual(failedViewEye({ x: 4, y: 1, z: -2 }, 3, 0.5), { x: 4, y: 3.5, z: -2 });
   assert.deepEqual(failedViewEye({ x: 4, y: 8, z: -2 }, 3, 0.5), { x: 4, y: 8, z: -2 });
@@ -1231,4 +1231,19 @@ test('loadout editor controls stay at least 44px and scroll instead of clipping'
       assert.ok(control.x + control.width <= layout.width + 0.01, `${control.id} clips`);
     }
   }
+});
+
+test('the spawn-preparation hint hides the station meters and the touch Refit button', async () => {
+  const { inSpawnPreparation } = await import('../public/stations.js');
+  const { stationPrompt } = await import('../public/ui/loadouts.js');
+  const { game, player } = fresh();
+  step(game, player, still());
+  const station = stationPrompt(game, player, still(), { prepare: inSpawnPreparation(game, player), loadoutLabel: '' });
+  assert.equal(station.reason, 'spawn_prepare');
+  const view = adaptState(game, player, still());
+  const touch = projectHud(view, { ...desktop, viewport: { width: 390, height: 780 }, coarse: true, station });
+  assert.equal(touch.stationHidden, false);
+  assert.equal(touch.stationMetersHidden, true);
+  const bay = projectHud(view, { ...desktop, coarse: true, station: { ...station, meters: undefined } });
+  assert.equal(bay.stationMetersHidden, false);
 });

@@ -278,6 +278,7 @@ body.hud-contrast{--hud-station-backing:.95}
 .loadout-columns{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .loadout-column h3,.loadout-field{margin:0 0 .35rem;font-size:.875rem;line-height:1.3;color:var(--hud-ink)}
 .loadout-equipped{margin:0;color:var(--hud-ink)}
+.loadout-note{margin:0 0 .6rem;font-size:.875rem;line-height:1.3;color:var(--hud-ink)}
 .loadout-presets{display:flex;flex-wrap:wrap;gap:8px;margin:.6rem 0}
 #hud-loadout button,#hud-loadout input,#hud-loadout select{min-height:44px;width:100%;margin:0 0 8px;font:inherit}
 #hud-loadout input:focus-visible,#hud-loadout select:focus-visible,#hud-loadout button:focus-visible{outline:3px solid #9cedec;outline-offset:4px}

@@ -20,7 +20,7 @@ This document owns presentation, information priority, input ownership and UI ac
 - Separate HP and shared energy; pack state explains energy use and never invents a second Shield battery.
 - The selected held item gets the largest equipment treatment. Held slots and consumables remain separate.
 - Local confirmed kills, global combat feed, objective alerts, refusals and chat have different destinations.
-- Equipped and queued loadouts are different states. During an ongoing attempt, only a valid physical station transaction changes equipped class/items; initial spawn and explicit restart use their separately authorized preset application path.
+- Equipped and queued loadouts are different states. During an ongoing attempt, only a valid physical station transaction changes equipped class/items; initial spawn, spawn preparation on the home pad before the clock starts (owner decision, 4 December 2026; see the station contract §8) and explicit restart use their separately authorized preset application path.
 - The solo exercise gets its own run clock, target count and result panel. Multiplayer UI appears only when its underlying service exists.
 - Fixed useful regions, readable defaults and a few layout/scale controls first. A freely draggable HUD editor is deferred.
 - No mandatory minimap in the first implementation. Objective bearings and terrain remain primary. A tactical map is a later sensor/command integration, with visibility filtering.
@@ -180,7 +180,7 @@ Audio follows the same deduplicated accepted event. Critical objective cues have
 
 ## 8. Inventory station and loadout GUI
 
-I or the menu opens the preset editor. Show **EQUIPPED** and **NEXT AT STATION** separately, including suit, capacity, ordered items, pack and consumables supported by the registry. Selecting a preset only queues it. A prominent “Queued for next station” confirmation replaces misleading “Equipped” feedback.
+I or the menu opens the preset editor. Show **EQUIPPED** and **NEXT AT STATION** separately, including suit, capacity, ordered items, pack and consumables supported by the registry. Selecting a preset only queues it. A prominent “Queued for next station” confirmation replaces misleading “Equipped” feedback. During spawn preparation the column reads SPAWN LOADOUT and the editor states that closing it equips the loadout now.
 
 The editor shows legal capacities, incompatibility reasons and a concise role description. Save named presets, reorder occupied slots, restore a canonical default and validate on save and application. If a catalog version removes an item, identify the invalid entry and require a valid replacement; do not silently grant another weapon or reset the player's run.
 

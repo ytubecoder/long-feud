@@ -8,7 +8,7 @@ import { applyPreferences, createPreferences, loadPreferences } from './ui/prefe
 import { createGame, stepSimulation, flagPosition } from './game.js';
 import { allSolids } from './world-layout.js';
 import { createBuildingView } from './building-view.js';
-import { pauseStations, queuePreset, restartExercise, resumeStations, startRepairDrill } from './stations.js';
+import { inSpawnPreparation, pauseStations, prepareSpawn, queuePreset, restartExercise, resumeStations, startRepairDrill } from './stations.js';
 import { createPresetBook } from './presets.js';
 import { editorView, queueMenuSuit, stationPrompt } from './ui/loadouts.js';
 import { discVelocity } from './combat.js';
@@ -353,6 +353,14 @@ function syncMenuVeil(){
   const loadoutOpen=$('hud-loadout')&&$('hud-loadout').hidden!==true;
   document.body.classList.toggle('dialog-over-menu',settingsOpen||loadoutOpen);
 }
+function loadoutView(draft=null){return editorView(player,book,draft,{preparing:inSpawnPreparation(game,player)});}
+// Spawn preparation: before the player leaves the home pad, the selected preset is equipped at once.
+// It happens outside a simulation tick, so the notice is presented here.
+function announcePrepared(result){
+  if(result.applied){resetEquipmentView(equipmentView);presentNotice(presentationLog,{channel:'localResult',type:'loadout.prepared',life:2.5});}
+  else if(result.reason==='obstructed')presentNotice(presentationLog,{channel:'refusal',type:'loadout.obstructed',text:'Armour does not fit',life:2.5});
+  return result;
+}
 function openLoadout(){
   const mode=input.controller.mode();
   if(mode==='error'||mode==='editor')return;
@@ -362,7 +370,7 @@ function openLoadout(){
   if(mode==='gameplay')pauseStations(game,[player]);
   setEditorChromeInert(true);
   editorDraft=null;
-  hudView.openEditor(editorView(player,book));
+  hudView.openEditor(loadoutView());
   syncMenuVeil();
 }
 function closeLoadout(event){
@@ -372,6 +380,7 @@ function closeLoadout(event){
   syncMenuVeil();
   const back=editorFrom;
   editorDraft=null;
+  announcePrepared(prepareSpawn(player,game,book.selected()));
   if(back==='gameplay'){
     resumeStations(game);
     document.body.classList.add('playing');
@@ -412,7 +421,7 @@ function applyEditorCommand(action,payload={}){
     book.setAutoRefit(payload.value===true);
   }
   syncSuitButtons(book.selected().armourId);
-  const view=editorView(player,book,editorDraft);
+  const view=loadoutView(editorDraft);
   if(deleteIssue)view.issue=deleteIssue;
   hudView.syncEditor(view);
 }
@@ -505,7 +514,7 @@ $('restart-button').addEventListener('click',()=>{restart();$('menu-title').inne
 if($('open-loadout'))$('open-loadout').addEventListener('click',()=>openLoadout());
 if($('open-repair-drill'))$('open-repair-drill').addEventListener('click',(event)=>beginDrill(event));
 if($('return-exercise'))$('return-exercise').addEventListener('click',()=>returnToExercise());
-for(const button of document.querySelectorAll('[data-suit]'))button.addEventListener('click',()=>{queueMenuSuit(player,book,button.dataset.suit);syncSuitButtons(book.selected().armourId);});
+for(const button of document.querySelectorAll('[data-suit]'))button.addEventListener('click',()=>{announcePrepared(queueMenuSuit(player,book,button.dataset.suit,game));syncSuitButtons(book.selected().armourId);});
 
 function impact(position,hit=false,blastRadius=7.5){
   const material=new THREE.MeshBasicMaterial({color:hit?amber:cyan,transparent:true,opacity:.8,wireframe:true,depthWrite:false});
@@ -660,12 +669,13 @@ function frame(timeMs){
   const display=preferences.get();
   $('hit-flash').style.opacity=display.reducedFlash?'0':(notifications.hit?'1':'0');
   aimCone();
-  const station=stationPrompt(game,player,input.state,{next:book.selected(),bindingLabel:input.bindings.refit.label});
+  const coarse=matchMedia('(pointer: coarse)').matches;
+  const station=stationPrompt(game,player,input.state,{next:book.selected(),bindingLabel:input.bindings.refit.label,prepare:inSpawnPreparation(game,player),loadoutLabel:coarse?'':input.bindings.loadout.label});
   hudView.render(presentationView,{
     markerScreen:projectMarker(presentationView),
     exclusive:!input.state.active||document.body.classList.contains('result-open'),
     viewport:{width:innerWidth,height:innerHeight},
-    coarse:matchMedia('(pointer: coarse)').matches,
+    coarse,
     notifications,
     hudScale:display.hudScale,
     textScale:display.textScale,
@@ -682,4 +692,4 @@ window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camer
 canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();input.enterError();document.body.classList.remove('playing');$('failure').hidden=false;$('failure-message').textContent='The graphics context was lost. Reload the page to restart the demo.';});
 renderer.setAnimationLoop(frame);
 // Read-only diagnostics are intentionally exposed for manual QA, without a gameplay bypass.
-window.longFeudDiagnostics=()=>({phase:game.phase,position:{...player.position},velocity:{...player.velocity},energy:player.energy,hp:player.hp,disc:player.ammo?.disc??0,ammo:{...player.ammo},selected:player.selected,slots:[...(player.slots||[])],shield:player.shieldActive,pack:player.pack,medkits:player.medkits,alive:player.alive,suit:player.armourId,hits:game.hits,elapsed:game.elapsed,mode:game.mode,drillComplete:game.drillComplete===true,inputMode:input.controller.mode(),stations:(game.stations||[]).map(station=>({id:station.id,hp:station.hp,operational:station.operational,claimantId:station.claimantId})),boundaryTime:game.boundaryTime,outsideMission:game.outsideMission,terrain:terrainView.stats(),backdrop:world.backdrop.stats(),buildings:buildingView.stats(),renderer:renderer.info.render,audio:sound.getStatus(),ground:groundDiagnostics(),presentation:presentationView,preferences:preferences.get(),equipment:{...equipmentView.diagnostics(),devLoadout:{active:!!devLoadout.active,reason:devLoadout.reason||'',notice:devLoadout.notice||''}}});
+window.longFeudDiagnostics=()=>({phase:game.phase,position:{...player.position},velocity:{...player.velocity},energy:player.energy,hp:player.hp,disc:player.ammo?.disc??0,ammo:{...player.ammo},selected:player.selected,slots:[...(player.slots||[])],shield:player.shieldActive,pack:player.pack,medkits:player.medkits,alive:player.alive,suit:player.armourId,spawnPreparation:inSpawnPreparation(game,player),hits:game.hits,elapsed:game.elapsed,mode:game.mode,drillComplete:game.drillComplete===true,inputMode:input.controller.mode(),stations:(game.stations||[]).map(station=>({id:station.id,hp:station.hp,operational:station.operational,claimantId:station.claimantId})),boundaryTime:game.boundaryTime,outsideMission:game.outsideMission,terrain:terrainView.stats(),backdrop:world.backdrop.stats(),buildings:buildingView.stats(),renderer:renderer.info.render,audio:sound.getStatus(),ground:groundDiagnostics(),presentation:presentationView,preferences:preferences.get(),equipment:{...equipmentView.diagnostics(),devLoadout:{active:!!devLoadout.active,reason:devLoadout.reason||'',notice:devLoadout.notice||''}}});
